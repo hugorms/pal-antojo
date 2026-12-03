@@ -28,7 +28,7 @@ const MENU_BASE = [
   {"id":"papa-pollo","name":"Papa rellena de pollo","desc":"Papa y pollo","price":2.25}
  ]},
  {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","turnos":["dia"], "items": [
-  {"id":"pastelito","name":"Pastelito","flavors":["Carne","Queso"],"price":1}
+  {"id":"pastelito","name":"Pastelito","flavors":["Carne","Queso","Pollo","Pizza","Jamón-queso","Tocineta-queso","Mechada"],"price":1}
  ]},
  {"id":"hamburguesas","cat":"Hamburguesas","icono":"🍔","foto":"hamburguesas","prefijo":"Hamburguesa","fotoPorProducto":true,"turnos":["noche"], "items": [
   {"id":"h-clasica","name":"Clásica","desc":"175 g de carne, pan de batata, queso y salsa especial","price":5.5},
