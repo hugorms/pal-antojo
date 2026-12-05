@@ -375,6 +375,7 @@ main:has(> .invMenu) {padding-top:0}
 <div class="toast" id="toast" hidden></div>
 
 <script src="personal.js"></script>
+<script src="pantallas.js"></script>
 <script src="../menu.js"></script>
 <script>
 "use strict";
@@ -508,7 +509,7 @@ let tab = LS.get("pa.tab", "nuevo");
 // Módulos del menú lateral: [clave, nombre, ícono, grupo]. Para agregar un módulo, se suma aquí y en pintar().
 const TABS = [
   ["vender", "Vender", "vender", "Caja"], ["nuevo", "Recibir", "recibir", "Caja"], ["cocina", "Pedidos", "cocina", "Caja"], ["banco", "Banco", "banco", "Caja"], ["cierre", "Cierre", "cierre", "Caja"], ["reportes", "Reportes", "reportes", "Caja"], ["inventario", "Inventario", "inventario", "Caja"], ["delivery", "Delivery", "delivery", "Caja"],
-  ["personal", "Personal y sueldos", "personal", "Administración"], ["menu", "Menú del enlace", "menu", "Administración"], ["ajustes", "Ajustes", "ajustes", "Administración"],
+  ["personal", "Personal y sueldos", "personal", "Administración"], ["menu", "Menú del enlace", "menu", "Administración"], ["pantallas", "Pantallas TV", "pantallas", "Administración"], ["ajustes", "Ajustes", "ajustes", "Administración"],
 ];
 // Íconos propios del menú lateral: trazo redondeado en el color del texto + un detalle relleno en amarillo de la marca (clase "a").
 // Para un módulo nuevo, se dibuja aquí en una cuadrícula de 24×24 y se pone su nombre en TABS.
@@ -523,6 +524,7 @@ const ICONOS = {
   delivery: '<rect class="a" x="3.5" y="6" width="7" height="5.6" rx="1"/><rect x="3.5" y="6" width="7" height="5.6" rx="1"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="18" cy="17.5" r="2.5"/><path d="M9 17.5h6.5M18 17.5L15.4 6H18M15.9 11.6H3.5"/>',
   personal: '<circle class="a" cx="16.5" cy="8.5" r="2.5"/><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 13.5c2.8 0 5 2.2 5 5"/><circle cx="16.5" cy="8.5" r="2.5"/>',
   menu: '<rect x="5" y="4" width="14" height="17" rx="2"/><rect class="a" x="8.2" y="2" width="7.6" height="4.6" rx="1.2"/><path d="M8.2 3.2a1.2 1.2 0 0 1 1.2-1.2h5.2a1.2 1.2 0 0 1 1.2 1.2v2.2a1.2 1.2 0 0 1-1.2 1.2H9.4a1.2 1.2 0 0 1-1.2-1.2zM9 11h6M9 14.5h6M9 18h3.5"/>',
+  pantallas: '<rect class="a" x="4" y="6" width="16" height="10" rx="1.5"/><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8M12 17v3"/>',
   ajustes: '<path d="M4 7h16M4 12h16M4 17h16"/><circle class="a" cx="9" cy="7" r="2.2"/><circle class="a" cx="15.5" cy="12" r="2.2"/><circle class="a" cx="7" cy="17" r="2.2"/><circle cx="9" cy="7" r="2.2"/><circle cx="15.5" cy="12" r="2.2"/><circle cx="7" cy="17" r="2.2"/>',
   enlace: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><circle class="a" cx="12" cy="12" r="1.6"/>',
   salir: '<path class="a" d="M5 4h8v16H5z"/><path d="M13 4H5v16h8M10 12h10.5M17.5 9l3 3-3 3"/>',
@@ -579,8 +581,8 @@ function pintar() {
     document.documentElement.style.setProperty("--topH", $("#top").offsetHeight + "px");
     return;
   }
-  $("#main").classList.toggle("ancho", tab === "vender" || tab === "cocina" || tab === "ajustes" || tab === "personal" || tab === "delivery");
-  const f = { vender: pVender, nuevo: pNuevo, cocina: pCocina, banco: pBanco, cierre: pCierre, reportes: pReportes, inventario: pInventario, delivery: pDelivery, personal: pPersonal, ajustes: pAjustes }[tab];
+  $("#main").classList.toggle("ancho", tab === "vender" || tab === "cocina" || tab === "ajustes" || tab === "personal" || tab === "delivery" || tab === "pantallas");
+  const f = { vender: pVender, nuevo: pNuevo, cocina: pCocina, banco: pBanco, cierre: pCierre, reportes: pReportes, inventario: pInventario, delivery: pDelivery, personal: pPersonal, pantallas: pPantallas, ajustes: pAjustes }[tab];
   $("#main").innerHTML = f();
   if (tab === "nuevo" || tab === "vender") despuesNuevo();
   document.documentElement.style.setProperty("--topH", $("#top").offsetHeight + "px");

@@ -13,7 +13,15 @@ Cada archivo se pega en **Supabase › SQL Editor › Run**. Se puede volver a c
 
 `funciones/avisar-repartidor/index.ts` es la Edge Function de los avisos (Supabase › Edge Functions).
 
-**Lo privado no va aquí.** Este repo se publica en Vercel. Las llaves (VAPID_PRIVADA, SECRETO) y los SQL ya llenos con ellas están en la PC, en `codigo\base-de-datos\` (fuera del repo).
+## Configuracion privada (solo local)
+
+`privado/` conserva `delivery-guia.md` con las llaves y `5-delivery-avisos-LISTO.sql` con el secreto configurado. Esta subcarpeta esta excluida de Git mediante `.gitignore`. Toda `base-de-datos/` queda fuera del despliegue mediante `.vercelignore`. No compartir ni subir manualmente los archivos privados.
+
+Para el paso 5, usar la plantilla `5-delivery-avisos.sql` o la copia configurada en `privado/`, no ambas.
+
+La funcion unica esta en `funciones/avisar-repartidor/index.ts`. Conserva la lectura del secreto desde el entorno o `dlv_privado`, y los detalles de error del servicio de avisos.
+
+Esta es la unica carpeta de base de datos del proyecto. Los SQL 1 a 4 se conservaron sin cambios. Se retiro el SQL obsoleto `supabase-listo.sql`. Los estados de la tabla son anotaciones anteriores; esta reorganizacion no ejecuta SQL ni verifica el estado remoto.
 
 ## Registro de repartidores (desde la app)
 Para que los repartidores se creen la cuenta solos, en Supabase › Authentication › Sign In / Providers › Email:
