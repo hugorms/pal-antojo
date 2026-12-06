@@ -7,7 +7,7 @@
 <title>Pantalla TV · Pa'l Antojo</title>
 <meta name="theme-color" content="#141310">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="../caja/icono-192.png">
+<link rel="icon" href="../caja/inicio-caja-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
@@ -107,8 +107,8 @@ html, body {
 :root[data-tema="amarillo"] .tableroHead h1 { color: var(--ink); }
 .tableroHead .sub { font: 800 1rem var(--body); color: var(--muted); }
 .cols {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px; align-content: start; overflow: hidden;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px; align-content: start; overflow: hidden;
 }
 .catCard {
   background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px;
@@ -164,7 +164,7 @@ html, body {
 <body>
 <div id="escenario">
   <header class="barra" id="barra" hidden>
-    <div class="marca"><img src="../caja/icono-192.png" alt="">Pa'l Antojo</div>
+    <div class="marca"><img src="../caja/inicio-caja-192.png" alt="">Pa'l Antojo</div>
     <div class="msg" id="barraMsg"></div>
     <div class="datos">
       <span class="tasa" id="barraTasa" hidden></span>
@@ -335,10 +335,29 @@ function construirPaginasMenu(tv) {
     .map(c => ({ ...c, items: (c.items || []).filter(it => it && !it.agotado) }))
     .filter(c => c.items.length > 0);
   if (!visibles.length) return [];
-  const porPagina = tv.rotacion === 90 || tv.rotacion === 270 ? 3 : 4;
+
+  // Divide categorías largas (ej. Empanadas) en bloques de máx. 8 productos para no cortar líneas abajo
+  const maxItems = (tv.rotacion === 90 || tv.rotacion === 270) ? 10 : 8;
+  const bloques = [];
+  visibles.forEach(c => {
+    if (c.items.length <= maxItems) {
+      bloques.push(c);
+    } else {
+      for (let i = 0; i < c.items.length; i += maxItems) {
+        bloques.push({
+          ...c,
+          cat: i === 0 ? c.cat : `${c.cat} (cont.)`,
+          items: c.items.slice(i, i + maxItems),
+        });
+      }
+    }
+  });
+
+  const ancho = tv.rotacion === 90 || tv.rotacion === 270 ? innerHeight : innerWidth;
+  const porPagina = (tv.rotacion === 90 || tv.rotacion === 270 || ancho < 1100) ? 2 : 3;
   const pags = [];
-  for (let i = 0; i < visibles.length; i += porPagina) {
-    pags.push({ tipo: "menu", turno, cats: visibles.slice(i, i + porPagina), pagina: Math.floor(i / porPagina) + 1, total: Math.ceil(visibles.length / porPagina) });
+  for (let i = 0; i < bloques.length; i += porPagina) {
+    pags.push({ tipo: "menu", turno, cats: bloques.slice(i, i + porPagina), pagina: Math.floor(i / porPagina) + 1, total: Math.ceil(bloques.length / porPagina) });
   }
   return pags;
 }
@@ -440,7 +459,7 @@ function aplicarConfig() {
   aplicarEstiloTV();
   llenarSelectorTV();
   const nuevos = construirPasos();
-  const firmaNueva = JSON.stringify({ tv: tvActual(), n: nuevos.length, m: menuLista.length, tasa: tasaVigente(tvActual()) });
+  const firmaNueva = JSON.stringify({ tv: tvActual(), n: nuevos.length, m: menuLista, tasa: tasaVigente(tvActual()) });
   if (firmaNueva !== firmaConfig) {
     firmaConfig = firmaNueva;
     pasos = nuevos;

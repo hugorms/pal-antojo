@@ -274,7 +274,7 @@ function tvCardResumenHTML(tv, dis) {
   const urlTv = tvUrlPublica(tv.id);
 
   return `<article class="card tvCard">
-    <button type="button" class="tvCardClick" data-tv="abrirTv" data-id="${esc(tv.id)}">
+    <div class="tvCardClick" role="button" tabindex="0" data-tv="abrirTv" data-id="${esc(tv.id)}">
       ${tvPreviewHTML(tv, true)}
       <div class="tvCardInfo">
         <div class="tvCardHead">
@@ -284,7 +284,7 @@ function tvCardResumenHTML(tv, dis) {
         <p class="note">${fija ? `Fija: ${esc(fija.titulo || "Imagen")}` : `${activas} de ${tv.laminas.length} láminas activas`} · ${+tv.segundos || 8} s · ${rotTxt}</p>
         <code class="tvMiniUrl">${esc(urlTv.replace(/^https?:\/\//, ""))}</code>
       </div>
-    </button>
+    </div>
     <div class="acts tvCardActs">
       <button type="button" class="btn brand" data-tv="abrirTv" data-id="${esc(tv.id)}">Configurar</button>
       <button type="button" class="btn ghost" data-tv="copiarUrlId" data-id="${esc(tv.id)}">Copiar enlace</button>
@@ -450,7 +450,9 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
 }
 
 function pPantallas() {
-  if (!tvState.cargado && !tvState.cargando) setTimeout(() => tvCargar(false), 0);
+  if ((!tvState.cargado || (tvState.esAdmin === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
+    setTimeout(() => tvCargar(false), 0);
+  }
   const tv = tvActual();
   const pend = tvCambiosPendientes();
   const soloLectura = tvState.esAdmin === false;
@@ -568,11 +570,11 @@ document.addEventListener("input", e => {
       tvGuardarBorrador();
       return;
     }
-    if (el.type === "checkbox") tv[k] = el.checked;
-    else if (k === "segundos" || k === "rotacion") tv[k] = +el.value || 0;
-    else tv[k] = el.value;
-    tvGuardarBorrador();
-    if (el.tagName === "SELECT" || el.type === "checkbox") pintar();
+    if (el.type === "checkbox") { tv[k] = el.checked; tvGuardarBorrador(); pintar(); }
+    else if (el.tagName !== "SELECT") {
+      tv[k] = (k === "segundos" || k === "rotacion") ? (+el.value || 0) : el.value;
+      tvGuardarBorrador();
+    }
   } else if (el.dataset.tvl) {
     const l = tv.laminas[+el.dataset.i];
     if (!l) return;
@@ -581,6 +583,15 @@ document.addEventListener("input", e => {
     tvGuardarBorrador();
     if (el.type === "checkbox") pintar();
   }
+});
+
+document.addEventListener("keydown", e => {
+  if (typeof tab === "undefined" || tab !== "pantallas") return;
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const card = e.target.closest && e.target.closest("#main .tvCardClick[data-tv]");
+  if (!card) return;
+  e.preventDefault();
+  card.click();
 });
 
 document.addEventListener("change", async e => {
@@ -593,7 +604,11 @@ document.addEventListener("change", async e => {
     return;
   }
   if (el.closest && el.closest("#main") && el.tagName === "SELECT" && el.dataset.tvf) {
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    const tv = tvActual();
+    const k = el.dataset.tvf;
+    tv[k] = k === "rotacion" ? (+el.value || 0) : el.value;
+    tvGuardarBorrador();
+    pintar();
   }
 });
 
@@ -620,6 +635,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .tvPrevBar { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #1A1A1A; color: #F2B705; font: 700 .78rem var(--display); border-bottom: 2px solid #F2B705; flex: none; }
 .tvPrevBar span:last-child { color: #F6F1E3; font-family: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvPrevBody { width: 100%; flex: 1; min-height: 0; overflow: hidden; }
+.tvPrevBody > div { height: 100%; }
+.tvMod input[type="range"] { border: 0; padding: 6px 0; background: transparent; accent-color: var(--brand); }
 .tvLaminas { display: grid; gap: 10px; }
 .tvLam { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: start; background: var(--bg); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px; }
 .tvLam.off { opacity: .6; }
