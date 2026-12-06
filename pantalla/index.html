@@ -217,6 +217,10 @@ const TV_DEFECTO = {
   mensaje: "Pide en caja o por nuestro enlace de WhatsApp",
   laminas: LAMINAS_BASE,
 };
+const TVS_DEFECTO = [
+  { ...TV_DEFECTO, id: "tv1", nombre: "TV 1 · Mostrador" },
+  { ...TV_DEFECTO, id: "tv2", nombre: "TV 2 · Sala de estar" },
+];
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -244,7 +248,7 @@ function leerLS(k, d) { try { const v = localStorage.getItem(k); return v ? JSON
 function guardarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 
 let tvId = new URLSearchParams(location.search).get("tv") || leerLS("pa.tv.id", "tv1");
-let cfgGlobal = leerLS("pa.tv.cfg", { v: 1, actualizado: 0, recarga: 0, tasa: 0, pantallas: [TV_DEFECTO] });
+let cfgGlobal = leerLS("pa.tv.cfg", { v: 1, actualizado: 0, recarga: 0, tasa: 0, pantallas: TVS_DEFECTO });
 let menuLista = leerLS("pa.menu", null);
 if (!Array.isArray(menuLista) || !menuLista.length) menuLista = typeof MENU_BASE !== "undefined" ? MENU_BASE : [];
 let tasaBcv = +leerLS("pa.tv.bcv", 0) || 0;
@@ -255,7 +259,7 @@ let idxPaso = 0;
 let timerPaso = null;
 
 function tvActual() {
-  const lista = Array.isArray(cfgGlobal.pantallas) && cfgGlobal.pantallas.length ? cfgGlobal.pantallas : [TV_DEFECTO];
+  const lista = Array.isArray(cfgGlobal.pantallas) && cfgGlobal.pantallas.length ? cfgGlobal.pantallas : TVS_DEFECTO;
   const encontrada = lista.find(p => p && p.id === tvId) || lista[0];
   return { ...TV_DEFECTO, ...encontrada };
 }
@@ -424,7 +428,7 @@ function avanzar(delta) {
 }
 
 function llenarSelectorTV() {
-  const lista = Array.isArray(cfgGlobal.pantallas) && cfgGlobal.pantallas.length ? cfgGlobal.pantallas : [TV_DEFECTO];
+  const lista = Array.isArray(cfgGlobal.pantallas) && cfgGlobal.pantallas.length ? cfgGlobal.pantallas : TVS_DEFECTO;
   const sel = $("#selTv");
   sel.innerHTML = lista.map(p => `<option value="${esc(p.id)}"${p.id === tvId ? " selected" : ""}>${esc(p.nombre || p.id)}</option>`).join("");
 }

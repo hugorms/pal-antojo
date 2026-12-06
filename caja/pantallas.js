@@ -35,6 +35,11 @@ const tvLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? J
 const tvGuardarLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 const tvSlug = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || "lamina";
 
+const tvPantallasDefecto = () => [
+  tvNueva("tv1", "TV 1 · Mostrador"),
+  tvNueva("tv2", "TV 2 · Sala de estar"),
+];
+
 let tvState = {
   cargado: false,
   cargando: false,
@@ -49,13 +54,13 @@ let tvState = {
     actualizado: 0,
     recarga: 1,
     tasa: 0,
-    pantallas: [tvNueva("tv1", "TV 1 · Mostrador")],
+    pantallas: tvPantallasDefecto(),
   },
 };
 
 function tvNormalizarCfg(c) {
   const base = (c && typeof c === "object") ? c : {};
-  const lista = Array.isArray(base.pantallas) && base.pantallas.length ? base.pantallas : [tvNueva("tv1", "TV 1 · Mostrador")];
+  const lista = Array.isArray(base.pantallas) && base.pantallas.length ? base.pantallas : tvPantallasDefecto();
   return {
     v: 1,
     actualizado: +base.actualizado || 0,
