@@ -10,6 +10,7 @@ const TV_LAMINAS_BASE = [
   { id: "base-caf", titulo: "Café caliente", url: "./laminas/5_Cafe_Calientes.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-cfr", titulo: "Café frío", url: "./laminas/6_Cafe_Frios.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-coc", titulo: "Cócteles", url: "./laminas/7_Cocteles.png", activa: false, mostrarTitulo: false, segundos: 0 },
+  { id: "base-wifi", titulo: "Wi-Fi clientes", url: "./laminas/8_Wifi_Invitados.png", activa: true, mostrarTitulo: false, segundos: 0 },
 ];
 
 const tvCopia = x => JSON.parse(JSON.stringify(x));
