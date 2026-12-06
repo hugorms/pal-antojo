@@ -215,6 +215,7 @@ const TV_DEFECTO = {
   turno: "auto",
   mostrarBarra: false,
   mostrarBs: false,
+  mostrarIndicadores: false,
   tasaAuto: true,
   mensaje: "Pide en caja o por nuestro enlace de WhatsApp",
   laminas: LAMINAS_BASE,
@@ -390,7 +391,7 @@ function pintarPaso() {
 
   if (actual.tipo === "imagen") {
     const cls = tv.ajuste === "cover" ? "lamina activa cover" : "lamina activa";
-    const dots = pasos.length > 1
+    const dots = tv.mostrarIndicadores && pasos.length > 1
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     cont.innerHTML = `<div class="${cls}">

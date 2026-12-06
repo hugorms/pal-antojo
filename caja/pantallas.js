@@ -1,4 +1,4 @@
-// Pantallas TV (Google TV): configura imágenes, menú en vivo, orientación, tiempos y barra superior.
+// Pantallas TV (Google TV): lista de pantallas en tarjetas y detalle para configurar imágenes, menú en vivo y ajustes.
 // Se carga antes del script principal de caja/index.html y guarda pantalla.json + imágenes en el bucket público "menu" de Supabase.
 "use strict";
 
@@ -26,6 +26,7 @@ const tvNueva = (id, nombre) => ({
   turno: "auto",
   mostrarBarra: false,
   mostrarBs: false,
+  mostrarIndicadores: false,
   tasaAuto: true,
   mensaje: "Pide en caja o por nuestro enlace de WhatsApp",
   laminas: tvCopia(TV_LAMINAS_BASE),
@@ -47,6 +48,7 @@ let tvState = {
   publicando: false,
   esAdmin: null,
   error: "",
+  vista: "lista", // "lista" (tarjetas de TVs) | "detalle" (configurar la elegida)
   selId: tvLeer("pa.tv.sel", "tv1"),
   publicadoTxt: "",
   cfg: tvLeer("pa.tv.borrador", null) || {
@@ -69,6 +71,7 @@ function tvNormalizarCfg(c) {
     pantallas: lista.map((p, i) => ({
       ...tvNueva(p?.id || ("tv" + (i + 1)), p?.nombre || ("TV " + (i + 1))),
       ...(p || {}),
+      mostrarIndicadores: !!p?.mostrarIndicadores,
       laminas: Array.isArray(p?.laminas) ? p.laminas.map(l => ({
         id: l.id || ("l-" + Math.random().toString(36).slice(2, 7)),
         titulo: String(l.titulo || ""),
@@ -239,13 +242,13 @@ async function tvSubirLaminas(archivos) {
   }
 }
 
-function tvPreviewHTML(tv) {
+function tvPreviewHTML(tv, compacta) {
   const vertical = tv.rotacion === 90 || tv.rotacion === 270;
   const fija = tv.fijaId ? tv.laminas.find(l => l.id === tv.fijaId) : null;
   const primera = fija || tv.laminas.find(l => l.activa !== false);
   const brillo = Math.min(100, Math.max(40, +tv.brillo || 100));
   const temaClaro = tv.tema === "amarillo";
-  const ratio = vertical ? "aspect-ratio:9/16;max-width:230px;margin:0 auto" : "aspect-ratio:16/9";
+  const ratio = compacta ? "aspect-ratio:16/9" : (vertical ? "aspect-ratio:9/16;max-width:230px;margin:0 auto" : "aspect-ratio:16/9");
   let cuerpo = "";
   if (tv.modo === "menu" || (!primera && tv.modo === "mixto")) {
     cuerpo = `<div style="padding:12px;display:grid;gap:6px;align-content:start;height:100%;background:${temaClaro ? "#FFFBEF" : "#141310"};color:${temaClaro ? "#1A1A1A" : "#F6F1E3"}">
@@ -263,10 +266,192 @@ function tvPreviewHTML(tv) {
   </div>`;
 }
 
+function tvCardResumenHTML(tv, dis) {
+  const modoTxt = tv.modo === "menu" ? "Menú en vivo" : tv.modo === "mixto" ? "Mixto" : "Carrusel";
+  const rotTxt = +tv.rotacion ? `${tv.rotacion}°` : "Horizontal";
+  const activas = tv.laminas.filter(l => l.activa !== false).length;
+  const fija = tv.fijaId ? tv.laminas.find(l => l.id === tv.fijaId) : null;
+  const urlTv = tvUrlPublica(tv.id);
+
+  return `<article class="card tvCard">
+    <button type="button" class="tvCardClick" data-tv="abrirTv" data-id="${esc(tv.id)}">
+      ${tvPreviewHTML(tv, true)}
+      <div class="tvCardInfo">
+        <div class="tvCardHead">
+          <h3>${esc(tv.nombre || tv.id)}</h3>
+          <span class="tvChip">${esc(modoTxt)}</span>
+        </div>
+        <p class="note">${fija ? `Fija: ${esc(fija.titulo || "Imagen")}` : `${activas} de ${tv.laminas.length} láminas activas`} · ${+tv.segundos || 8} s · ${rotTxt}</p>
+        <code class="tvMiniUrl">${esc(urlTv.replace(/^https?:\/\//, ""))}</code>
+      </div>
+    </button>
+    <div class="acts tvCardActs">
+      <button type="button" class="btn brand" data-tv="abrirTv" data-id="${esc(tv.id)}">Configurar</button>
+      <button type="button" class="btn ghost" data-tv="copiarUrlId" data-id="${esc(tv.id)}">Copiar enlace</button>
+      <a class="btn ghost" href="${esc(urlTv)}" target="_blank" rel="noopener">Abrir ↗</a>
+    </div>
+  </article>`;
+}
+
+function tvListaHTML(pend, soloLectura, dis) {
+  return `<section class="card tvTop">
+    <div class="tvTopRow">
+      <div>
+        <h3>Tus televisores (${tvState.cfg.pantallas.length})</h3>
+        <p class="hint">Toca una tarjeta para cambiar sus imágenes, tiempo, orientación o menú en vivo.</p>
+      </div>
+      <div class="acts">
+        <button type="button" class="btn ghost" data-tv="nuevaTv"${dis}>+ Agregar TV</button>
+        <button type="button" class="btn ghost" data-tv="recargarNube">↻ Sincronizar</button>
+        <button type="button" class="btn brand" data-tv="publicar"${dis}>${tvState.publicando ? "Publicando…" : pend ? "Publicar en TV" : "Publicado ✓"}</button>
+      </div>
+    </div>
+    <p class="hint">${pend ? "Tienes cambios sin publicar en las pantallas." : "Todas las pantallas tienen esta configuración publicada."}</p>
+    <details class="tvGuia">
+      <summary>¿Cómo ponerlo en el Google TV?</summary>
+      <p class="hint">1) En el Google TV abre <b>TV Bro</b> (o <b>Fully Kiosk Browser</b>).<br>
+      2) Abre el enlace de la tarjeta correspondiente.<br>
+      3) Cada cambio que publiques aquí aparece solo en ~15 segundos sin tocar el televisor.</p>
+    </details>
+  </section>
+  <div class="tvCards">
+    ${tvState.cfg.pantallas.map(tv => tvCardResumenHTML(tv, dis)).join("")}
+  </div>`;
+}
+
+function tvDetalleHTML(tv, pend, soloLectura, dis) {
+  const urlTv = tvUrlPublica(tv.id);
+  return `<section class="card tvTop">
+    <div class="tvTopRow">
+      <div class="acts">
+        <button type="button" class="btn ghost" data-tv="volverLista">← Volver a las TV</button>
+        <h3 style="align-self:center">${esc(tv.nombre || tv.id)}</h3>
+      </div>
+      <div class="acts">
+        <button type="button" class="btn ghost" data-tv="recargarNube">↻ Sincronizar</button>
+        <button type="button" class="btn brand" data-tv="publicar"${dis}>${tvState.publicando ? "Publicando…" : pend ? "Publicar en TV" : "Publicado ✓"}</button>
+      </div>
+    </div>
+    <div class="tvUrlBox">
+      <div>
+        <span class="note">Enlace para abrir en este Google TV:</span>
+        <code id="tvUrlTxt">${esc(urlTv)}</code>
+      </div>
+      <div class="acts">
+        <button type="button" class="btn ghost" data-tv="copiarUrl">Copiar enlace</button>
+        <a class="btn ghost" href="${esc(urlTv)}" target="_blank" rel="noopener">Abrir vista TV ↗</a>
+        <button type="button" class="btn ghost" data-tv="forzarRecarga"${dis}>Reiniciar vista en TV</button>
+      </div>
+    </div>
+    <p class="hint">${pend ? "Tienes cambios sin publicar en el televisor." : "El televisor ya tiene esta configuración publicada."}</p>
+  </section>
+
+  <div class="tvGrid">
+    <section class="card">
+      <h3>Ajustes de ${esc(tv.nombre)}</h3>
+      <div class="fields">
+        <label>Nombre de la pantalla<input data-tvf="nombre" value="${esc(tv.nombre)}" maxlength="40"${dis}></label>
+        <label>Qué muestra el TV
+          <select data-tvf="modo"${dis}>
+            <option value="carrusel"${tv.modo === "carrusel" ? " selected" : ""}>Imágenes (Carrusel)</option>
+            <option value="menu"${tv.modo === "menu" ? " selected" : ""}>Menú en vivo (precios del enlace)</option>
+            <option value="mixto"${tv.modo === "mixto" ? " selected" : ""}>Mixto (Imágenes + Menú en vivo)</option>
+          </select>
+        </label>
+        <label>Segundos por imagen<input type="number" min="3" max="120" data-tvf="segundos" value="${+tv.segundos || 8}"${dis}></label>
+        <label>Encaje de las imágenes
+          <select data-tvf="ajuste"${dis}>
+            <option value="contain"${tv.ajuste !== "cover" ? " selected" : ""}>Completa sin recortar (recomendado)</option>
+            <option value="cover"${tv.ajuste === "cover" ? " selected" : ""}>Llenar toda la pantalla</option>
+          </select>
+        </label>
+        <label>Orientación del televisor
+          <select data-tvf="rotacion"${dis}>
+            <option value="0"${+tv.rotacion === 0 ? " selected" : ""}>0° Horizontal normal</option>
+            <option value="90"${+tv.rotacion === 90 ? " selected" : ""}>90° Vertical (girado a la derecha)</option>
+            <option value="180"${+tv.rotacion === 180 ? " selected" : ""}>180° Horizontal invertido</option>
+            <option value="270"${+tv.rotacion === 270 ? " selected" : ""}>270° Vertical (girado a la izquierda)</option>
+          </select>
+        </label>
+        <label>Tema del menú en vivo
+          <select data-tvf="tema"${dis}>
+            <option value="oscuro"${tv.tema !== "amarillo" ? " selected" : ""}>Oscuro (negro y amarillo)</option>
+            <option value="amarillo"${tv.tema === "amarillo" ? " selected" : ""}>Claro (fondo crema)</option>
+          </select>
+        </label>
+        <label>Turno del menú en vivo
+          <select data-tvf="turno"${dis}>
+            <option value="auto"${tv.turno === "auto" ? " selected" : ""}>Automático (Día 6am-3pm / Noche)</option>
+            <option value="dia"${tv.turno === "dia" ? " selected" : ""}>Solo menú de Día</option>
+            <option value="noche"${tv.turno === "noche" ? " selected" : ""}>Solo menú de Noche</option>
+          </select>
+        </label>
+        <label>Brillo visual (<span id="tvBrilloVal">${+tv.brillo || 100}%</span>)
+          <input type="range" min="40" max="100" step="5" data-tvf="brillo" value="${+tv.brillo || 100}"${dis}>
+        </label>
+      </div>
+      <label class="chk"><input type="checkbox" data-tvf="mostrarBarra"${tv.mostrarBarra ? " checked" : ""}${dis}> Mostrar barra superior (marca, reloj y mensaje)</label>
+      ${tv.mostrarBarra ? `<div class="fields"><label class="ancho">Mensaje en la barra superior<input data-tvf="mensaje" value="${esc(tv.mensaje || "")}" maxlength="90"${dis}></label></div>` : ""}
+      <label class="chk"><input type="checkbox" data-tvf="mostrarBs"${tv.mostrarBs ? " checked" : ""}${dis}> Mostrar precios también en Bs (en Menú en vivo)</label>
+      <label class="chk"><input type="checkbox" data-tvf="mostrarIndicadores"${tv.mostrarIndicadores ? " checked" : ""}${dis}> Mostrar puntitos de avance arriba (útil si subes fotos propias sin puntos)</label>
+      ${tvState.cfg.pantallas.length > 1 ? `<div class="acts"><button type="button" class="btn link" data-tv="borrarTv"${dis}>Eliminar esta TV</button></div>` : ""}
+    </section>
+
+    <section class="card">
+      <h3>Vista previa</h3>
+      ${tvPreviewHTML(tv, false)}
+      ${tv.fijaId ? `<div class="msg w" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>Hay una imagen fija en pantalla.</span>
+        <button type="button" class="btn ghost" data-tv="soltarFija"${dis}>Volver al carrusel</button>
+      </div>` : ""}
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="tvTopRow">
+      <div>
+        <h3>Imágenes / Láminas del televisor (${tv.laminas.length})</h3>
+        <p class="hint">Activa, oculta, ordena o sube nuevas imágenes desde tu teléfono o PC.</p>
+      </div>
+      <div class="acts">
+        <label class="btn brand${tvState.subiendo || soloLectura ? " disabled" : ""}">
+          ${tvState.subiendo ? "Subiendo…" : "+ Subir imagen"}
+          <input type="file" id="tvSubirInput" accept="image/*" multiple hidden${soloLectura || tvState.subiendo ? " disabled" : ""}>
+        </label>
+        <button type="button" class="btn ghost" data-tv="cargarBase"${dis}>Agregar láminas del mostrador</button>
+      </div>
+    </div>
+
+    ${tv.laminas.length ? `<div class="tvLaminas">
+      ${tv.laminas.map((l, i) => {
+        const esFija = tv.fijaId === l.id;
+        return `<article class="tvLam${l.activa === false ? " off" : ""}${esFija ? " fija" : ""}">
+          <div class="tvThumb"><img src="${esc(tvUrlImagenPreview(l.url))}" alt="${esc(l.titulo)}"></div>
+          <div class="tvLamInfo">
+            <div class="fields">
+              <label>Nombre<input data-tvl="titulo" data-i="${i}" value="${esc(l.titulo)}" maxlength="50"${dis}></label>
+              <label>Segundos (0 = general)<input type="number" min="0" max="120" data-tvl="segundos" data-i="${i}" value="${+l.segundos || 0}"${dis}></label>
+            </div>
+            <div class="tvLamChecks">
+              <label class="chk"><input type="checkbox" data-tvl="activa" data-i="${i}"${l.activa !== false ? " checked" : ""}${dis}> Activa</label>
+              <label class="chk"><input type="checkbox" data-tvl="mostrarTitulo" data-i="${i}"${l.mostrarTitulo ? " checked" : ""}${dis}> Mostrar título encima</label>
+            </div>
+            <div class="acts">
+              <button type="button" class="btn ${esFija ? "brand" : "ghost"}" data-tv="fijar" data-i="${i}"${dis}>${esFija ? "Fija en TV ✓" : "Fijar sola"}</button>
+              <button type="button" class="btn ghost" data-tv="subirOrd" data-i="${i}"${i === 0 || soloLectura ? " disabled" : ""}>▲</button>
+              <button type="button" class="btn ghost" data-tv="bajarOrd" data-i="${i}"${i === tv.laminas.length - 1 || soloLectura ? " disabled" : ""}>▼</button>
+              <button type="button" class="btn link" data-tv="quitarLam" data-i="${i}"${dis}>Quitar</button>
+            </div>
+          </div>
+        </article>`;
+      }).join("")}
+    </div>` : `<p class="note">Todavía no hay imágenes en esta pantalla. Sube una imagen o toca "Agregar láminas del mostrador".</p>`}
+  </section>`;
+}
+
 function pPantallas() {
   if (!tvState.cargado && !tvState.cargando) setTimeout(() => tvCargar(false), 0);
   const tv = tvActual();
-  const urlTv = tvUrlPublica(tv.id);
   const pend = tvCambiosPendientes();
   const soloLectura = tvState.esAdmin === false;
   const dis = soloLectura || tvState.publicando ? " disabled" : "";
@@ -274,140 +459,7 @@ function pPantallas() {
   return `<div class="tvMod">
     ${soloLectura ? `<p class="msg w">Estás viendo la configuración en modo lectura. Solo el dueño puede publicar cambios en las pantallas.</p>` : ""}
     ${tvState.error ? `<p class="msg bad">${esc(tvState.error)}</p>` : ""}
-
-    <section class="card tvTop">
-      <div class="tvTopRow">
-        <div class="tvSel">
-          <label>Pantalla a configurar
-            <select id="tvSel">${tvState.cfg.pantallas.map(p => `<option value="${esc(p.id)}"${p.id === tv.id ? " selected" : ""}>${esc(p.nombre || p.id)}</option>`).join("")}</select>
-          </label>
-        </div>
-        <div class="acts">
-          <button type="button" class="btn ghost" data-tv="nuevaTv"${dis}>+ Otra TV</button>
-          <button type="button" class="btn ghost" data-tv="recargarNube">↻ Sincronizar</button>
-          <button type="button" class="btn brand" data-tv="publicar"${dis}>${tvState.publicando ? "Publicando…" : pend ? "Publicar en TV" : "Publicado ✓"}</button>
-        </div>
-      </div>
-      <div class="tvUrlBox">
-        <div>
-          <span class="note">Enlace para abrir en el Google TV:</span>
-          <code id="tvUrlTxt">${esc(urlTv)}</code>
-        </div>
-        <div class="acts">
-          <button type="button" class="btn ghost" data-tv="copiarUrl">Copiar enlace</button>
-          <a class="btn ghost" href="${esc(urlTv)}" target="_blank" rel="noopener">Abrir vista TV ↗</a>
-          <button type="button" class="btn ghost" data-tv="forzarRecarga"${dis}>Reiniciar vista en TV</button>
-        </div>
-      </div>
-      <p class="hint">${pend ? "Tienes cambios sin publicar en el televisor." : "El televisor ya tiene esta configuración publicada."}</p>
-      <details class="tvGuia">
-        <summary>¿Cómo ponerlo en el Google TV?</summary>
-        <p class="hint">1) En el Google TV instala un navegador como <b>TV Bro</b> o <b>Fully Kiosk Browser</b> (desde Play Store).<br>
-        2) Abre el enlace de arriba y toca el botón central del control (o <b>Pantalla completa</b> en la esquina derecha).<br>
-        3) Cada cambio que publiques aquí aparece solo en ~15 segundos sin tocar el televisor.</p>
-      </details>
-    </section>
-
-    <div class="tvGrid">
-      <section class="card">
-        <h3>Ajustes de ${esc(tv.nombre)}</h3>
-        <div class="fields">
-          <label>Nombre de la pantalla<input data-tvf="nombre" value="${esc(tv.nombre)}" maxlength="40"${dis}></label>
-          <label>Qué muestra el TV
-            <select data-tvf="modo"${dis}>
-              <option value="carrusel"${tv.modo === "carrusel" ? " selected" : ""}>Imágenes (Carrusel)</option>
-              <option value="menu"${tv.modo === "menu" ? " selected" : ""}>Menú en vivo (precios del enlace)</option>
-              <option value="mixto"${tv.modo === "mixto" ? " selected" : ""}>Mixto (Imágenes + Menú en vivo)</option>
-            </select>
-          </label>
-          <label>Segundos por imagen<input type="number" min="3" max="120" data-tvf="segundos" value="${+tv.segundos || 8}"${dis}></label>
-          <label>Encaje de las imágenes
-            <select data-tvf="ajuste"${dis}>
-              <option value="contain"${tv.ajuste !== "cover" ? " selected" : ""}>Completa sin recortar (recomendado)</option>
-              <option value="cover"${tv.ajuste === "cover" ? " selected" : ""}>Llenar toda la pantalla</option>
-            </select>
-          </label>
-          <label>Orientación del televisor
-            <select data-tvf="rotacion"${dis}>
-              <option value="0"${+tv.rotacion === 0 ? " selected" : ""}>0° Horizontal normal</option>
-              <option value="90"${+tv.rotacion === 90 ? " selected" : ""}>90° Vertical (girado a la derecha)</option>
-              <option value="180"${+tv.rotacion === 180 ? " selected" : ""}>180° Horizontal invertido</option>
-              <option value="270"${+tv.rotacion === 270 ? " selected" : ""}>270° Vertical (girado a la izquierda)</option>
-            </select>
-          </label>
-          <label>Tema del menú en vivo
-            <select data-tvf="tema"${dis}>
-              <option value="oscuro"${tv.tema !== "amarillo" ? " selected" : ""}>Oscuro (negro y amarillo)</option>
-              <option value="amarillo"${tv.tema === "amarillo" ? " selected" : ""}>Claro (fondo crema)</option>
-            </select>
-          </label>
-          <label>Turno del menú en vivo
-            <select data-tvf="turno"${dis}>
-              <option value="auto"${tv.turno === "auto" ? " selected" : ""}>Automático (Día 6am-3pm / Noche)</option>
-              <option value="dia"${tv.turno === "dia" ? " selected" : ""}>Solo menú de Día</option>
-              <option value="noche"${tv.turno === "noche" ? " selected" : ""}>Solo menú de Noche</option>
-            </select>
-          </label>
-          <label>Brillo visual (<span id="tvBrilloVal">${+tv.brillo || 100}%</span>)
-            <input type="range" min="40" max="100" step="5" data-tvf="brillo" value="${+tv.brillo || 100}"${dis}>
-          </label>
-        </div>
-        <label class="chk"><input type="checkbox" data-tvf="mostrarBarra"${tv.mostrarBarra ? " checked" : ""}${dis}> Mostrar barra superior (marca, reloj y mensaje)</label>
-        ${tv.mostrarBarra ? `<div class="fields"><label class="ancho">Mensaje en la barra superior<input data-tvf="mensaje" value="${esc(tv.mensaje || "")}" maxlength="90"${dis}></label></div>` : ""}
-        <label class="chk"><input type="checkbox" data-tvf="mostrarBs"${tv.mostrarBs ? " checked" : ""}${dis}> Mostrar precios también en Bs (en Menú en vivo)</label>
-        ${tvState.cfg.pantallas.length > 1 ? `<div class="acts"><button type="button" class="btn link" data-tv="borrarTv"${dis}>Eliminar esta TV</button></div>` : ""}
-      </section>
-
-      <section class="card">
-        <h3>Vista previa</h3>
-        ${tvPreviewHTML(tv)}
-        ${tv.fijaId ? `<div class="msg w" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <span>Hay una imagen fija en pantalla.</span>
-          <button type="button" class="btn ghost" data-tv="soltarFija"${dis}>Volver al carrusel</button>
-        </div>` : ""}
-      </section>
-    </div>
-
-    <section class="card">
-      <div class="tvTopRow">
-        <div>
-          <h3>Imágenes / Láminas del televisor (${tv.laminas.length})</h3>
-          <p class="hint">Activa, oculta, ordena o sube nuevas imágenes desde tu teléfono o PC.</p>
-        </div>
-        <div class="acts">
-          <label class="btn brand${tvState.subiendo || soloLectura ? " disabled" : ""}">
-            ${tvState.subiendo ? "Subiendo…" : "+ Subir imagen"}
-            <input type="file" id="tvSubirInput" accept="image/*" multiple hidden${soloLectura || tvState.subiendo ? " disabled" : ""}>
-          </label>
-          <button type="button" class="btn ghost" data-tv="cargarBase"${dis}>Agregar láminas del mostrador</button>
-        </div>
-      </div>
-
-      ${tv.laminas.length ? `<div class="tvLaminas">
-        ${tv.laminas.map((l, i) => {
-          const esFija = tv.fijaId === l.id;
-          return `<article class="tvLam${l.activa === false ? " off" : ""}${esFija ? " fija" : ""}">
-            <div class="tvThumb"><img src="${esc(tvUrlImagenPreview(l.url))}" alt="${esc(l.titulo)}"></div>
-            <div class="tvLamInfo">
-              <div class="fields">
-                <label>Nombre<input data-tvl="titulo" data-i="${i}" value="${esc(l.titulo)}" maxlength="50"${dis}></label>
-                <label>Segundos (0 = general)<input type="number" min="0" max="120" data-tvl="segundos" data-i="${i}" value="${+l.segundos || 0}"${dis}></label>
-              </div>
-              <div class="tvLamChecks">
-                <label class="chk"><input type="checkbox" data-tvl="activa" data-i="${i}"${l.activa !== false ? " checked" : ""}${dis}> Activa</label>
-                <label class="chk"><input type="checkbox" data-tvl="mostrarTitulo" data-i="${i}"${l.mostrarTitulo ? " checked" : ""}${dis}> Mostrar título encima</label>
-              </div>
-              <div class="acts">
-                <button type="button" class="btn ${esFija ? "brand" : "ghost"}" data-tv="fijar" data-i="${i}"${dis}>${esFija ? "Fija en TV ✓" : "Fijar sola"}</button>
-                <button type="button" class="btn ghost" data-tv="subirOrd" data-i="${i}"${i === 0 || soloLectura ? " disabled" : ""}>▲</button>
-                <button type="button" class="btn ghost" data-tv="bajarOrd" data-i="${i}"${i === tv.laminas.length - 1 || soloLectura ? " disabled" : ""}>▼</button>
-                <button type="button" class="btn link" data-tv="quitarLam" data-i="${i}"${dis}>Quitar</button>
-              </div>
-            </div>
-          </article>`;
-        }).join("")}
-      </div>` : `<p class="note">Todavía no hay imágenes en esta pantalla. Sube una imagen o toca "Agregar láminas del mostrador".</p>`}
-    </section>
+    ${tvState.vista === "detalle" ? tvDetalleHTML(tv, pend, soloLectura, dis) : tvListaHTML(pend, soloLectura, dis)}
   </div>`;
 }
 
@@ -419,8 +471,22 @@ document.addEventListener("click", async e => {
   const i = +b.dataset.i;
   const tv = tvActual();
 
-  if (a === "copiarUrl") {
-    const url = tvUrlPublica(tv.id);
+  if (a === "abrirTv") {
+    tvState.selId = b.dataset.id || tv.id;
+    tvState.vista = "detalle";
+    tvGuardarLS("pa.tv.sel", tvState.selId);
+    pintar();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (a === "volverLista") {
+    tvState.vista = "lista";
+    pintar();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (a === "copiarUrl" || a === "copiarUrlId") {
+    const url = tvUrlPublica(a === "copiarUrlId" ? (b.dataset.id || tv.id) : tv.id);
     try { await navigator.clipboard.writeText(url); toast("Enlace del Google TV copiado."); }
     catch (_) { prompt("Copia el enlace para el Google TV:", url); }
     return;
@@ -438,15 +504,18 @@ document.addEventListener("click", async e => {
       numTv++;
       id = "tv" + numTv;
     }
-    tvState.cfg.pantallas.push(tvNueva(id, id === "tv2" ? "TV 2 · Sala de estar" : `TV ${numTv}`));
+    const nombre = id === "tv2" ? "TV 2 · Sala de estar" : `TV ${numTv}`;
+    tvState.cfg.pantallas.push(tvNueva(id, nombre));
     tvState.selId = id;
     tvGuardarLS("pa.tv.sel", id);
     tvGuardarBorrador();
+    toast(`${nombre} agregada. Toca su tarjeta para configurarla o pulsa Publicar en TV.`);
   } else if (a === "borrarTv") {
     if (tvState.cfg.pantallas.length <= 1) return;
     if (!confirm(`¿Eliminar la configuración de "${tv.nombre}"?`)) return;
     tvState.cfg.pantallas = tvState.cfg.pantallas.filter(x => x.id !== tv.id);
     tvState.selId = tvState.cfg.pantallas[0].id;
+    tvState.vista = "lista";
     tvGuardarLS("pa.tv.sel", tvState.selId);
     tvGuardarBorrador();
   } else if (a === "cargarBase") {
@@ -517,12 +586,6 @@ document.addEventListener("input", e => {
 document.addEventListener("change", async e => {
   if (typeof tab === "undefined" || tab !== "pantallas") return;
   const el = e.target;
-  if (el.id === "tvSel") {
-    tvState.selId = el.value;
-    tvGuardarLS("pa.tv.sel", tvState.selId);
-    pintar();
-    return;
-  }
   if (el.id === "tvSubirInput") {
     const files = [...(el.files || [])];
     el.value = "";
@@ -538,7 +601,16 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .tvMod { display: grid; gap: 14px; }
 .tvTop { display: grid; gap: 10px; }
 .tvTopRow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; justify-content: space-between; }
-.tvSel { min-width: min(100%, 260px); flex: 1 1 220px; }
+.tvCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; }
+.tvCard { display: grid; gap: 10px; padding: 12px; }
+.tvCardClick { display: grid; gap: 10px; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; width: 100%; }
+.tvCardClick:hover h3 { text-decoration: underline; }
+.tvCardInfo { display: grid; gap: 4px; }
+.tvCardHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tvCardHead h3 { margin: 0; }
+.tvChip { background: var(--warnbg); color: var(--fg); border-radius: 999px; padding: 2px 10px; font: 800 .76rem var(--body); white-space: nowrap; }
+.tvMiniUrl { display: block; font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvCardActs { margin-top: 2px; }
 .tvUrlBox { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .tvUrlBox code { display: block; font-weight: 800; font-size: .88rem; word-break: break-all; margin-top: 2px; }
 .tvGuia summary { cursor: pointer; font-weight: 800; font-size: .9rem; }
