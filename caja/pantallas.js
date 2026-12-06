@@ -432,9 +432,13 @@ document.addEventListener("click", async e => {
   if (tvState.esAdmin === false) return;
 
   if (a === "nuevaTv") {
-    const numTv = tvState.cfg.pantallas.length + 1;
-    const id = "tv" + numTv + "-" + Math.random().toString(36).slice(2, 5);
-    tvState.cfg.pantallas.push(tvNueva(id, `TV ${numTv}`));
+    let numTv = tvState.cfg.pantallas.length + 1;
+    let id = "tv" + numTv;
+    while (tvState.cfg.pantallas.some(x => x.id === id)) {
+      numTv++;
+      id = "tv" + numTv;
+    }
+    tvState.cfg.pantallas.push(tvNueva(id, id === "tv2" ? "TV 2 · Sala de estar" : `TV ${numTv}`));
     tvState.selId = id;
     tvGuardarLS("pa.tv.sel", id);
     tvGuardarBorrador();
