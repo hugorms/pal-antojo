@@ -140,7 +140,7 @@ main { max-width: 900px; margin: 0 auto; padding: 14px max(14px, env(safe-area-i
 .ln .nm small { color: var(--muted); display: block; }
 .tot { display: flex; justify-content: space-between; font: 700 1.05rem var(--display); border-top: 1px dashed var(--line); padding-top: 6px; font-variant-numeric: tabular-nums; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.btn { border: 0; background: var(--fg); color: var(--surface); border-radius: 10px; padding: 10px 14px; font: 800 .9rem var(--body); cursor: pointer; }
+.btn { border: 0; background: var(--fg); color: var(--surface); border-radius: 10px; padding: 10px 14px; font: 800 .9rem var(--body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 .btn.brand { background: var(--brand); color: var(--onbrand); }
 .btn.ghost { background: var(--line); color: var(--fg); }
 .btn.link { border: 0; background: none; color: var(--bad); padding: 8px 4px; }
@@ -1722,45 +1722,21 @@ $("#main").addEventListener("input", e => {
 });
 
 // ---------- Ajustes ----------
-let actualizandoApp = false;
-let promptInstalar = null, appRecienInstalada = false, verGuiaInstalar = false, instalandoApp = false;
+const APK_URL = "https://github.com/hugorms/pal-antojo/releases/latest/download/pal-antojo-caja.apk";
+let actualizandoApp = false, appRecienInstalada = false, verGuiaApk = false;
 function esAppInstalada() {
   return appRecienInstalada
+    || navigator.userAgent.includes("PalAntojoApp")
+    || Boolean(window.AndroidApp)
     || (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches))
     || navigator.standalone === true;
 }
-window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault();
-  promptInstalar = e;
-  if (tab === "ajustes") pintar();
-});
 window.addEventListener("appinstalled", () => {
-  promptInstalar = null;
-  instalandoApp = false;
   appRecienInstalada = true;
-  verGuiaInstalar = false;
+  verGuiaApk = false;
   if (tab === "ajustes") pintar();
   toast("App instalada en este equipo.");
 });
-async function instalarApp() {
-  if (promptInstalar) {
-    try {
-      promptInstalar.prompt();
-      const r = await promptInstalar.userChoice;
-      promptInstalar = null;
-      if (r && r.outcome === "accepted") {
-        instalandoApp = true;
-        verGuiaInstalar = true;
-      } else {
-        verGuiaInstalar = true;
-      }
-      if (tab === "ajustes") pintar();
-      return;
-    } catch (_) { }
-  }
-  verGuiaInstalar = !verGuiaInstalar;
-  if (tab === "ajustes") pintar();
-}
 async function actualizarApp() {
   if (actualizandoApp) return;
   if (!navigator.onLine) return toast("Conéctate a internet para actualizar la app.");
@@ -1802,8 +1778,8 @@ function pAjustes() {
   <section class="card"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts">${esAppInstalada() ? "" : `<button type="button" class="btn" onclick="instalarApp()">${instalandoApp ? "Reintentar descarga" : "Descargar e instalar app"}</button>`}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
-    ${!esAppInstalada() && verGuiaInstalar ? `<p class="hint">${instalandoApp ? "Se envió la descarga al sistema. Si dice «Descargando…» y no termina de instalar: abre <b>Google Play Store</b> en la tablet para revisar que tenga sesión abierta y no tenga actualizaciones pausadas, o toca en Chrome <b>⋮</b> › <b>Agregar a pantalla de inicio</b>." : "Si no se abre la descarga sola: en Chrome toca <b>⋮</b> (arriba a la derecha) › <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>. (En iPhone/iPad: Compartir › Agregar a inicio)."}</p>` : ""}
+    <div class="acts">${esAppInstalada() ? "" : `<a class="btn" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaApk=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
+    ${!esAppInstalada() && verGuiaApk ? `<p class="hint">Al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).</p>` : ""}
   </section>
   <section class="card"><h3>🖨️ Impresora de tickets</h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
@@ -1858,7 +1834,7 @@ function siguienteImpresion() {
   const p = colaImpresion.shift(); if (!p) { imprimiendo = false; return; }
   imprimiendo = true; $("#ticket").innerHTML = ticketHTML(p);
   setTimeout(() => {
-    try { window.print(); } catch (_) { }
+    try { if (window.AndroidApp && AndroidApp.imprimir) AndroidApp.imprimir(); else window.print(); } catch (_) { }
     if (pedidos[p.id] && !pedidos[p.id].impreso) { pedidos[p.id].impreso = true; guardarTodo(); }
     setTimeout(siguienteImpresion, 400);
   }, 50);
