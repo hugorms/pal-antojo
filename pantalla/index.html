@@ -196,6 +196,7 @@ const LAMINAS_BASE = [
   { id: "base-emp", titulo: "Empanadas", url: "./laminas/1_Empanadas.png", activa: true, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: true, segundos: 0 },
   { id: "base-jug", titulo: "Jugos y frapés", url: "./laminas/3_Jugo_o_Frape.png", activa: true, segundos: 0 },
+  { id: "base-pos", titulo: "Postres y café", url: "./laminas/4_Postres_y_Cafe.png", activa: true, segundos: 0 },
   { id: "base-caf", titulo: "Café caliente", url: "./laminas/5_Cafe_Calientes.png", activa: true, segundos: 0 },
   { id: "base-cfr", titulo: "Café frío", url: "./laminas/6_Cafe_Frios.png", activa: true, segundos: 0 },
   { id: "base-coc", titulo: "Cócteles", url: "./laminas/7_Cocteles.png", activa: false, segundos: 0 },
@@ -233,7 +234,6 @@ const fbs = n => Math.round(n).toLocaleString("es-VE") + " Bs";
 function urlSegura(u) {
   if (typeof u !== "string") return "";
   const t = u.trim();
-  if (t === "./laminas/4_Postres_y_Cafe.png") return "";
   if (/^\.\/laminas\/[A-Za-z0-9._-]+$/.test(t)) return t;
   if (t.startsWith(SB_URL + "/storage/v1/object/public/")) return t;
   return "";
@@ -415,7 +415,7 @@ function pintarPaso() {
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg.startsWith("./laminas/") ? `${baseImg}?v=${cfgGlobal.actualizado || ultimoRecarga || 10}-v10` : baseImg;
+    const imgSrc = baseImg.startsWith("./laminas/") ? `${baseImg}?v=${cfgGlobal.actualizado || ultimoRecarga || 11}-v11` : baseImg;
     cont.innerHTML = `<div class="${cls}">
       <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
