@@ -7,9 +7,12 @@ Cada archivo se pega en **Supabase › SQL Editor › Run**. Se puede volver a c
 |---|---------|----------|--------|
 | 1 | `1-panel-menu.sql` | Panel del menú (`/admin/`), quién es administrador y quién es personal | Ya corrido |
 | 2 | `2-caja.sql` | Tabla de la caja (pedidos, cierres, inventario) y fotos de facturas | Ya corrido |
-| 3 | `3-seguridad.sql` | Blindaje: solo entra el equipo con su usuario, nadie borra | Ya corrido (3 nov) |
-| 4 | `4-delivery.sql` | Delivery: repartidores, entregas, la regla del más cerca y el registro de repartidores | Corrido el 3 nov. **Volver a correrlo** (trae el registro) |
-| 5 | `5-delivery-avisos.sql` | Avisos al repartidor con la app cerrada (opcional) | Falta. Antes, crear la función de abajo |
+| 3 | `3-seguridad.sql` | Blindaje: solo entra el equipo con su usuario, nadie borra | Ya corrido |
+| 4 | `4-delivery.sql` | Delivery: repartidores, entregas, regla del más cerca y registro | Base (si lo re-ejecutas, vuelve a correr `7` y `8` después) |
+| 5 | `5-delivery-avisos.sql` | Avisos al repartidor con la app cerrada (requiere la Edge Function de abajo) | Configurado en `privado/` |
+| 6 | `6-delivery-turnos.sql` | Límite y recordatorios automáticos de turnos de delivery | Activo |
+| 7 | `7-delivery-retiros.sql` | Billetera Pago Móvil, solicitudes de retiro y actualización de `dlv_liquidar` | Activo |
+| 8 | `8-delivery-saldos.sql` | Cálculo de saldos pendientes por pagar en `dlv_tablero` | Activo |
 
 `funciones/avisar-repartidor/index.ts` es la Edge Function de los avisos (Supabase › Edge Functions).
 

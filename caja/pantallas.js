@@ -6,7 +6,6 @@ const TV_LAMINAS_BASE = [
   { id: "base-emp", titulo: "Empanadas", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-jug", titulo: "Jugos y frapés", url: "./laminas/3_Jugo_o_Frape.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-pos", titulo: "Postres y café", url: "./laminas/4_Postres_y_Cafe.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-caf", titulo: "Café caliente", url: "./laminas/5_Cafe_Calientes.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-cfr", titulo: "Café frío", url: "./laminas/6_Cafe_Frios.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-coc", titulo: "Cócteles", url: "./laminas/7_Cocteles.png", activa: false, mostrarTitulo: false, segundos: 0 },

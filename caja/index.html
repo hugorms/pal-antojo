@@ -859,8 +859,9 @@ function opcionesVenta(it, f) {
   });
   return out;
 }
-const foto = (c, it) => (c.fotoPorProducto && it ? it.fotoUrl || `../fotos/${it.id}.jpg` : c.fotoUrl || `../fotos/${c.foto}.jpg`);
-const fotoHTML = (url, icono, cls) => `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()"></span>`;
+const sinFotoCaja = new Set();
+const foto = (c, it) => (c.fotoPorProducto && it ? it.fotoUrl || "" : c.fotoUrl || "");
+const fotoHTML = (url, icono, cls) => `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}${!url || sinFotoCaja.has(url) ? "" : `<img src="${esc(url)}" data-fb="${esc(url)}" alt="" loading="lazy" onerror="sinFotoCaja.add(this.dataset.fb); this.remove()">`}</span>`;
 const totalVenta = () => venta.items.reduce((a, i) => a + i.q * i.p, 0);
 
 // Cuánto vale cada pago en $ y el vuelto: el efectivo puede ser más de lo que falta
@@ -1079,7 +1080,7 @@ $("#main").addEventListener("click", e => {
   if (a === "devolver") abrirBorrador(pedidos[b.dataset.id], "devolver");
   if (a === "imprimir") imprimir([pedidos[b.dataset.id]]);
   if (a === "revisado") cambiarEstado(b.dataset.id, p => { const x = p.pagos.find(y => y.id === b.dataset.pid); if (x) x.revisado = !x.revisado; });
-  if (a === "gasto") { const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo" }); tocarDia(diaSel); pintar(); }
+  if (a === "gasto") { const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
   if (a === "qgasto") { const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
   if (a === "respaldo") respaldo();
   if (a === "irMenu") { $("#main").innerHTML = ""; tab = "menu"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); }
@@ -1107,7 +1108,7 @@ $("#main").addEventListener("input", e => {
     else refrescarRevision();
     return;
   }
-  if (el.dataset.g !== undefined) { const d = diaDe(diaSel); d.gastos[+el.dataset.g][el.dataset.f] = el.value; tocarDia(diaSel, true); return; }
+  if (el.dataset.g !== undefined) { const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy(); tocarDia(diaSel, true); return; }
   if (el.id === "fondo") { diaDe(diaSel).fondo = el.value; tocarDia(diaSel, true); return; }
   if (el.id === "diaSel") { diaSel = el.value || ahoraCaracas().fecha; pintar(); return; }
   if (el.dataset.cfg) {
@@ -1208,7 +1209,7 @@ const diaCorto = f => new Date(f + "T12:00:00Z").toLocaleDateString("es-VE", { t
 function pReportes() {
   const fechas = fechasRango(repRango), t = tasaHoy();
   const filas = fechas.map(f => {
-    const c = cuentasDia(f), g = ((dias[f] || {}).gastos || []).reduce((a, x) => a + (x.mon === "$" ? num(x.m) : (t ? num(x.m) / t : 0)), 0);
+    const c = cuentasDia(f), g = ((dias[f] || {}).gastos || []).reduce((a, x) => a + (x.mon === "$" ? num(x.m) : ((x.tasa || t) ? num(x.m) / (x.tasa || t) : 0)), 0);
     return { f, c, g, n: pedidosDe(f).filter(p => !p.devuelto).length };
   });
   const S = k => filas.reduce((a, r) => a + r.c[k], 0);
@@ -1256,7 +1257,7 @@ function pBanco() {
   return `<p class="hint"><b>Pagos móviles de hoy.</b> Quien comparte el pedido ya vio el pago en el banco. Esto es la segunda revisión, para el cierre.</p>
   ${filas.length ? `<div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Pedido</th><th>Ref.</th><th>Banco</th><th class="n">Bs</th><th class="n">$</th><th>Lo vio</th><th></th></tr></thead><tbody>
   ${filas.map(({ p, x }) => `<tr><td data-l="Hora">${esc(h12(x.hora))}</td><td class="tpri">${esc(p.id)}<br><span class="meta">${esc(p.cliente)}</span></td><td data-l="Ref.">${esc(x.ref)}</td><td data-l="Banco">${esc(x.banco || "")}</td>
-    <td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : ""}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Lo vio">${esc(x.quien || "")}</td>
+    <td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : "—"}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Lo vio">${esc(x.quien || "")}</td>
     <td class="tact"><button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`).join("")}
   </tbody></table></div>` : `<p class="empty">Todavía no hay pagos móviles hoy.</p>`}`;
 }
@@ -1308,7 +1309,7 @@ function pCierre() {
 function cierreNumeros(f) {
   const c = cuentasDia(f), d = diaDe(f), t = tasaHoy();
   const gEfUsd = d.gastos.filter(g => g.mon === "$" && g.pago === "Efectivo").reduce((a, g) => a + num(g.m), 0);
-  const gTot = d.gastos.reduce((a, g) => a + (g.mon === "$" ? num(g.m) : (t ? num(g.m) / t : 0)), 0);
+  const gTot = d.gastos.reduce((a, g) => a + (g.mon === "$" ? num(g.m) : ((g.tasa || t) ? num(g.m) / (g.tasa || t) : 0)), 0);
   const deberia = num(d.fondo) + c.ef - gEfUsd;
   const pend = Object.entries(c.pend);
   return `<div class="kpis">
@@ -1663,10 +1664,10 @@ $("#main").addEventListener("click", e => {
   if (a === "prep") { inv.preps.push({ id: "p" + uid(), n: "", rinde: "", partes: [] }); tocarInv(); }
   if (a === "qprep") { const x = inv.preps[+k]; if (x && confirm(`¿Quitar ${x.n || "esta preparación"}?`)) { inv.preps.splice(+k, 1); (inv.quitados = inv.quitados || {})[x.id] = Date.now(); tocarInv(); } }
   if (a === "parte") { const r = recetaSel(); if (!inv.insumos.length) { toast("Primero anota ingredientes."); return; } r.partes.push({ i: "", c: "" }); tocarInv(); }
-  if (a === "qparte") { recetaSel().partes.splice(+k, 1); tocarInv(); }
+  if (a === "qparte") { const r = recetaSel(); if (!r) return; r.partes.splice(+k, 1); tocarInv(); }
   if (a === "mov") {
     const c = num($("#mv-c").value), tipo = $("#mv-tipo").value;
-    if (!$("#mv-ins").value || (!c && tipo !== "conteo")) { toast("Pon la cantidad."); return; }
+    if (!$("#mv-ins").value || (tipo === "conteo" ? c < 0 : !(c > 0))) { toast("Pon una cantidad válida."); return; }
     const m = { id: uid() + uid(), ins: $("#mv-ins").value, tipo, c, t: Date.now(), nota: $("#mv-nota").value.trim(), quien: cfg.equipo || "", rev: 1 };
     movs[m.id] = m; LS.set("pa.movs", movs); cola.push("mov:" + m.id); LS.set("pa.cola", cola); sincronizar(); toast("Anotado.");
   }

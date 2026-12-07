@@ -16,11 +16,14 @@ const MENU_BASE = [
   {"id":"e-toc-queso","name":"Tocineta con queso","desc":"Tocineta dorada y queso blanco","price":2},
   {"id":"e-toc-pollo","name":"Tocineta con pollo","desc":"Tocineta y pollo mechado","price":2},
   {"id":"e-pollo-amarillo","name":"Pollo con queso amarillo","desc":"Pollo mechado y queso amarillo","price":2},
+  {"id":"e-peluda","name":"Peluda","desc":"Carne mechada y queso amarillo","price":2},
+  {"id":"e-pernil","name":"Pernil","desc":"Pernil de cerdo desmechado","price":2},
   {"id":"e-pizza","name":"Pizza","desc":"Mozzarella, jamón, salsa de tomate y orégano","price":2},
   {"id":"e-cazon","name":"Cazón","desc":"Cazón guisado","price":2},
   {"id":"e-camaron","name":"Camarón","desc":"Camarón salteado","price":2.75},
   {"id":"e-calamar","name":"Calamar","desc":"Calamar guisado","price":2.75},
   {"id":"e-pulpo","name":"Pulpo","desc":"Pulpo guisado","price":4},
+  {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":3.5},
   {"id":"e-gigante","name":"Pa'l Antojo gigante","desc":"4 ingredientes","price":4.5,"extras":[{"label":"Con camarón o pulpo","price":1.5}]}
  ]},
  {"id":"papas-rellenas","cat":"Papas rellenas","icono":"🥔","foto":"papas-rellenas","turnos":["dia"], "items": [
@@ -73,6 +76,8 @@ const MENU_BASE = [
  ]},
  {"id":"postres","cat":"Postres","icono":"🍫","foto":"postres","turnos":["dia","noche"], "items": [
   {"id":"teq-guayaba","name":"Tequeño de guayaba","desc":"Por unidad","price":0.5},
-  {"id":"teq-nutella","name":"Tequeño de Nutella","desc":"Por unidad","price":0.75}
+  {"id":"teq-guayaba-queso","name":"Tequeño de guayaba con queso","desc":"Por unidad","price":0.6},
+  {"id":"teq-nutella","name":"Tequeño de Nutella","desc":"Por unidad","price":0.75},
+  {"id":"teq-arequipe-queso","name":"Tequeño de arequipe con queso","desc":"Por unidad","price":0.75}
  ]}
 ];

@@ -403,11 +403,11 @@ let vista = null;
 let abierta = null; // fila abierta (sabor que se está pidiendo)
 let recien = false; // la fila se acaba de abrir: solo entonces se anima
 const selFila = {}; // tamaño y extras escogidos en cada fila
-const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // Las fotos que todavía no existen se recuerdan para no volver a pedirlas en cada toque
 const sinFoto = new Set();
-const foto = (src, icono, cls) => `<span class="ph ${cls}" aria-hidden="true">${icono}${sinFoto.has(src) ? "" : `<img src="${src}" alt="" loading="lazy" onerror="sinFoto.add('${src}'); this.remove()">`}</span>`;
-const fotoDe = (g, it) => g.fotoPorProducto && it ? (it.fotoUrl || `fotos/${it.id}.jpg`) : (g.fotoUrl || `fotos/${g.foto}.jpg`);
+const foto = (src, icono, cls) => `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${!src || sinFoto.has(src) ? "" : `<img src="${esc(src)}" data-fb="${esc(src)}" alt="" loading="lazy" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>`;
+const fotoDe = (g, it) => g.fotoPorProducto && it ? (it.fotoUrl || "") : (g.fotoUrl || "");
 const bloqueada = g => !siempre(g) && !puedePedir(turno);
 // Cada sabor es una fila: los productos con sabores (jugos, pastelitos, café) se abren en una fila por sabor
 function filas(g) {
@@ -427,7 +427,7 @@ function claveCarrito(f, sel) {
   return { key: it.id + "|" + parts.join("|"), parts };
 }
 const qtyKey = key => (cart.find(l => l.key === key) || { qty: 0 }).qty;
-const qtyFila = f => cart.filter(l => l.key.split("|")[0] === f.it.id && (f.fi === null || l.key.split("|")[1] === f.it.flavors[f.fi])).reduce((a, l) => a + l.qty, 0);
+const qtyFila = f => cart.filter(l => l.id === f.it.id && (f.fi === null || l.fi === f.fi)).reduce((a, l) => a + l.qty, 0);
 const qtyCat = g => cart.filter(l => l.cat === g.cat).reduce((a, l) => a + l.qty, 0);
 function nombreCarrito(g, it) {
   if (g.prefijo === "Empanada") return `Empanada de ${it.name.toLowerCase()}`.replace("de pa'l antojo gigante", "Pa'l Antojo gigante");
@@ -441,7 +441,7 @@ function cambiar(g, f, d) {
   if (d > 0) {
     if (!pedidoId) pedidoId = crearPedidoId();
     if (found) found.qty++;
-    else cart.push({ key, id: f.it.id, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), qty: 1, turno: siempre(g) ? null : turno });
+    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), qty: 1, turno: siempre(g) ? null : turno });
   } else if (found) {
     found.qty--;
     if (found.qty <= 0) cart.splice(cart.indexOf(found), 1);
@@ -466,10 +466,12 @@ function renderMenu() {
   if (!g) {
     $("#menu").innerHTML = `<div class="grid">${groups.map((g, gi) => {
       const fs = filas(g), n = qtyCat(g);
-      const desde = Math.min(...g.items.map(minPrice));
-      return `<button type="button" class="card${bloqueada(g) ? " off" : ""}" data-cat="${gi}" data-f="cat${gi}">
+      const activos = g.items.filter(it => !it.agotado);
+      const agotadaCat = activos.length === 0;
+      const desde = Math.min(...(activos.length ? activos : g.items).map(minPrice));
+      return `<button type="button" class="card${bloqueada(g) || agotadaCat ? " off" : ""}" data-cat="${gi}" data-f="cat${gi}">
         ${foto(fotoDe(g), g.icono, "")}
-        <span class="cn"><b>${g.cat}</b><small>${fs.length > 1 ? fs.length + " opciones · " : ""}<span class="nw">desde ${fmt(desde)}</span></small></span>
+        <span class="cn"><b>${esc(g.cat)}</b><small>${agotadaCat ? "Agotado" : `${fs.length > 1 ? fs.length + " opciones · " : ""}<span class="nw">desde ${fmt(desde)}</span>`}</small></span>
         ${n ? `<span class="badge" aria-label="${n} en tu pedido">${n}</span>` : ""}
       </button>`;
     }).join("")}</div>`;
@@ -478,19 +480,19 @@ function renderMenu() {
     const off = bloqueada(g);
     const fs = filas(g);
     let html = `${g.fotoPorProducto ? "" : foto(fotoDe(g), g.icono, "banner")}
-      <div class="cathead"><h2>${g.cat}</h2><p>${off ? "Ahora solo puedes verlo. " : ""}Toca lo que quieras y escoge cuántos.</p></div>
+      <div class="cathead"><h2>${esc(g.cat)}</h2><p>${off ? "Ahora solo puedes verlo. " : ""}Toca lo que quieras y escoge cuántos.</p></div>
       <div class="rows">`;
     let ultimoSub = null;
     fs.forEach(f => {
       if (f.sub && f.sub !== ultimoSub) {
         ultimoSub = f.sub;
-        html += `<p class="subh"><span>${f.sub.name}</span><span>${f.sub.sizes ? f.sub.sizes.map(s => `${s[0]} ${fmt(s[1])}`).join(" · ") : fmt(f.sub.price)}</span></p>`;
+        html += `<p class="subh"><span>${esc(f.sub.name)}</span><span>${f.sub.sizes ? f.sub.sizes.map(s => `${esc(s[0])} ${fmt(s[1])}`).join(" · ") : fmt(f.sub.price)}</span></p>`;
       }
       const sel = selFila[f.key] || (selFila[f.key] = { size: 0, extras: [] });
       const agotado = !!f.it.agotado;
       const abre = abierta === f.key && !off && !agotado;
       const n = qtyFila(f);
-      const precio = agotado ? `<span class="price">Agotado</span>` : f.sub ? "" : `<span class="price">${f.it.sizes ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
+      const precio = agotado ? `<span class="price">Agotado</span>` : f.sub ? "" : `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
       html += `<div class="row${abre ? " open" : ""}">
         <button type="button" class="rh" data-k="${f.key}" data-f="r${f.key}" aria-expanded="${abre}" ${off || agotado ? "disabled" : ""}>
           ${g.fotoPorProducto ? foto(fotoDe(g, f.it), g.icono, "rt") : ""}
@@ -499,8 +501,8 @@ function renderMenu() {
         </button>`;
       if (abre) {
         let opts = "";
-        if (f.it.sizes) opts += `<div class="seg" data-size="${f.key}">${f.it.sizes.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === sel.size}">${s[0]} · ${fmt(s[1])}</button>`).join("")}</div>`;
-        (f.it.extras || []).forEach((e, i) => { opts += `<label class="check"><input type="checkbox" data-extra="${f.key}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${e.label} +${fmt(e.price)}</label>`; });
+        if (f.it.sizes && f.it.sizes.length) opts += `<div class="seg" data-size="${f.key}">${f.it.sizes.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === sel.size}">${esc(s[0])} · ${fmt(s[1])}</button>`).join("")}</div>`;
+        (f.it.extras || []).forEach((e, i) => { opts += `<label class="check"><input type="checkbox" data-extra="${f.key}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${esc(e.label)} +${fmt(e.price)}</label>`; });
         const q = qtyKey(claveCarrito(f, sel).key), unit = itemPrice(f.it, sel);
         html += `<div class="rb${recien ? " nueva" : ""}">
           ${opts ? `<div class="opts">${opts}</div>` : ""}
@@ -552,11 +554,11 @@ window.addEventListener("popstate", e => {
   renderMenu(); subirAlMenu();
 });
 function itemPrice(it, sel) {
-  let p = it.sizes ? it.sizes[sel.size][1] : it.price;
+  let p = it.sizes && it.sizes.length ? (it.sizes[sel.size] || it.sizes[0])[1] : it.price;
   (it.extras || []).forEach((e, i) => { if (sel.extras[i]) p += e.price; });
   return p;
 }
-function minPrice(it) { return it.sizes ? it.sizes[0][1] : it.price; }
+function minPrice(it) { return it.sizes && it.sizes.length ? Math.min(...it.sizes.map(s => Number(s[1]) || 0)) : (Number(it.price) || 0); }
 
 function renderCart(bump) {
   if (cart.length === 0) pedidoId = "";
@@ -565,10 +567,10 @@ function renderCart(bump) {
   const fuera = cart.filter(l => l.turno && !puedePedir(l.turno));
   $("#lines").innerHTML = cart.length ? cart.map((l, i) => `
     <div class="line">
-      <span class="th" aria-hidden="true">${l.icono}${sinFoto.has(l.foto) ? "" : `<img src="${l.foto}" alt="" onerror="sinFoto.add('${l.foto}'); this.remove()">`}</span>
-      <span class="nm">${l.name} · ${fmt(l.unit * l.qty)}</span>
+      <span class="th" aria-hidden="true">${esc(l.icono)}${!l.foto || sinFoto.has(l.foto) ? "" : `<img src="${esc(l.foto)}" data-fb="${esc(l.foto)}" alt="" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>
+      <span class="nm">${esc(l.name)} · ${fmt(l.unit * l.qty)}</span>
       <span class="qty"><button type="button" aria-label="Quitar uno" data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button type="button" aria-label="Agregar uno" data-i="${i}" data-d="1">+</button></span>
-      ${l.detail ? `<span class="sub">${l.detail}</span>` : ""}
+      ${l.detail ? `<span class="sub">${esc(l.detail)}</span>` : ""}
       ${l.turno && !puedePedir(l.turno) ? `<span class="sub off">Ya no está disponible: se pide ${HORARIO[l.turno]}</span>` : (l.turno === "noche" && enEsperaNoche() ? `<span class="sub">En espera: sale desde las 3:00 pm</span>` : "")}
     </div>`).join("") + (fuera.length ? `<button type="button" class="ghost" id="quitarFuera">Quitar lo que ya no está disponible</button>` : "") : `<p class="empty">Todavía no has agregado nada. Toca una categoría del menú y escoge lo que quieras.</p>`;
   const qf = $("#quitarFuera");

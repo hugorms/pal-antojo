@@ -20,7 +20,7 @@ let perVista = perLeer("pa.perVista", "semana"), perSemana = "", perFecha = "", 
 const perD = f => new Date(f + "T12:00:00Z");
 const perMas = (f, n) => { const d = perD(f); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const perLunes = f => perMas(f, -((perD(f).getUTCDay() + 6) % 7));
-const perDiaCorto = f => perD(f).toLocaleDateString("es-VE", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
+const perDiaCorto = f => perD(f).toLocaleDateString("es-VE", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "");
 const perHoy = () => ahoraCaracas().fecha;
 const perSemanaDe = () => perSemana || perLunes(perHoy());
 
@@ -206,7 +206,7 @@ function perGuardarPago() {
   // Como gasto del día: en Bs si se pagó en Bs, si no en $ (así cuadra la gaveta en Cierre)
   if (f.gasto) {
     const d = diaDe(ah.fecha), enBs = f.forma !== "Efectivo $" || f.mon === "Bs";
-    d.gastos.push({ id: "s" + p.id, c: `${p.tipo} ${e.n || "empleado"}`, m: perDec(enBs ? p.bs : p.usd), mon: enBs ? "Bs" : "$", pago: f.forma === "Pago móvil" ? "Pago móvil" : "Efectivo" });
+    d.gastos.push({ id: "s" + p.id, c: `${p.tipo} ${e.n || "empleado"}`, m: perDec(enBs ? p.bs : p.usd), mon: enBs ? "Bs" : "$", pago: f.forma === "Pago móvil" ? "Pago móvil" : "Efectivo", tasa: t || undefined });
     p.gasto = "s" + p.id; tocarDia(ah.fecha);
   }
   perPag[p.id] = p; perPagar = null; perTocar("per:pag:" + p.id);

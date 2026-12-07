@@ -276,6 +276,7 @@ async function latido() {
       disponible = false;
       LS.set("dlv.disponible", false);
       actualizarGps();
+      reprogramar();
     }
     const p = { disponible };
     if (disponible && finTurno) p.turno_hasta = new Date(finTurno).toISOString();
@@ -363,7 +364,7 @@ async function accion(a, id, b) {
       if (!pedido || pedido.estado !== "asignado") return;
       if (!await rpc("dlv_avance", { eid: id, paso: "en_camino" })) throw new Error("El pedido cambió. Revisa su estado.");
       const enlace = avisoCliente(pedido);
-      if (enlace) window.location.assign(enlace);
+      if (enlace) { const w = window.open(enlace, "_blank", "noopener"); if (!w) window.location.assign(enlace); }
       else toast("Salida registrada. El pedido no tiene teléfono de contacto.");
     }
     if (a === "entregado") {
@@ -475,12 +476,12 @@ function pintar() {
   if (faltanPermisos()) { $("#app").innerHTML = pantallaPermisos(); return; }
   const o = datos.oferta, hoy = datos.hoy || {}, ahora = Date.now() + (desfase || 0);
   const resta = o ? Math.max(0, Math.round((Date.parse(o.hasta) - ahora) / 1000)) : 0;
-  const yaEnPantalla = $("#app").dataset.vista;
+  const pctOferta = o ? Math.min(100, resta / (o.segundos || 45) * 100) : 0;
   const html = `
   ${error ? `<p class="msg bad">${esc(error)}</p>` : ""}
   ${o ? `<section class="card oferta">
-    <div class="oh"><h2>¡Pedido para llevar!</h2><span class="pill">${resta} s</span></div>
-    <div class="reloj"><i style="width:${Math.min(100, resta / (o.segundos || 45) * 100)}%"></i></div>
+    <div class="oh"><h2>¡Pedido para llevar!</h2><span class="pill" data-oferta-seg>${resta} s</span></div>
+    <div class="reloj"><i data-oferta-bar style="width:${pctOferta}%"></i></div>
     <p class="dir">${esc(o.direccion || "Dirección en el local")}</p>
     <div class="datos"><div><small>Envío</small><b>${fmt(o.envio)}</b></div><div><small>Cobrar</small><b>${+o.cobrar > 0 ? fmt(o.cobrar) : "Pagado"}</b></div><div><small>Del local</small><b>${o.km_cliente != null ? String(o.km_cliente).replace(".", ",") + " km" : "—"}</b></div></div>
     ${o.resumen ? `<p class="hint">${esc(o.resumen)}</p>` : ""}${o.nota ? `<p class="hint">Nota: ${esc(o.nota)}</p>` : ""}
@@ -506,7 +507,7 @@ function pintar() {
     ${entregando[m.id] ? `<label>¿Cuánto efectivo cobraste?<input id="cob-${esc(m.id)}" inputmode="decimal" value="${esc(entregando[m.id].texto)}"></label>` : ""}
     <div class="fila">${m.estado === "asignado" ? `<button class="btn brand" data-a="salio" data-id="${esc(m.id)}">${t ? "Salí del local · avisar por WhatsApp" : "Salí del local"}</button>` : ""}${m.estado === "en_camino" ? `<button class="btn ok" ${m.cerca ? "" : "disabled"} data-a="entregado" data-id="${esc(m.id)}">${entregando[m.id] ? "Confirmar entrega" : "Entregado"}</button>` : ""}</div>
     ${m.estado === "en_camino" && !m.cerca ? `<p class="hint">${m.destino_gps === false ? "Falta la ubicación del cliente. Contacta a Caja." : m.metros_destino == null ? "Esperando una ubicación GPS reciente y precisa. Revisa el permiso de ubicación." : "Acércate a 200 m del destino para confirmar la entrega."}</p>` : ""}
-    ${m.estado === "en_camino" && t ? `<a class="btn ghost" href="${esc(avisoCliente(m))}">Abrir mensaje al cliente</a>` : ""}
+    ${m.estado === "en_camino" && t ? `<a class="btn ghost" href="${esc(avisoCliente(m))}" target="_blank" rel="noopener">Abrir mensaje al cliente</a>` : ""}
   </section>`; }).join("")}
   <section class="card">
     <h3>Hoy</h3>
@@ -516,7 +517,7 @@ function pintar() {
   </section>`;
   // No se repinta mientras escribe el efectivo cobrado
   if (document.activeElement && document.activeElement.id && document.activeElement.id.startsWith("cob-")) return;
-  $("#app").innerHTML = html; $("#app").dataset.vista = "1";
+  $("#app").innerHTML = html; $("#app").dataset.vista = "pedidos";
 }
 $("#secciones").addEventListener("click",e=>{if(e.target.dataset.tab) abrirSeccion(e.target.dataset.tab);});
 $("#app").addEventListener("input", e => {
@@ -534,10 +535,19 @@ rpc = async (f, c) => { const d = await _rpc(f, c); if (d && d.ahora) { const x 
 // Cada 4 segundos si está disponible o lleva un pedido; si no, cada 20. La cuenta regresiva se mueve cada segundo.
 let reloj = null;
 function reprogramar() { clearInterval(reloj); const rapido = disponible || (datos && datos.mias.length); reloj = setInterval(latido, rapido ? 4000 : 20000); }
-setInterval(() => { if (datos && datos.oferta) pintar(); }, 1000);
+function tickOferta() {
+  const o = datos && datos.oferta;
+  if (!o) return;
+  const seg = $("[data-oferta-seg]"), bar = $("[data-oferta-bar]");
+  if (!seg || !bar) { pintar(); return; }
+  const resta = Math.max(0, Math.round((Date.parse(o.hasta) - (Date.now() + (desfase || 0))) / 1000));
+  seg.textContent = `${resta} s`;
+  bar.style.width = `${Math.min(100, resta / (o.segundos || 45) * 100)}%`;
+}
+setInterval(tickOferta, 1000);
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) return; latido(); volvioDeAjustes();
-  if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); } catch (_) { }
+  if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); pintar(); } catch (_) { }
 });
 window.addEventListener("online", latido);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
