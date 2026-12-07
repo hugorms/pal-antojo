@@ -72,7 +72,7 @@ function tvNormalizarCfg(c) {
       ...tvNueva(p?.id || ("tv" + (i + 1)), p?.nombre || ("TV " + (i + 1))),
       ...(p || {}),
       mostrarIndicadores: !!p?.mostrarIndicadores,
-      laminas: Array.isArray(p?.laminas) ? p.laminas.map(l => ({
+      laminas: Array.isArray(p?.laminas) ? p.laminas.filter(l => l && l.url !== "./laminas/4_Postres_y_Cafe.png").map(l => ({
         id: l.id || ("l-" + Math.random().toString(36).slice(2, 7)),
         titulo: String(l.titulo || ""),
         url: String(l.url || ""),

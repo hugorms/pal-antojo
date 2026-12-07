@@ -233,6 +233,7 @@ const fbs = n => Math.round(n).toLocaleString("es-VE") + " Bs";
 function urlSegura(u) {
   if (typeof u !== "string") return "";
   const t = u.trim();
+  if (t === "./laminas/4_Postres_y_Cafe.png") return "";
   if (/^\.\/laminas\/[A-Za-z0-9._-]+$/.test(t)) return t;
   if (t.startsWith(SB_URL + "/storage/v1/object/public/")) return t;
   return "";
@@ -418,6 +419,14 @@ function pintarPaso() {
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
       ${dots}
     </div>`;
+    const imgEl = cont.querySelector("img");
+    if (imgEl) imgEl.addEventListener("error", () => {
+      imgEl.remove();
+      if (pasos.length > 1) {
+        const estePaso = idxPaso;
+        setTimeout(() => { if (idxPaso === estePaso) avanzar(1); }, 300);
+      }
+    });
   } else {
     const m = actual.menu;
     const tituloTurno = m.turno === "dia" ? "Menú de Día" : "Menú de Noche";
