@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>if (location.pathname === "/caja") location.replace("/caja/" + location.search + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sistema administrativo · Pa’l Antojo</title>
 <meta name="apple-mobile-web-app-title" content="Sistema administrativo">
@@ -1722,7 +1723,7 @@ $("#main").addEventListener("input", e => {
 
 // ---------- Ajustes ----------
 let actualizandoApp = false;
-let promptInstalar = null, appRecienInstalada = false, verGuiaInstalar = false;
+let promptInstalar = null, appRecienInstalada = false, verGuiaInstalar = false, instalandoApp = false;
 function esAppInstalada() {
   return appRecienInstalada
     || (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches))
@@ -1735,6 +1736,7 @@ window.addEventListener("beforeinstallprompt", e => {
 });
 window.addEventListener("appinstalled", () => {
   promptInstalar = null;
+  instalandoApp = false;
   appRecienInstalada = true;
   verGuiaInstalar = false;
   if (tab === "ajustes") pintar();
@@ -1745,10 +1747,12 @@ async function instalarApp() {
     try {
       promptInstalar.prompt();
       const r = await promptInstalar.userChoice;
+      promptInstalar = null;
       if (r && r.outcome === "accepted") {
-        promptInstalar = null;
-        appRecienInstalada = true;
-        verGuiaInstalar = false;
+        instalandoApp = true;
+        verGuiaInstalar = true;
+      } else {
+        verGuiaInstalar = true;
       }
       if (tab === "ajustes") pintar();
       return;
@@ -1798,8 +1802,8 @@ function pAjustes() {
   <section class="card"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts">${esAppInstalada() ? "" : `<button type="button" class="btn" onclick="instalarApp()">Descargar e instalar app</button>`}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
-    ${!esAppInstalada() && verGuiaInstalar ? `<p class="hint">Si no se abre la descarga sola: en Chrome toca <b>⋮</b> (arriba a la derecha) › <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>. (En iPhone/iPad: Compartir › Agregar a inicio).</p>` : ""}
+    <div class="acts">${esAppInstalada() ? "" : `<button type="button" class="btn" onclick="instalarApp()">${instalandoApp ? "Reintentar descarga" : "Descargar e instalar app"}</button>`}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
+    ${!esAppInstalada() && verGuiaInstalar ? `<p class="hint">${instalandoApp ? "Se envió la descarga al sistema. Si dice «Descargando…» y no termina de instalar: abre <b>Google Play Store</b> en la tablet para revisar que tenga sesión abierta y no tenga actualizaciones pausadas, o toca en Chrome <b>⋮</b> › <b>Agregar a pantalla de inicio</b>." : "Si no se abre la descarga sola: en Chrome toca <b>⋮</b> (arriba a la derecha) › <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>. (En iPhone/iPad: Compartir › Agregar a inicio)."}</p>` : ""}
   </section>
   <section class="card"><h3>🖨️ Impresora de tickets</h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>

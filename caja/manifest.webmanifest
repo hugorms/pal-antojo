@@ -1,8 +1,9 @@
 {
+  "id": "/caja/",
   "name": "Sistema administrativo",
   "short_name": "Sistema administrativo",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/caja/",
+  "scope": "/caja/",
   "display": "standalone",
   "background_color": "#FBF8EF",
   "theme_color": "#1A1A1A",
