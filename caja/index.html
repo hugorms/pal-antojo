@@ -1722,6 +1722,41 @@ $("#main").addEventListener("input", e => {
 
 // ---------- Ajustes ----------
 let actualizandoApp = false;
+let promptInstalar = null, appRecienInstalada = false, verGuiaInstalar = false;
+function esAppInstalada() {
+  return appRecienInstalada
+    || (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches))
+    || navigator.standalone === true;
+}
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  promptInstalar = e;
+  if (tab === "ajustes") pintar();
+});
+window.addEventListener("appinstalled", () => {
+  promptInstalar = null;
+  appRecienInstalada = true;
+  verGuiaInstalar = false;
+  if (tab === "ajustes") pintar();
+  toast("App instalada en este equipo.");
+});
+async function instalarApp() {
+  if (promptInstalar) {
+    try {
+      promptInstalar.prompt();
+      const r = await promptInstalar.userChoice;
+      if (r && r.outcome === "accepted") {
+        promptInstalar = null;
+        appRecienInstalada = true;
+        verGuiaInstalar = false;
+      }
+      if (tab === "ajustes") pintar();
+      return;
+    } catch (_) { }
+  }
+  verGuiaInstalar = !verGuiaInstalar;
+  if (tab === "ajustes") pintar();
+}
 async function actualizarApp() {
   if (actualizandoApp) return;
   if (!navigator.onLine) return toast("Conéctate a internet para actualizar la app.");
@@ -1763,7 +1798,8 @@ function pAjustes() {
   <section class="card"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts"><button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
+    <div class="acts">${esAppInstalada() ? "" : `<button type="button" class="btn" onclick="instalarApp()">Descargar e instalar app</button>`}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
+    ${!esAppInstalada() && verGuiaInstalar ? `<p class="hint">Si no se abre la descarga sola: en Chrome toca <b>⋮</b> (arriba a la derecha) › <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>. (En iPhone/iPad: Compartir › Agregar a inicio).</p>` : ""}
   </section>
   <section class="card"><h3>🖨️ Impresora de tickets</h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
