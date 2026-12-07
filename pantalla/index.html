@@ -414,8 +414,10 @@ function pintarPaso() {
     const dots = tv.mostrarIndicadores && pasos.length > 1
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
+    const baseImg = urlSegura(actual.lamina.url);
+    const imgSrc = baseImg.startsWith("./laminas/") ? `${baseImg}?v=${cfgGlobal.actualizado || ultimoRecarga || 10}-v10` : baseImg;
     cont.innerHTML = `<div class="${cls}">
-      <img src="${esc(urlSegura(actual.lamina.url))}" alt="${esc(actual.lamina.titulo || "")}">
+      <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
       ${dots}
     </div>`;
@@ -562,7 +564,17 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { ma
 addEventListener("online", () => { $("#estadoRed").hidden = true; cargarRemoto(); cargarBcv(); });
 addEventListener("offline", () => { $("#estadoRed").hidden = false; });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  let swRecargando = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swRecargando) return;
+    swRecargando = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    setInterval(() => reg.update().catch(() => {}), 60000);
+  }).catch(() => {});
+}
 aplicarConfig();
 cargarRemoto();
 cargarBcv();
