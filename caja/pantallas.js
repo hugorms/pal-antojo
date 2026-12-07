@@ -45,6 +45,7 @@ const tvPantallasDefecto = () => [
 let tvState = {
   cargado: false,
   cargando: false,
+  intentado: false,
   subiendo: false,
   publicando: false,
   esAdmin: null,
@@ -115,6 +116,7 @@ function tvUrlImagenPreview(u) {
 async function tvCargar(forzar) {
   if (tvState.cargando) return;
   tvState.cargando = true;
+  tvState.intentado = true;
   tvState.error = "";
   try {
     const ses = await sesionViva().catch(() => null);
@@ -451,7 +453,7 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
 }
 
 function pPantallas() {
-  if ((!tvState.cargado || (tvState.esAdmin === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
+  if (!tvState.intentado && (!tvState.cargado || (tvState.esAdmin === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
     setTimeout(() => tvCargar(false), 0);
   }
   const tv = tvActual();
@@ -619,9 +621,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .tvTopRow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; justify-content: space-between; }
 .tvCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; }
 .tvCard { display: grid; gap: 10px; padding: 12px; }
-.tvCardClick { display: grid; gap: 10px; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; width: 100%; }
+.tvCardClick { display: grid; gap: 10px; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; width: 100%; min-width: 0; }
 .tvCardClick:hover h3 { text-decoration: underline; }
-.tvCardInfo { display: grid; gap: 4px; }
+.tvCardInfo { display: grid; gap: 4px; min-width: 0; }
 .tvCardHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .tvCardHead h3 { margin: 0; }
 .tvChip { background: var(--warnbg); color: var(--fg); border-radius: 999px; padding: 2px 10px; font: 800 .76rem var(--body); white-space: nowrap; }

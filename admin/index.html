@@ -381,7 +381,7 @@ function achicar(archivo) {
       URL.revokeObjectURL(img.src);
       cv.toBlob(b => b ? ok(b) : mal(new Error("No se pudo leer la foto.")), "image/jpeg", 0.82);
     };
-    img.onerror = () => mal(new Error("Ese archivo no es una foto."));
+    img.onerror = () => { URL.revokeObjectURL(img.src); mal(new Error("Ese archivo no es una foto.")); };
     img.src = URL.createObjectURL(archivo);
   });
 }
@@ -590,7 +590,7 @@ $("#app").addEventListener("click", e => {
     case "fotoProd": return subirFoto(it, it.id);
     case "quitarFotoCat": delete c.fotoUrl; break;
     case "quitarFotoProd": delete it.fotoUrl; break;
-    case "descartar": if (!confirm("¿Descartar los cambios sin publicar?")) return; menu = copia(publicado ? JSON.parse(publicado) : MENU_BASE); break;
+    case "descartar": if (!confirm("¿Descartar los cambios sin publicar?")) return; menu = copia(publicado ? JSON.parse(publicado) : MENU_BASE); abierta = null; break;
     case "base": if (!confirm("¿Empezar de nuevo con el menú base? Lo que no hayas publicado se pierde.")) return; menu = copia(MENU_BASE); abierta = null; break;
     default: return;
   }

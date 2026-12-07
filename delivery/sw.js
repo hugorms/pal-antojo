@@ -1,5 +1,5 @@
 // App del repartidor: abre sin internet y muestra los avisos de pedidos aunque la app esté cerrada (Web Push)
-const CACHE = "delivery-v8";
+const CACHE = "delivery-v9";
 const ARCHIVOS = ["./", "./index.html", "./cuenta.js", "./logo-interior.png", "./manifest.webmanifest", "../caja/acceso.js", "./delivery-192.png", "./delivery-512.png", "./delivery-badge.png", "./inicio-delivery-192.png", "./inicio-delivery-512.png", "./inicio-delivery-maskable.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
@@ -35,5 +35,5 @@ self.addEventListener("fetch", e => {
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
     return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match("./"))));
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (e.request.mode === "navigate" ? caches.match("./") : Response.error()))));
 });

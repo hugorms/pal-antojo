@@ -191,7 +191,8 @@ function perVEmpleados() {
 // ---------- acciones ----------
 function perNuevoEmp(o) { return Object.assign({ id: "e" + uid() + uid(), n: "", cargo: "", turno: "Día", sueldo: "", dias: "", tel: "", activo: true, desde: perHoy() }, o); }
 function perAbrirPago(id) {
-  const e = perEmp(id), lunes = perSemanaDe(), c = perCuenta(e, lunes);
+  const e = perEmp(id); if (!e) return;
+  const lunes = perSemanaDe(), c = perCuenta(e, lunes);
   perPagar = { emp: id, semana: lunes, tipo: "Sueldo", forma: "Efectivo $", monto: c.falta > 0.009 ? perDec(c.falta) : "", mon: "$", nota: "", gasto: true };
 }
 function perGuardarPago() {
@@ -231,7 +232,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("#main [data-ps]"); if (!b || typeof tab === "undefined" || tab !== "personal") return;
   const a = b.dataset.ps, k = b.dataset.k, hoy = perHoy();
   if (a === "vista") { perVista = k; perPagar = null; LS.set("pa.perVista", k); }
-  if (a === "sem") { const l = perMas(perSemanaDe(), +k); perSemana = l > perLunes(hoy) ? "" : l; perFecha = perSemana ? perMas(perSemana, 6) : hoy; perPagar = null; }
+  if (a === "sem") { const l = perMas(perSemanaDe(), +k); perSemana = l >= perLunes(hoy) ? "" : l; perFecha = perSemana ? perMas(perSemana, 6) : hoy; perPagar = null; }
   if (a === "dia") perFecha = k;
   if (a === "todos") {
     const f = perFecha || hoy; perActivos().filter(x => x.turno === k).forEach(x => perMarcar(f, x.id, k, true)); perTocar("per:trn:" + f);
@@ -245,7 +246,7 @@ document.addEventListener("click", e => {
   if (a === "cancelarPago") perPagar = null;
   if (a === "guardarPago") { perGuardarPago(); if (perPagar) return; }
   if (a === "anular") perAnular(k);
-  if (a === "nuevo") { per.empleados.push(perNuevoEmp()); perTocar("personal"); pintar(); const ins = document.querySelectorAll("#main input[data-pe='n']"); ins[ins.length - 1]?.focus(); return; }
+  if (a === "nuevo") { per.empleados.push(perNuevoEmp()); perTocar("personal"); pintar(); document.querySelector(`#main input[data-pe='n'][data-k="${per.empleados.length - 1}"]`)?.focus(); return; }
   if (a === "puestos") {
     [["Atiende", "Día", "45"], ["Cocinera", "Día", "50"], ["Encargado", "Día", "60"], ["Noche", "Noche", "30"]].forEach(([c, t, s]) => per.empleados.push(perNuevoEmp({ cargo: c, turno: t, sueldo: s })));
     perTocar("personal"); toast("Listo. Ahora pon el nombre de cada uno.");
@@ -268,6 +269,7 @@ document.addEventListener("input", e => {
     const k = el.dataset.pp; perPagar[k] = el.type === "checkbox" ? el.checked : el.value;
     if (k === "forma") { perPagar.mon = el.value === "Efectivo $" ? "$" : perPagar.mon; perPagar.gasto = true; }
     if (k === "monto") { const p = $("#perEquiv"), t = tasaHoy(), m = num(el.value), usd = perPagar.mon === "Bs" ? (t ? m / t : 0) : m; if (p) p.innerHTML = m && t ? `${fmt(usd)} = ${fbs(perPagar.mon === "Bs" ? m : m * t)} a ${perDec(t)} Bs/$` : ""; return; }
+    if (k === "nota") return;
     if (el.type !== "checkbox") pintar();
   } else if (el.dataset.pm) {
     const f = perFecha || perHoy(); perMarcar(f, el.dataset.pm, el.dataset.t, el.checked); perTocar("per:trn:" + f, true);

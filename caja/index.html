@@ -494,7 +494,8 @@ function leerPedido(t) {
     if (!m) return;
     let n = m[2], d = "";
     const dm = n.match(/^(.*?)\s*\((.*)\)$/); if (dm) { n = dm[1]; d = dm[2]; }
-    const q = +m[1]; items.push({ q, n, d, p: Math.round(num(m[3]) / q * 100) / 100 });
+    const q = +m[1]; if (!(q > 0)) return;
+    items.push({ q, n, d, p: Math.round(num(m[3]) / q * 100) / 100 });
   });
   const entrega = g(/Forma de entrega:\s*(.+)/i);
   return {
@@ -759,9 +760,9 @@ function revisar() {
       else if (usadas.has(x.ref)) errores.push(`La referencia ${x.ref} ya se usó en el pedido ${usadas.get(x.ref)}. Puede ser un capture reenviado.`);
       else if (vistas.has(x.ref)) errores.push(`La referencia ${x.ref} está repetida en este pedido.`);
       vistas.add(x.ref);
-      if (!num(x.bs)) errores.push("Falta el monto del pago móvil en Bs.");
+      if (!(num(x.bs) > 0)) errores.push("Falta el monto del pago móvil en Bs.");
       if (!x.visto) errores.push("Marca \"Ya lo vi en el banco\" cuando el pago aparezca en tu banco.");
-    } else if (!usdDe(x)) errores.push(`Falta el monto de ${x.forma.toLowerCase()}.`);
+    } else if (x.forma === "Devolución" ? !(num(x.usdIn) > 0) : !(usdDe(x) > 0)) errores.push(`Falta el monto de ${x.forma.toLowerCase()}.`);
   });
   const tot = b.modo === "devolver" ? 0 : totalDe(p);
   const base = b.modo === "devolver" ? vivos(p).filter(x => x.cobrado) : vivos(p);
@@ -884,7 +885,7 @@ function erroresCobro() {
   const e = [], usadas = refsUsadas(""), c = cuentaVenta();
   if (venta.pagos.some(x => x.forma !== "Efectivo $") && !tasaHoy()) e.push("Falta la tasa del día arriba.");
   venta.pagos.forEach(x => {
-    if (!num(x.monto)) e.push(`Escribe con cuánto paga en ${x.forma.toLowerCase()}.`);
+    if (!(num(x.monto) > 0)) e.push(`Escribe con cuánto paga en ${x.forma.toLowerCase()}.`);
     if (x.forma === "Pago móvil") {
       if (!/^\d{6}$/.test(x.ref || "")) e.push("Escribe los últimos 6 dígitos de la referencia.");
       else if (usadas.has(x.ref)) e.push(`La referencia ${x.ref} ya se usó en ${usadas.get(x.ref)}.`);
@@ -1103,12 +1104,18 @@ $("#main").addEventListener("input", e => {
   }
   if (borrador && el.id && el.id.startsWith("e-")) {
     const p = borrador.pedido, k = el.id.slice(2);
-    if (k === "delivery") p.delivery = num(el.value);
-    else if (k === "merma") borrador.merma = el.checked;
+    if (k === "delivery") {
+      p.delivery = Math.max(0, num(el.value));
+      guardarBorrador();
+      const totSpan = $("#main .tot span:last-child");
+      if (totSpan) { const tot = totalDe(p), t = tasaHoy(); totSpan.textContent = `${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}`; }
+      refrescarRevision();
+      return;
+    }
+    if (k === "entrega") { p[k] = el.value; guardarBorrador(); pintar(); return; }
+    if (k === "merma") borrador.merma = el.checked;
     else p[k] = el.value;
-    guardarBorrador();
-    if (k === "entrega" || k === "delivery") { pintar(); const n = $("#" + el.id); if (n && k === "delivery") { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
-    else refrescarRevision();
+    guardarBorrador(); refrescarRevision();
     return;
   }
   if (el.dataset.g !== undefined) { const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy(); tocarDia(diaSel, true); return; }
@@ -1172,7 +1179,7 @@ function pedidoCard(p) {
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}
     ${p.delivery ? `<div class="ln"><span></span><span class="nm">Delivery</span><span>${fmt(p.delivery)}</span><span></span></div>` : ""}</div>
     <div class="tot"><span>Total</span><span>${fmt(p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0))}</span></div>
-    <p class="note">${esc(pagos)}</p>
+    <p class="note">${pagos}</p>
     ${pc > 0.01 ? `<p class="msg w">Cobrar ${fmt(pc)} al entregar.</p>` : ""}
     ${dlvLinea(p)}
     ${p.estado === "devuelto" ? "" : `<div class="acts">
@@ -1460,10 +1467,12 @@ async function verFoto(ruta) {
   }
   mostrarFoto(src);
 }
+const fotoSrcSegura = s => /^(data:image\/(png|jpe?g|webp|gif);base64,|blob:)/i.test(String(s || "")) ? s : "";
 function mostrarFoto(src) {
+  const safe = fotoSrcSegura(src); if (!safe) { toast("Formato de foto no válido."); return; }
   const v = document.createElement("div"); v.id = "visor";
-  v.innerHTML = `<img src="${src}" alt="Foto de la factura"><button class="btn">Cerrar</button>`;
-  v.addEventListener("click", () => { v.remove(); if (src.startsWith("blob:")) URL.revokeObjectURL(src); });
+  v.innerHTML = `<img src="${esc(safe)}" alt="Foto de la factura"><button class="btn">Cerrar</button>`;
+  v.addEventListener("click", () => { v.remove(); if (safe.startsWith("blob:")) URL.revokeObjectURL(safe); });
   document.body.appendChild(v);
 }
 const MAYOR = { g: ["kg", 1000], ml: ["L", 1000] };
@@ -1519,15 +1528,15 @@ function compraHTML() {
     const r = resumenFac();
     return `<section class="card" id="facRev"><h3>Revisa antes de sumar</h3>
       <p class="hint">Factura${fac.prov.trim() ? " de " + esc(fac.prov.trim()) : ""}. Si algo está mal, toca Corregir.</p>
-      ${fac.foto ? `<div class="fotofac"><img src="${fac.foto}" alt="Foto de la factura"><button class="btn ghost" data-iv="fverfoto">Ver foto grande</button></div>` : ""}
+      ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="btn ghost" data-iv="fverfoto">Ver foto grande</button></div>` : ""}
       <div>${r.map(x => `<div class="mov"><div>${esc(x.n)}${x.nuevo ? ` <span class="meta">(ingrediente nuevo)</span>` : ""}${x.como ? `<br><span class="meta">${esc(x.como)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
       <div class="acts"><button class="btn brand" data-iv="fconfirmar">Está bien, sumar</button><button class="btn ghost" data-iv="fcorregir">Corregir</button></div></section>`;
   }
-  const opts = sel => inv.insumos.filter(x => x.n).map(x => `<option value="${x.id}"${x.id === sel ? " selected" : ""}>${esc(x.n)}</option>`).join("");
+  const opts = sel => inv.insumos.filter(x => x.n).map(x => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.n)}</option>`).join("");
   return `<section class="card" id="facRev"><h3>Llegó una factura</h3>
     <p class="hint">Anota todo lo que llegó y al final toca Revisar y sumar. Lo que no exista se crea como ingrediente nuevo.</p>
     <div class="fields"><label class="ancho">Proveedor<input data-fl="prov" value="${esc(fac.prov)}" placeholder="Opcional"></label></div>
-    ${fac.foto ? `<div class="fotofac"><img src="${fac.foto}" alt="Foto de la factura"><button class="x" data-iv="fsinfoto">× Quitar foto</button></div>`
+    ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="x" data-iv="fsinfoto">× Quitar foto</button></div>`
       : `<div class="acts"><label class="btn ghost subir">📷 Foto de la factura<input type="file" accept="image/*" capture="environment" data-fac="1"></label><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-fac="1"></label></div>
       <p class="hint">Opcional. Queda guardada con lo que anotes, para revisarla después.</p>`}
     <div>${fac.lineas.map((l, k) => { const x = insumoDe(l.ins), u = x ? x.u : l.u, formas = formasDe(x, u); return `<div class="fline">

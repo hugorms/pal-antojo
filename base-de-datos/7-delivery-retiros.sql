@@ -1,18 +1,18 @@
-create table public.dlv_pago_movil (
+create table if not exists public.dlv_pago_movil (
   email text primary key,
   titular text not null, banco text not null, cedula text not null, telefono text not null
 );
-create table public.dlv_retiros (
+create table if not exists public.dlv_retiros (
   id uuid primary key default gen_random_uuid(), email text not null,
   creado timestamptz not null default now(), pagado timestamptz,
   monto numeric not null check (monto > 0), entregas text[] not null, destino jsonb not null
 );
-create unique index dlv_retiro_pendiente on public.dlv_retiros(email) where pagado is null;
+create unique index if not exists dlv_retiro_pendiente on public.dlv_retiros(email) where pagado is null;
 alter table public.dlv_pago_movil enable row level security;
 alter table public.dlv_retiros enable row level security;
 revoke all on public.dlv_pago_movil, public.dlv_retiros from public, anon, authenticated;
 
-create function public.dlv_billetera(accion text default 'ver', p jsonb default '{}') returns jsonb
+create or replace function public.dlv_billetera(accion text default 'ver', p jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare yo text := lower(auth.jwt()->>'email'); ficha jsonb; ids text[]; total numeric;
 begin
@@ -36,14 +36,14 @@ begin
     (select id,monto,creado,pagado from public.dlv_retiros where email=yo order by creado desc limit 30) h),'[]'::jsonb));
 end $$;
 
-create function public.dlv_retiros_caja() returns jsonb language plpgsql security definer set search_path='' as $$
+create or replace function public.dlv_retiros_caja() returns jsonb language plpgsql security definer set search_path='' as $$
 begin
   if public.puede_entrar() is not true then raise exception 'Sin permiso'; end if;
   return coalesce((select jsonb_agg(to_jsonb(h) order by h.creado) from
     (select id,email,creado,monto,destino from public.dlv_retiros where pagado is null) h),'[]'::jsonb);
 end $$;
 
-create function public.dlv_pagar_retiro(solicitud uuid) returns void language plpgsql security definer set search_path='' as $$
+create or replace function public.dlv_pagar_retiro(solicitud uuid) returns void language plpgsql security definer set search_path='' as $$
 declare r public.dlv_retiros;
 begin
   if public.puede_entrar() is not true then raise exception 'Sin permiso'; end if;

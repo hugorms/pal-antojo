@@ -337,7 +337,7 @@ let borrador = null;
 if (location.hash === "#borrador") try { borrador = JSON.parse(localStorage.getItem("pa.admin.borrador")); } catch (_) {}
 if (menuValido(borrador)) usarMenu(borrador); else borrador = null;
 
-const fmt = n => n.toFixed(2).replace(".", ",") + " $";
+const fmt = n => (Number(n) || 0).toFixed(2).replace(".", ",") + " $";
 const $ = s => document.querySelector(s);
 const cart = [];
 let pedidoId = "";
@@ -361,7 +361,7 @@ let distKm = null;
 function kmHasta(la, lo) {
   const r = x => x * Math.PI / 180, R = 6371;
   const a = Math.sin(r(la - LOCAL.lat) / 2) ** 2 + Math.cos(r(LOCAL.lat)) * Math.cos(r(la)) * Math.sin(r(lo - LOCAL.lng) / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a)) * DELIVERY.calles;
+  return 2 * R * Math.asin(Math.sqrt(Math.min(1, a))) * DELIVERY.calles;
 }
 // Costo del delivery: null si no se puede calcular (sin ubicación o fuera de zona)
 function costoDelivery() {
@@ -494,20 +494,20 @@ function renderMenu() {
       const n = qtyFila(f);
       const precio = agotado ? `<span class="price">Agotado</span>` : f.sub ? "" : `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
       html += `<div class="row${abre ? " open" : ""}">
-        <button type="button" class="rh" data-k="${f.key}" data-f="r${f.key}" aria-expanded="${abre}" ${off || agotado ? "disabled" : ""}>
+        <button type="button" class="rh" data-k="${esc(f.key)}" data-f="r${esc(f.key)}" aria-expanded="${abre}" ${off || agotado ? "disabled" : ""}>
           ${g.fotoPorProducto ? foto(fotoDe(g, f.it), g.icono, "rt") : ""}
           <span class="rn"><b>${esc(f.label)}</b>${f.desc ? `<span>${esc(f.desc)}</span>` : ""}</span>
           <span class="re">${precio}${off || agotado ? "" : (n ? `<span class="cnt" aria-label="${n} en tu pedido">${n}</span>` : `<span class="plus" aria-hidden="true">+</span>`)}</span>
         </button>`;
       if (abre) {
         let opts = "";
-        if (f.it.sizes && f.it.sizes.length) opts += `<div class="seg" data-size="${f.key}">${f.it.sizes.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === sel.size}">${esc(s[0])} · ${fmt(s[1])}</button>`).join("")}</div>`;
-        (f.it.extras || []).forEach((e, i) => { opts += `<label class="check"><input type="checkbox" data-extra="${f.key}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${esc(e.label)} +${fmt(e.price)}</label>`; });
+        if (f.it.sizes && f.it.sizes.length) opts += `<div class="seg" data-size="${esc(f.key)}">${f.it.sizes.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === sel.size}">${esc(s[0])} · ${fmt(s[1])}</button>`).join("")}</div>`;
+        (f.it.extras || []).forEach((e, i) => { opts += `<label class="check"><input type="checkbox" data-extra="${esc(f.key)}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${esc(e.label)} +${fmt(e.price)}</label>`; });
         const q = qtyKey(claveCarrito(f, sel).key), unit = itemPrice(f.it, sel);
         html += `<div class="rb${recien ? " nueva" : ""}">
           ${opts ? `<div class="opts">${opts}</div>` : ""}
           <div class="step"><span class="tt">${q ? `${q} × ${fmt(unit)} = ${fmt(q * unit)}` : fmt(unit) + " c/u"}</span>
-            <span class="stepper"><button type="button" data-menos="${f.key}" data-f="m${f.key}" aria-label="Quitar uno" ${q ? "" : "disabled"}>−</button><span aria-live="polite">${q}</span><button type="button" data-mas="${f.key}" data-f="p${f.key}" aria-label="Agregar uno">+</button></span>
+            <span class="stepper"><button type="button" data-menos="${esc(f.key)}" data-f="m${esc(f.key)}" aria-label="Quitar uno" ${q ? "" : "disabled"}>−</button><span aria-live="polite">${q}</span><button type="button" data-mas="${esc(f.key)}" data-f="p${esc(f.key)}" aria-label="Agregar uno">+</button></span>
           </div>
         </div>`;
       }
@@ -554,8 +554,8 @@ window.addEventListener("popstate", e => {
   renderMenu(); subirAlMenu();
 });
 function itemPrice(it, sel) {
-  let p = it.sizes && it.sizes.length ? (it.sizes[sel.size] || it.sizes[0])[1] : it.price;
-  (it.extras || []).forEach((e, i) => { if (sel.extras[i]) p += e.price; });
+  let p = Number(it.sizes && it.sizes.length ? (it.sizes[sel.size] || it.sizes[0])[1] : it.price) || 0;
+  (it.extras || []).forEach((e, i) => { if (sel.extras[i]) p += Number(e.price) || 0; });
   return p;
 }
 function minPrice(it) { return it.sizes && it.sizes.length ? Math.min(...it.sizes.map(s => Number(s[1]) || 0)) : (Number(it.price) || 0); }

@@ -102,7 +102,7 @@ create trigger proteger_correos_equipo before insert on auth.users for each row 
 create or replace function public.dlv_km(a_lat double precision, a_lng double precision, b_lat double precision, b_lng double precision) returns double precision
 language sql immutable set search_path = '' as $$
   select case when a_lat is null or b_lat is null then null else
-    6371 * 2 * asin(sqrt(power(sin(radians(b_lat - a_lat) / 2), 2) + cos(radians(a_lat)) * cos(radians(b_lat)) * power(sin(radians(b_lng - a_lng) / 2), 2))) end;
+    6371 * 2 * asin(sqrt(least(1.0::double precision, power(sin(radians(b_lat - a_lat) / 2), 2) + cos(radians(a_lat)) * cos(radians(b_lat)) * power(sin(radians(b_lng - a_lng) / 2), 2)))) end;
 $$;
 -- El local: Calle Urdaneta, local 16 H, Las Manzanas
 create or replace function public.dlv_km_local(la double precision, lo double precision) returns double precision
@@ -166,7 +166,7 @@ begin
     select e.id from public.entregas e
     left join public.repartidores x on x.email = e.oferta_a
     where e.estado = 'buscando'
-      and (e.oferta_a is null or e.oferta_hasta < now() - interval '2 seconds' or not coalesce(x.disponible and x.activo and (x.turno_hasta is null or x.turno_hasta > now()), false))
+      and (e.oferta_a is null or e.oferta_hasta < now() - interval '2 seconds' or not coalesce(x.disponible and x.activo and x.aprobado and not x.borrado and (x.turno_hasta is null or x.turno_hasta > now()), false))
     for update of e skip locked
   loop
     perform public.dlv_siguiente(eid);
@@ -183,7 +183,7 @@ declare eid text := p ->> 'id'; e public.entregas; existia boolean; m text[]; qu
 begin
   if not public.puede_entrar() then raise exception 'sin permiso' using errcode = '42501'; end if;
   if eid is null or eid !~ '^[A-Za-z0-9:_.-]{1,80}$' then raise exception 'id invalido' using errcode = '22023'; end if;
-  if quien is not null and not exists (select 1 from public.repartidores where email = quien and activo) then raise exception 'ese repartidor no existe' using errcode = '22023'; end if;
+  if quien is not null and not exists (select 1 from public.repartidores where email = quien and activo and aprobado and not borrado) then raise exception 'ese repartidor no existe' using errcode = '22023'; end if;
   m := regexp_match(coalesce(p ->> 'ubicacion', ''), '(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)');
   select * into e from public.entregas where id = eid for update;
   existia := found;
@@ -351,7 +351,7 @@ begin
       turno_hasta = case when (p ->> 'disponible')::boolean and p ? 'turno_hasta' then least((p ->> 'turno_hasta')::timestamptz, now() + interval '12 hours') end,
       lat = case when usar_gps and p ? 'lat' then (p ->> 'lat')::double precision when usar_gps then lat end,
       lng = case when usar_gps and p ? 'lng' then (p ->> 'lng')::double precision when usar_gps then lng end,
-      precision_m = case when usar_gps then (p ->> 'precision')::real end,
+      precision_m = case when usar_gps and p ? 'precision' then (p ->> 'precision')::real when usar_gps then precision_m end,
       gps_visto = case when usar_gps and p ? 'lat' then now() when usar_gps then gps_visto end,
       visto = now()
     where email = yo;
@@ -443,7 +443,7 @@ create or replace function public.dlv_push(sub jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.es_repartidor() then raise exception 'sin permiso' using errcode = '42501'; end if;
-  if sub is not null and (jsonb_typeof(sub) <> 'object' or length(sub::text) > 2000 or coalesce(sub ->> 'endpoint', '') !~ '^https://') then
+  if sub is not null and (jsonb_typeof(sub) <> 'object' or length(sub::text) > 2000 or coalesce(sub ->> 'endpoint', '') !~* '^https://([a-z0-9-]+\.)*(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.samsungosp\.com)/') then
     raise exception 'suscripcion invalida' using errcode = '22023';
   end if;
   update public.repartidores set push = sub where email = lower(auth.jwt() ->> 'email');

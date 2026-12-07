@@ -1,5 +1,5 @@
 // Pantalla TV Pa'l Antojo: mantiene la pantalla funcionando aunque falle el internet del local
-const CACHE = "pantalla-v11";
+const CACHE = "pantalla-v12";
 const BASE = ["./", "./index.html", "./manifest.webmanifest", "../menu.js"];
 
 self.addEventListener("install", e => {
@@ -29,7 +29,7 @@ self.addEventListener("fetch", e => {
       fetch(e.request).then(r => {
         if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(claveCache, c)); }
         return r;
-      }).catch(() => caches.match(claveCache))
+      }).catch(() => caches.match(claveCache).then(r => r || Response.error()))
     );
     return;
   }
@@ -39,6 +39,6 @@ self.addEventListener("fetch", e => {
     fetch(e.request).then(r => {
       if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
       return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (mismoOrigen ? caches.match("./") : undefined)))
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (mismoOrigen && e.request.mode === "navigate" ? caches.match("./") : Response.error())))
   );
 });

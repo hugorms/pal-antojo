@@ -59,32 +59,47 @@ export async function enviar(sub, datos, env) {
 // La clave (x-secreto) se compara con la que está en la base de datos (public.dlv_privado), leída con la llave de servicio
 // que Supabase le da sola a cada función. Así no hace falta copiar el SECRETO a mano (si se pone, también sirve).
 const VAPID_PUBLICA_APP = "BAy4t5Pa9p1yOlG-TMs-qkQDVF5nd8nFvvOwSFFMf5yZmszIIIjSu1km2qgfcYwd0YP3Onni4ub0_NWPxNvkWLw";
+const PUSH_HOST_OK = /^([a-z0-9-]+\.)*(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.samsungosp\.com)$/i;
+function endpointSeguro(raw) {
+  try {
+    const u = new URL(String(raw || ""));
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && PUSH_HOST_OK.test(u.hostname);
+  } catch { return false; }
+}
+function igualSeguro(a, b) {
+  const ba = enc.encode(String(a || "")), bb = enc.encode(String(b || ""));
+  if (ba.length !== bb.length || !ba.length) return false;
+  let d = 0; for (let i = 0; i < ba.length; i++) d |= ba[i] ^ bb[i];
+  return d === 0;
+}
 let secretoBD = null;
-async function revisarClave(dada) {  // devuelve "" si está bien, o por qué no
-  if (!dada) return "sin clave";
+async function cargarSecretoBD() {
+  const url = Deno.env.get("SUPABASE_URL"), llave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !llave) return null;
+  try {
+    const r = await fetch(`${url}/rest/v1/dlv_privado?select=secreto&id=eq.1`, { headers: { apikey: llave, authorization: `Bearer ${llave}` } });
+    const f = await r.json().catch(() => null);
+    return r.ok && Array.isArray(f) && f[0] && f[0].secreto ? String(f[0].secreto) : null;
+  } catch { return null; }
+}
+async function revisarClave(dada) {
+  if (!dada) return false;
   const env = (Deno.env.get("SECRETO") || "").trim();
-  if (env && dada === env) return "";
-  if (secretoBD === null) {
-    const url = Deno.env.get("SUPABASE_URL"), llave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !llave) return "sin llave de servicio";
-    try {
-      const r = await fetch(`${url}/rest/v1/dlv_privado?select=secreto&id=eq.1`, { headers: { apikey: llave, authorization: `Bearer ${llave}` } });
-      const f = await r.json().catch(() => null);
-      if (!r.ok || !Array.isArray(f) || !f[0] || !f[0].secreto) return "no se pudo leer dlv_privado (" + r.status + ")";
-      secretoBD = f[0].secreto;
-    } catch (e) { return "no se pudo leer dlv_privado: " + String(e).slice(0, 80); }
-  }
-  return dada === secretoBD ? "" : "la clave no coincide";
+  if (env && igualSeguro(dada, env)) return true;
+  if (secretoBD === null) secretoBD = await cargarSecretoBD();
+  if (secretoBD && igualSeguro(dada, secretoBD)) return true;
+  const nuevo = await cargarSecretoBD();
+  if (nuevo) secretoBD = nuevo;
+  return Boolean(secretoBD && igualSeguro(dada, secretoBD));
 }
 
 if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const env = { VAPID_PUBLICA: (Deno.env.get("VAPID_PUBLICA") || VAPID_PUBLICA_APP).trim(), VAPID_PRIVADA: (Deno.env.get("VAPID_PRIVADA") || "").trim(), CONTACTO: Deno.env.get("CONTACTO") };
-  const malo = req.method !== "POST" ? "solo POST" : await revisarClave(req.headers.get("x-secreto"));
-  if (malo) return new Response("no: " + malo, { status: 401 });
+  if (req.method !== "POST" || !(await revisarClave(req.headers.get("x-secreto")))) return new Response("Unauthorized", { status: 401 });
   if (!env.VAPID_PRIVADA) return new Response(JSON.stringify({ error: "falta el secreto VAPID_PRIVADA" }), { status: 500, headers: { "content-type": "application/json" } });
   try {
     const { sub, titulo, cuerpo, tag } = await req.json();
-    if (!sub || !sub.endpoint || !/^https:\/\//.test(sub.endpoint) || !sub.keys) return new Response("sin suscripcion", { status: 400 });
+    if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys) return new Response("sin suscripcion", { status: 400 });
     const r = await enviar(sub, { titulo: String(titulo || "Pa'l Antojo").slice(0, 80), cuerpo: String(cuerpo || "").slice(0, 200), tag: String(tag || "").slice(0, 60) }, env);
     const detalle = r.ok ? "" : (await r.text()).slice(0, 300);
     return new Response(JSON.stringify({ estado: r.status, detalle }), { status: r.ok ? 200 : 502, headers: { "content-type": "application/json" } });

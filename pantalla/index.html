@@ -229,7 +229,7 @@ const TVS_DEFECTO = [
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(".", ",") + " $";
-const fbs = n => Math.round(n).toLocaleString("es-VE") + " Bs";
+const fbs = n => Math.round(+n || 0).toLocaleString("es-VE") + " Bs";
 
 function urlSegura(u) {
   if (typeof u !== "string") return "";
@@ -368,6 +368,12 @@ function construirPasos() {
   const segDefault = Math.min(120, Math.max(3, +tv.segundos || 8));
   const laminas = (Array.isArray(tv.laminas) ? tv.laminas : [])
     .filter(l => l && urlSegura(l.url));
+  const pagMenu = construirPaginasMenu(tv).map(m => ({
+    tipo: "menu",
+    menu: m,
+    seg: Math.max(segDefault, 10),
+  }));
+  if (tv.modo === "menu") return pagMenu;
   const fija = tv.fijaId ? laminas.find(l => l.id === tv.fijaId) : null;
   if (fija) {
     return [{ tipo: "imagen", lamina: fija, seg: segDefault }];
@@ -377,13 +383,6 @@ function construirPasos() {
     lamina: l,
     seg: Math.min(120, Math.max(3, +l.segundos || segDefault)),
   }));
-  const pagMenu = construirPaginasMenu(tv).map(m => ({
-    tipo: "menu",
-    menu: m,
-    seg: Math.max(segDefault, 10),
-  }));
-
-  if (tv.modo === "menu") return pagMenu;
   if (tv.modo === "mixto") {
     const out = [];
     const max = Math.max(activas.length, pagMenu.length);
@@ -470,7 +469,7 @@ function aplicarConfig() {
   aplicarEstiloTV();
   llenarSelectorTV();
   const nuevos = construirPasos();
-  const firmaNueva = JSON.stringify({ tv: tvActual(), n: nuevos.length, m: menuLista, tasa: tasaVigente(tvActual()) });
+  const firmaNueva = JSON.stringify({ tv: tvActual(), pasos: nuevos, tasa: tasaVigente(tvActual()) });
   if (firmaNueva !== firmaConfig) {
     firmaConfig = firmaNueva;
     pasos = nuevos;

@@ -190,7 +190,7 @@ async function sesion2() {
   if (Date.now() > (s.expira || 0) - 120000) {
     const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "content-type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
     if (!r.ok) return null;
-    const d = await r.json(); s = { ...s, access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (d.expires_in || 3600) * 1000 }; LS.set("pa.admin.ses", s);
+    const d = await r.json(); if (!LS.get("pa.admin.ses", null)) return null; s = { ...s, access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (d.expires_in || 3600) * 1000 }; LS.set("pa.admin.ses", s);
   }
   return s;
 }
@@ -289,7 +289,7 @@ async function latido() {
   } catch (e) {
     error = e.message;
     if (e.sesion && window.salirApp) window.salirApp();
-    if (e.permiso) { cuenta = null; datos = null; error = ""; } // lo desactivaron o lo borraron: se revisa la cuenta en la próxima vuelta
+    if (e.permiso) { cuenta = null; datos = null; error = ""; await revisarCuenta().catch(() => { }); } // lo desactivaron o lo borraron: refresca estado de cuenta enseguida
   }
   finally { ocupado = false; pintar(); }
 }
@@ -361,7 +361,7 @@ async function accion(a, id, b) {
     if (a === "rechazar") { await rpc("dlv_rechazar", { eid: id }); clearInterval(pito); toast("Listo, se le pasa al siguiente."); }
     if (a === "salio") {
       const pedido = datos.mias.find(m => m.id === id);
-      if (!pedido || pedido.estado !== "asignado") return;
+      if (!pedido || pedido.estado !== "asignado") { if (b) b.disabled = false; return; }
       if (!await rpc("dlv_avance", { eid: id, paso: "en_camino" })) throw new Error("El pedido cambió. Revisa su estado.");
       const enlace = avisoCliente(pedido);
       if (enlace) { const w = window.open(enlace, "_blank", "noopener"); if (!w) window.location.assign(enlace); }
@@ -372,7 +372,7 @@ async function accion(a, id, b) {
       if (!m || m.estado !== "en_camino" || !m.cerca) throw new Error("Acércate al destino y espera la actualización del GPS.");
       let cobrado = 0;
       if (+m.cobrar > 0) {
-        if (!entregando[id]) { entregando[id] = { texto: String(m.cobrar).replace(".", ",") }; pintar(); return; }
+        if (!entregando[id]) { entregando[id] = { texto: String(m.cobrar).replace(".", ",") }; if (b) b.disabled = false; document.activeElement?.blur?.(); pintar(); return; }
         const campo = $("#cob-" + CSS.escape(id));
         cobrado = leerEfectivo(campo?.value);
         if (cobrado === null) { toast("Escribe el efectivo recibido, con hasta dos decimales."); b.disabled = false; campo?.focus(); return; }
@@ -455,7 +455,7 @@ function avisoCliente(m) {
   return "https://wa.me/" + numero + "?text=" + encodeURIComponent(texto);
 }
 function mapa(m) {
-  if (/^https:\/\/(maps\.google\.com|www\.google\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/.test(m.ubicacion || "")) return m.ubicacion;
+  if (/^https:\/\/(?:(?:maps\.google\.com|maps\.app\.goo\.gl)(?:[/?#]|$)|(?:www\.google\.com\/maps|goo\.gl\/maps)(?:[/?#]|$))/.test(m.ubicacion || "")) return m.ubicacion;
   return m.direccion ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(m.direccion + ", Campo de Carabobo, Valencia") : "";
 }
 function pintar() {
@@ -465,7 +465,7 @@ function pintar() {
   $("#irOferta").hidden = !(activo && datos.oferta && seccion!=="pedidos");
   if (cuenta && !cuentaOk()) { if (!document.activeElement || !/^pf-/.test(document.activeElement.id || "")) $("#app").innerHTML = (error ? `<p class="msg bad">${esc(error)}</p>` : "") + pantallaCuenta(); return; }
   if (!datos && error) { $("#app").innerHTML = `<p class="msg bad">${esc(error)}</p><button class="btn ghost" onclick="latido()">Intentar de nuevo</button>`; return; }
-  if (!datos) return;
+  if (!datos) { $("#app").innerHTML = `<p class="hint">Cargando…</p>`; return; }
   if (seccion !== "pedidos") {
     if (seccion === "dinero" && editandoPago && $("#fichaPago")) return;
     const vista = seccion === "dinero" ? miDinero() : seccion === "ajustes" ? ajustesDelivery() : historialDelivery();

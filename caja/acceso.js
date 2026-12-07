@@ -47,7 +47,7 @@
   }
   async function puedeEntrar(s) {
     const r = await fetch(`${SB_URL}/rest/v1/rpc/${PERMISO}`, { method: "POST", headers: { apikey: CLAVE, authorization: "Bearer " + s.access_token, "content-type": "application/json" }, body: "{}" });
-    if (!r.ok) throw new Error("No se pudo revisar el permiso (" + r.status + ").");
+    if (!r.ok) { const e = new Error("No se pudo revisar el permiso (" + r.status + ")."); if (r.status === 401 || r.status === 403) e.rechazo = true; throw e; }
     return (await r.json()) === true;
   }
 
@@ -170,7 +170,7 @@
   }
   window.salirApp = () => { guardar(null); bloquear(); };
   document.documentElement.classList.add("bloqueado");
-  const inicio = () => { if (leer()) abrir(); revisar(); };
+  const inicio = () => { if (!navigator.onLine && leer()?.refresh_token) abrir(); revisar(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", inicio); else inicio();
   setInterval(revisar, 30 * 60 * 1000);
   window.addEventListener("online", revisar);
