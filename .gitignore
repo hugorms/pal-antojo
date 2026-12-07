@@ -1,3 +1,6 @@
 
 # Configuraci?n local con secretos; no subir al repositorio.
 /base-de-datos/privado/
+/android-caja/.gradle/
+/android-caja/build/
+/android-caja/app/build/

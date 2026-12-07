@@ -1,0 +1,65 @@
+name: Compilar APK Android Caja
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-caja/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar APK Release
+        working-directory: android-caja
+        run: gradle assembleRelease
+
+      - name: Firmar y alinear APK
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
+          UNSIGNED="android-caja/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="app-aligned.apk"
+          FINAL="pal-antojo-caja.apk"
+          keytool -genkeypair -v \
+            -keystore palantojo.jks \
+            -alias palantojo \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass palantojo2026 -keypass palantojo2026 \
+            -dname "CN=Pal Antojo, O=Pal Antojo, C=VE"
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks palantojo.jks \
+            --ks-pass pass:palantojo2026 \
+            --key-pass pass:palantojo2026 \
+            --out "$FINAL" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" verify "$FINAL"
+
+      - name: Subir APK al Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: caja-app
+          name: "Pa'l Antojo Caja (Android APK)"
+          body: "Aplicación nativa Android para la tablet de Caja."
+          make_latest: true
+          files: pal-antojo-caja.apk
