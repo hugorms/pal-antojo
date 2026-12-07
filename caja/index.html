@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sistema administrativo · Pa’l Antojo</title>
 <meta name="apple-mobile-web-app-title" content="Sistema administrativo">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#1A1A1A">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="inicio-caja-192.png">
@@ -1723,7 +1725,12 @@ $("#main").addEventListener("input", e => {
 
 // ---------- Ajustes ----------
 const APK_URL = "https://github.com/hugorms/pal-antojo/releases/latest/download/pal-antojo-caja.apk";
-let actualizandoApp = false, appRecienInstalada = false, verGuiaApk = false;
+let actualizandoApp = false, appRecienInstalada = false, verGuiaInstalar = false, promptInstalar = null;
+function tipoDispositivo() {
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
+  if (/Android/i.test(navigator.userAgent)) return "android";
+  return "pc";
+}
 function esAppInstalada() {
   return appRecienInstalada
     || navigator.userAgent.includes("PalAntojoApp")
@@ -1731,12 +1738,32 @@ function esAppInstalada() {
     || (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches))
     || navigator.standalone === true;
 }
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  promptInstalar = e;
+  if (tab === "ajustes") pintar();
+});
 window.addEventListener("appinstalled", () => {
+  promptInstalar = null;
   appRecienInstalada = true;
-  verGuiaApk = false;
+  verGuiaInstalar = false;
   if (tab === "ajustes") pintar();
   toast("App instalada en este equipo.");
 });
+async function instalarApp() {
+  if (promptInstalar) {
+    try {
+      promptInstalar.prompt();
+      const r = await promptInstalar.userChoice;
+      promptInstalar = null;
+      if (r && r.outcome !== "accepted") verGuiaInstalar = true;
+      if (tab === "ajustes") pintar();
+      return;
+    } catch (_) { }
+  }
+  verGuiaInstalar = !verGuiaInstalar;
+  if (tab === "ajustes") pintar();
+}
 async function actualizarApp() {
   if (actualizandoApp) return;
   if (!navigator.onLine) return toast("Conéctate a internet para actualizar la app.");
@@ -1772,14 +1799,24 @@ function pAjustes() {
   const ses = LS.get("pa.admin.ses", null) || {}, pend = new Set(cola).size;
   let usado = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usado += k.length + (localStorage.getItem(k) || "").length; } } catch (_) { }
   const kb = Math.round(usado * 2 / 1024), pct = Math.min(100, Math.round(kb / 5120 * 100));
-  const nPed = Object.keys(pedidos).length;
+  const nPed = Object.keys(pedidos).length, dev = tipoDispositivo(), inst = esAppInstalada();
+  const btnInstalar = inst ? ""
+    : dev === "android" ? `<a class="btn" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`
+    : dev === "ios" ? `<button type="button" class="btn" onclick="instalarApp()">Instalar app en iPhone / iPad</button>`
+    : promptInstalar ? `<button type="button" class="btn" onclick="instalarApp()">Instalar app en esta PC</button>`
+    : `<a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar APK (tablet Android)</a>`;
+  const guiaInstalar = !inst && verGuiaInstalar
+    ? (dev === "ios"
+      ? `<p class="hint">En <b>Safari</b> toca <b>Compartir</b> (cuadrito con flecha ↑) › <b>Agregar a inicio</b> › <b>Agregar</b>. Al abrirla desde el ícono ya queda como app sin barra del navegador.</p>`
+      : `<p class="hint">Al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).</p>`)
+    : "";
   return `<p class="hint">Estos ajustes son solo de este equipo.</p>
   <div class="ajustes">
   <section class="card"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts">${esAppInstalada() ? "" : `<a class="btn" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaApk=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
-    ${!esAppInstalada() && verGuiaApk ? `<p class="hint">Al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).</p>` : ""}
+    <div class="acts">${btnInstalar}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div>
+    ${guiaInstalar}
   </section>
   <section class="card"><h3>🖨️ Impresora de tickets</h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
