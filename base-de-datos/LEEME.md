@@ -14,7 +14,7 @@ Cada archivo se pega en **Supabase › SQL Editor › Run**. Se puede volver a c
 | 7 | `7-delivery-retiros.sql` | Billetera Pago Móvil, solicitudes de retiro y actualización de `dlv_liquidar` | Activo |
 | 8 | `8-delivery-saldos.sql` | Cálculo de saldos pendientes por pagar en `dlv_tablero` | Activo |
 | 9 | `9-roles.sql` | Roles (`caja`, `encargado`, `admin`), permisos de `Pantallas TV` para encargado y gestión de usuarios | Ya corrido |
-| 10 | `10-claves.sql` | Crear clave personal en el primer ingreso y recordatorio cada 3 meses (90 días) | Pendiente de correr |
+| 10 | `10-claves.sql` | Crear clave personal en el primer ingreso y recordatorio cada 3 meses (90 días) | Ya corrido |
 
 `funciones/avisar-repartidor/index.ts` es la Edge Function de los avisos (Supabase › Edge Functions).
 
