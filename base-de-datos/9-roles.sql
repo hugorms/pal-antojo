@@ -3,7 +3,8 @@
 -- Quienes ya estén en public.administradores quedan automáticamente como 'admin'.
 -- Los que ya estaban en public.personal reciben 'caja' por defecto (puedes cambiarlos a 'encargado' o 'admin' desde Ajustes).
 
--- 1. Ampliar la tabla public.personal con rol y estado activo
+-- 1. Ampliar tablas con columna nombre/rol/activo
+alter table public.administradores add column if not exists nombre text;
 alter table public.personal add column if not exists rol text not null default 'caja';
 alter table public.personal add column if not exists activo boolean not null default true;
 alter table public.personal drop constraint if exists personal_rol_valido;
@@ -226,6 +227,7 @@ begin
     from (
       select lower(a.email) as email, coalesce(nullif(trim(a.nombre), ''), split_part(a.email, '@', 1)) as nombre, 'admin'::text as rol, true as activo
       from public.administradores a
+      where lower(a.email) <> 'cambia-tu-correo'
       union all
       select lower(p.email) as email, coalesce(nullif(trim(p.nombre), ''), split_part(p.email, '@', 1)) as nombre, coalesce(p.rol, 'caja') as rol, coalesce(p.activo, true) as activo
       from public.personal p
@@ -253,8 +255,8 @@ begin
   if v_email = yo and (v_rol <> 'admin' or not v_activo) then
     raise exception 'No puedes quitarte el rol de Administración ni desactivarte a ti mismo.';
   end if;
-  if to_regclass('public.dlv_repartidores') is not null then
-    if exists (select 1 from public.dlv_repartidores where lower(email) = v_email and not coalesce(borrado, false)) then
+  if to_regclass('public.repartidores') is not null then
+    if exists (select 1 from public.repartidores where lower(email) = v_email and not coalesce(borrado, false)) then
       raise exception 'Ese correo ya pertenece a un repartidor activo.';
     end if;
   end if;
@@ -265,7 +267,7 @@ begin
     on conflict (email) do update set nombre = excluded.nombre;
   else
     if exists (select 1 from public.administradores where lower(email) = v_email) then
-      select count(*) into n_admins from public.administradores where lower(email) <> v_email;
+      select count(*) into n_admins from public.administradores where lower(email) <> v_email and lower(email) <> 'cambia-tu-correo';
       if n_admins < 1 then
         raise exception 'Debe quedar al menos un administrador activo.';
       end if;
@@ -289,7 +291,7 @@ begin
   if not public.es_admin() then raise exception 'Solo Administración puede quitar usuarios.' using errcode = '42501'; end if;
   if v_email = yo then raise exception 'No puedes quitar tu propio usuario.'; end if;
   if exists (select 1 from public.administradores where lower(email) = v_email) then
-    select count(*) into n_admins from public.administradores where lower(email) <> v_email;
+    select count(*) into n_admins from public.administradores where lower(email) <> v_email and lower(email) <> 'cambia-tu-correo';
     if n_admins < 1 then raise exception 'Debe quedar al menos un administrador activo.'; end if;
     delete from public.administradores where lower(email) = v_email;
   end if;
