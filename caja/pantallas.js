@@ -96,6 +96,10 @@ function tvCambiosPendientes() {
   if (!tvState.publicadoTxt) return true;
   return JSON.stringify(tvState.cfg.pantallas) !== tvState.publicadoTxt;
 }
+function tvEstaPublicada(id) {
+  if (!tvState.publicadoTxt) return false;
+  try { return JSON.parse(tvState.publicadoTxt).some(p => p && p.id === id); } catch (_) { return false; }
+}
 function tvGuardarBorrador() {
   if (tvState.publicadoTxt && !tvCambiosPendientes()) {
     try { localStorage.removeItem("pa.tv.borrador"); } catch (_) {}
@@ -311,10 +315,12 @@ function tvListaHTML(pend, soloLectura, dis) {
     </div>
     <p class="hint">${pend ? "Tienes cambios sin publicar en las pantallas." : "Todas las pantallas tienen esta configuración publicada."}</p>
     <details class="tvGuia">
-      <summary>¿Cómo ponerlo en el Google TV?</summary>
-      <p class="hint">1) En el Google TV abre <b>TV Bro</b> (o <b>Fully Kiosk Browser</b>).<br>
-      2) Abre el enlace de la tarjeta correspondiente.<br>
-      3) Cada cambio que publiques aquí aparece solo en ~15 segundos sin tocar el televisor.</p>
+      <summary>¿Cómo ponerlo en la 2.ª Google TV (sin estar en la misma red)?</summary>
+      <p class="hint">Todo funciona por internet (no necesita red local):<br>
+      1) En la <b>tablet</b>, toca <b>+ Agregar TV</b> (si aún no está creada la TV 2) y luego <b>Publicar en TV</b>.<br>
+      2) En el Google TV instala <b>TV Bro</b> (o <b>Fully Kiosk Browser</b> si quieres que arranque solo).<br>
+      3) Usa <b>Copiar enlace</b> aquí y pégalo directo en la barra del TV con el teclado de la app <b>Google TV</b> desde tu teléfono o tablet (sin teclear con las flechas), luego guárdalo en marcadores.<br>
+      4) Todo cambio que publiques aquí sale solo en ~15 segundos.</p>
     </details>
   </section>
   <div class="tvCards">
@@ -346,7 +352,9 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
         <button type="button" class="btn ghost" data-tv="forzarRecarga"${dis}>Reiniciar vista en TV</button>
       </div>
     </div>
-    <p class="hint">${pend ? "Tienes cambios sin publicar en el televisor." : "El televisor ya tiene esta configuración publicada."}</p>
+    ${tvState.cargado && !tvEstaPublicada(tv.id)
+      ? `<p class="msg w">Esta pantalla aún no existe en la nube: toca <b>Publicar en TV</b> arriba antes de abrir este enlace en el televisor.</p>`
+      : `<p class="hint">${pend ? "Tienes cambios sin publicar en el televisor." : "El televisor ya tiene esta configuración publicada."}</p>`}
   </section>
 
   <div class="tvGrid">
