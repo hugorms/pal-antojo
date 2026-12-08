@@ -102,3 +102,34 @@ begin
 end $$;
 revoke all on function public.usuarios_guardar(text, text, text, boolean) from public, anon;
 grant execute on function public.usuarios_guardar(text, text, text, boolean) to authenticated;
+
+create or replace function public.usuarios_lista() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  yo text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+begin
+  if not public.es_admin() then raise exception 'sin permiso' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'email', u.email,
+      'nombre', u.nombre,
+      'rol', u.rol,
+      'activo', u.activo,
+      'es_yo', (u.email = yo),
+      'clave_lista', (u.clave_cambiada_en is not null),
+      'tiene_cuenta', exists (select 1 from auth.users au where lower(trim(au.email)) = u.email and au.email_confirmed_at is not null and (au.banned_until is null or au.banned_until < now())),
+      'pendiente_confirmar', exists (select 1 from auth.users au where lower(trim(au.email)) = u.email and au.email_confirmed_at is null)
+    ) order by (u.rol = 'admin') desc, u.activo desc, lower(u.nombre), u.email)
+    from (
+      select lower(a.email) as email, coalesce(nullif(trim(a.nombre), ''), split_part(a.email, '@', 1)) as nombre, 'admin'::text as rol, true as activo, a.clave_cambiada_en
+      from public.administradores a
+      where lower(a.email) <> 'cambia-tu-correo'
+      union all
+      select lower(p.email) as email, coalesce(nullif(trim(p.nombre), ''), split_part(p.email, '@', 1)) as nombre, coalesce(p.rol, 'caja') as rol, coalesce(p.activo, true) as activo, p.clave_cambiada_en
+      from public.personal p
+      where not exists (select 1 from public.administradores a2 where lower(a2.email) = lower(p.email))
+    ) u
+  ), '[]'::jsonb);
+end $$;
+revoke all on function public.usuarios_lista() from public, anon;
+grant execute on function public.usuarios_lista() to authenticated;

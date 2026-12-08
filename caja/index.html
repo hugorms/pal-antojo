@@ -677,6 +677,7 @@ function pintar() {
 $("#lado").addEventListener("click", e => {
   const b = e.target.closest("button[data-t]"); if (!b || !tabPermitida(b.dataset.t)) return;
   if (b.dataset.t !== tab) $("#main").innerHTML = "";
+  if (b.dataset.t === "ajustes") usrIntentado = false;
   tab = b.dataset.t; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
 });
 $("#menuBtn").addEventListener("click", () => abrirLado(!$("#lado").classList.contains("abierto")));
@@ -1864,10 +1865,11 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v41";
+const APP_VERSION = "v42";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
+  usrIntentado = false;
   tab = "ajustes"; LS.set("pa.tab", tab); abrirLado(false);
   pintar();
   const c = $("#cardEquipo");
@@ -2051,8 +2053,13 @@ function pAjustes() {
     <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Encargado</b> (+ cierre, inventario, turnos de personal y Pantallas TV) o <b>Administración</b> (acceso total).</p>
     ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles, la gestión de usuarios y Pantallas TV para Encargado.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
-    <div class="usrLista">${(usrLista || []).map(u => `<article class="usrFila">
-      <header><div><b>${esc(u.nombre || u.email)}</b>${u.es_yo ? ` <span class="pill g">Tú</span>` : ""}${!u.activo ? ` <span class="pill r">Desactivado</span>` : ""}<br><span class="meta">${esc(u.email)} · ${u.tiene_cuenta ? "✓ Cuenta lista" : "⚠️ Crea su clave en Supabase › Add user"}</span></div>
+    <div class="usrLista">${(usrLista || []).map(u => {
+      const est = !u.tiene_cuenta
+        ? (u.pendiente_confirmar ? "⚠️ Falta activar Auto Confirm en Supabase › Users" : "⚠️ Falta crear usuario en Supabase › Add user")
+        : u.clave_lista === false ? "✓ Usuario listo · pendiente de crear su clave al entrar"
+        : "✓ Cuenta activa";
+      return `<article class="usrFila">
+      <header><div><b>${esc(u.nombre || u.email)}</b>${u.es_yo ? ` <span class="pill g">Tú</span>` : ""}${!u.activo ? ` <span class="pill r">Desactivado</span>` : ""}<br><span class="meta">${esc(u.email)} · ${est}</span></div>
       <select data-usr-rol="1" data-email="${esc(u.email)}"${u.es_yo ? " disabled" : ""}>
         ${[["caja", "Facturar / Caja"], ["encargado", "Encargado"], ["admin", "Administración"]].map(([k, l]) => `<option value="${k}"${u.rol === k ? " selected" : ""}>${l}</option>`).join("")}
       </select></header>
@@ -2060,7 +2067,7 @@ function pAjustes() {
         <button class="btn ghost" data-a="usrToggle" data-email="${esc(u.email)}" data-activo="${u.activo ? "1" : "0"}">${u.activo ? "Desactivar acceso" : "Activar acceso"}</button>
         <button class="btn link" data-a="usrQuitar" data-email="${esc(u.email)}">Quitar</button>
       </div>`}
-    </article>`).join("") || `<p class="note">${usrCargando ? "Cargando usuarios…" : "Sin lista cargada todavía."}</p>`}</div>
+    </article>`; }).join("") || `<p class="note">${usrCargando ? "Cargando usuarios…" : "Sin lista cargada todavía."}</p>`}</div>
     <details><summary>+ Agregar o actualizar usuario</summary>
       <div class="fields" style="margin-top:10px">
         <label class="ancho">Correo<input id="usr-email" type="email" autocomplete="off" placeholder="ej. encargado@palantojo.com"></label>
@@ -2068,7 +2075,7 @@ function pAjustes() {
         <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
       </div>
       <div class="acts" style="margin-top:8px"><button class="btn brand" data-a="usrGuardar">Guardar usuario</button><button class="btn ghost" data-a="usrRecargar">Actualizar lista</button></div>
-      <p class="hint" style="margin-top:8px">Si es un usuario nuevo: primero crea su correo y contraseña en <b>Supabase › Authentication › Users › Add user</b> (con <b>Auto Confirm</b>), y luego guárdalo aquí.</p>
+      <p class="hint" style="margin-top:8px">Si es un usuario nuevo: crea su correo en <b>Supabase › Authentication › Users › Add user</b> (con clave temporal y <b>Auto Confirm</b>), y guárdalo aquí. Al entrar por primera vez, la app le pedirá crear su contraseña personal.</p>
     </details>
   </section>` : "";
   const bloquesAdmin = admin ? `<section class="card"><h3>💾 Datos guardados aquí</h3>
