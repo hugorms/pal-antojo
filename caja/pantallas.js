@@ -244,8 +244,8 @@ async function tvSubirLaminas(archivos) {
         segundos: 0,
       });
       subidas++;
+      tvGuardarBorrador();
     }
-    tvGuardarBorrador();
     toast(subidas === 1 ? "Imagen subida. Toca \"Publicar en TV\" para mostrarla." : `${subidas} imágenes subidas. Toca "Publicar en TV".`);
   } catch (e) {
     tvState.error = e.message;
@@ -512,11 +512,11 @@ document.addEventListener("click", async e => {
     catch (_) { prompt("Copia el enlace para el Google TV:", url); }
     return;
   }
-  if (a === "recargarNube") { await tvCargar(true); toast("Configuración actualizada desde la nube."); return; }
-  if (a === "publicar") { await tvPublicar(false); return; }
-  if (a === "forzarRecarga") { await tvPublicar(true); return; }
+  if (a === "recargarNube") { await tvCargar(true); if (!tvState.error) toast("Configuración actualizada desde la nube."); return; }
 
   if (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin())) return;
+  if (a === "publicar") { await tvPublicar(false); return; }
+  if (a === "forzarRecarga") { await tvPublicar(true); return; }
 
   if (a === "nuevaTv") {
     let numTv = tvState.cfg.pantallas.length + 1;
@@ -546,7 +546,7 @@ document.addEventListener("click", async e => {
       if (!existentes.has(l.url)) { tv.laminas.push(tvCopia(l)); n++; }
     });
     tvGuardarBorrador();
-    toast(n ? `Se agregaron ${n} láminas del mostrador.` : "Las 7 láminas del mostrador ya estaban en la lista.");
+    toast(n ? `Se agregaron ${n} láminas del mostrador.` : `Las ${TV_LAMINAS_BASE.length} láminas del mostrador ya estaban en la lista.`);
   } else if (a === "fijar") {
     const l = tv.laminas[i];
     if (l) tv.fijaId = tv.fijaId === l.id ? "" : l.id;
@@ -591,14 +591,16 @@ document.addEventListener("input", e => {
     }
     if (el.type === "checkbox") { tv[k] = el.checked; tvGuardarBorrador(); pintar(); }
     else if (el.tagName !== "SELECT") {
-      tv[k] = (k === "segundos" || k === "rotacion") ? (+el.value || 0) : el.value;
+      if (k === "segundos") tv.segundos = Math.min(120, Math.max(3, Math.round(+el.value) || 8));
+      else if (k === "rotacion") tv.rotacion = [0, 90, 180, 270].includes(+el.value) ? +el.value : 0;
+      else tv[k] = el.value;
       tvGuardarBorrador();
     }
   } else if (el.dataset.tvl) {
     const l = tv.laminas[+el.dataset.i];
     if (!l) return;
     const k = el.dataset.tvl;
-    l[k] = el.type === "checkbox" ? el.checked : k === "segundos" ? (+el.value || 0) : el.value;
+    l[k] = el.type === "checkbox" ? el.checked : k === "segundos" ? Math.min(120, Math.max(0, Math.round(+el.value) || 0)) : el.value;
     tvGuardarBorrador();
     if (el.type === "checkbox") pintar();
   }

@@ -24,14 +24,15 @@ function campoPago(nombre, etiqueta, atributos) {
 function miDinero() {
   const retiros = billetera?.retiros || [], pendiente = retiros.find(r => !r.pagado), ficha = billetera?.ficha;
   return `<h2>Mi dinero</h2><section class="saldo"><span>Pa’l Antojo te debe</span><strong>${fmt(datos.por_cobrar)}</strong><small>Por tus envíos entregados</small></section>
-  ${falloPago ? '<p class="msg bad">'+esc(falloPago)+'</p>' : ""}
+  ${falloPago && !editandoPago ? '<p class="msg bad">'+esc(falloPago)+'</p>' : ""}
   ${!billetera ? '<button class="btn ghost" onclick="operarBilletera(\'ver\')">'+(guardandoPago?"Cargando…":"Volver a cargar")+'</button>' :
     `<section class="card"><h3>Pago Móvil</h3>${editandoPago ? `<form id="fichaPago" class="ficha">
+    <p id="falloPago" class="msg bad"${falloPago ? "" : " hidden"}>${esc(falloPago)}</p>
     ${campoPago("titular","Titular",'maxlength="80" minlength="2"')}
     ${campoPago("banco","Banco",'maxlength="80" minlength="2" placeholder="Nombre o código del banco"')}
-    ${campoPago("cedula","Cédula o RIF",'maxlength="12" placeholder="V12345678"')}
+    ${campoPago("cedula","Cédula o RIF",'pattern="[VEJPvejp]-?[0-9]{5,10}" maxlength="12" placeholder="V12345678" title="Empieza con V, E, J o P seguido de números"')}
     ${campoPago("telefono","Teléfono de Pago Móvil",'type="tel" pattern="04[0-9]{9}" maxlength="11" placeholder="04121234567"')}
-    <div class="fila"><button class="btn brand">Guardar datos</button><button type="button" class="btn ghost" onclick="editandoPago=false;pintar()">Cancelar</button></div></form>` :
+    <div class="fila"><button id="btnGuardarPago" class="btn brand"${guardandoPago ? " disabled" : ""}>Guardar datos</button><button type="button" class="btn ghost" onclick="editandoPago=false;falloPago='';pintar()">Cancelar</button></div></form>` :
     `<p>${ficha ? '<b>'+esc(ficha.titular)+'</b><br>'+esc(ficha.banco)+' · '+esc(ficha.cedula)+'<br>'+esc(ficha.telefono) : "Agrega la cuenta donde quieres recibir tus envíos."}</p>
     <button class="btn ghost" onclick="iniciarFicha()">${ficha?"Editar":"Agregar"} datos de pago</button>`}</section>
     <section class="card"><h3>Retirar dinero</h3><p>${pendiente ? "Caja tiene tu solicitud por "+fmt(pendiente.monto)+" pendiente de pago." : "Caja revisa tu solicitud y realiza el pago."}</p>

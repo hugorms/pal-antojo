@@ -68,11 +68,13 @@ function endpointSeguro(raw) {
 }
 function igualSeguro(a, b) {
   const ba = enc.encode(String(a || "")), bb = enc.encode(String(b || ""));
-  if (ba.length !== bb.length || !ba.length) return false;
-  let d = 0; for (let i = 0; i < ba.length; i++) d |= ba[i] ^ bb[i];
+  if (!ba.length || !bb.length) return false;
+  const max = Math.max(ba.length, bb.length);
+  let d = ba.length ^ bb.length;
+  for (let i = 0; i < max; i++) d |= (ba[i % ba.length] ?? 0) ^ (bb[i % bb.length] ?? 0);
   return d === 0;
 }
-let secretoBD = null;
+let secretoBD = null, ultimoIntentoBD = 0;
 async function cargarSecretoBD() {
   const url = Deno.env.get("SUPABASE_URL"), llave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !llave) return null;
@@ -86,8 +88,9 @@ async function revisarClave(dada) {
   if (!dada) return false;
   const env = (Deno.env.get("SECRETO") || "").trim();
   if (env && igualSeguro(dada, env)) return true;
-  if (secretoBD === null) secretoBD = await cargarSecretoBD();
   if (secretoBD && igualSeguro(dada, secretoBD)) return true;
+  if (Date.now() - ultimoIntentoBD < 10000) return false;
+  ultimoIntentoBD = Date.now();
   const nuevo = await cargarSecretoBD();
   if (nuevo) secretoBD = nuevo;
   return Boolean(secretoBD && igualSeguro(dada, secretoBD));
@@ -96,14 +99,14 @@ async function revisarClave(dada) {
 if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const env = { VAPID_PUBLICA: (Deno.env.get("VAPID_PUBLICA") || VAPID_PUBLICA_APP).trim(), VAPID_PRIVADA: (Deno.env.get("VAPID_PRIVADA") || "").trim(), CONTACTO: Deno.env.get("CONTACTO") };
   if (req.method !== "POST" || !(await revisarClave(req.headers.get("x-secreto")))) return new Response("Unauthorized", { status: 401 });
-  if (!env.VAPID_PRIVADA) return new Response(JSON.stringify({ error: "falta el secreto VAPID_PRIVADA" }), { status: 500, headers: { "content-type": "application/json" } });
+  if (!env.VAPID_PRIVADA) return new Response(JSON.stringify({ error: "falta configuracion" }), { status: 500, headers: { "content-type": "application/json" } });
   try {
     const { sub, titulo, cuerpo, tag } = await req.json();
-    if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys) return new Response("sin suscripcion", { status: 400 });
+    if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys || typeof sub.keys.p256dh !== "string" || typeof sub.keys.auth !== "string") return new Response("sin suscripcion", { status: 400 });
     const r = await enviar(sub, { titulo: String(titulo || "Pa'l Antojo").slice(0, 80), cuerpo: String(cuerpo || "").slice(0, 200), tag: String(tag || "").slice(0, 60) }, env);
     const detalle = r.ok ? "" : (await r.text()).slice(0, 300);
     return new Response(JSON.stringify({ estado: r.status, detalle }), { status: r.ok ? 200 : 502, headers: { "content-type": "application/json" } });
-  } catch (e) {
-    return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: { "content-type": "application/json" } });
+  } catch (_) {
+    return new Response(JSON.stringify({ error: "error interno" }), { status: 500, headers: { "content-type": "application/json" } });
   }
 });

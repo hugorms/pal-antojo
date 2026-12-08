@@ -50,24 +50,40 @@
     if (!r.ok) { const e = new Error("No se pudo revisar el permiso (" + r.status + ")."); if (r.status === 401 || r.status === 403) e.rechazo = true; throw e; }
     return (await r.json()) === true;
   }
+  let renovandoSes = null;
+  window.paRenovarSesion = async () => {
+    if (renovandoSes) return renovandoSes;
+    renovandoSes = (async () => {
+      let s = leer();
+      if (!s || !s.refresh_token) return null;
+      if (Date.now() > (s.expira || 0) - 120000) {
+        s = await token("refresh_token", { refresh_token: s.refresh_token });
+      }
+      return s;
+    })().finally(() => { renovandoSes = null; });
+    return renovandoSes;
+  };
   const clavePosKey = email => "pa.clavePosponer." + String(email || "").toLowerCase();
+  const leerEstadoClave = () => { try { return JSON.parse(localStorage.getItem("pa.claveEstado")); } catch (_) { return null; } };
   const guardarEstadoClave = ec => { try { ec ? localStorage.setItem("pa.claveEstado", JSON.stringify(ec)) : localStorage.removeItem("pa.claveEstado"); } catch (_) {} };
   async function estadoClave(s) {
     if (PERMISO !== "puede_entrar") return null;
     try {
       const r = await fetch(`${SB_URL}/rest/v1/rpc/estado_clave`, { method: "POST", headers: { apikey: CLAVE, authorization: "Bearer " + s.access_token, "content-type": "application/json" }, body: "{}" });
-      if (r.status === 404) { guardarEstadoClave({ sinSQL: true }); return null; }
-      if (!r.ok) return null;
+      if (r.status === 404) { const d = { sinSQL: true }; guardarEstadoClave(d); return d; }
+      if (!r.ok) return { error: true, status: r.status };
       const d = await r.json();
       if (d) guardarEstadoClave(d);
       return d;
-    } catch (_) { return null; }
+    } catch (_) { return { error: true }; }
   }
   async function actualizarClave(s, nueva) {
     if (!nueva || nueva.length < 6) throw new Error("La contraseña debe tener al menos 6 caracteres.");
+    const viva = await window.paRenovarSesion().catch(() => null);
+    const sesUso = viva || s;
     const r = await fetch(`${SB_URL}/auth/v1/user`, {
       method: "PUT",
-      headers: { apikey: CLAVE, authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+      headers: { apikey: CLAVE, authorization: "Bearer " + sesUso.access_token, "content-type": "application/json" },
       body: JSON.stringify({ password: nueva }),
     });
     const d = await r.json().catch(() => ({}));
@@ -77,16 +93,17 @@
         : /weak|short|6/i.test(msg) ? "La contraseña debe tener al menos 6 caracteres."
         : (msg || "No se pudo actualizar la contraseña (" + r.status + ")."));
     }
-    let sesNueva = s;
-    if (s.email) { try { sesNueva = await token("password", { email: s.email, password: nueva }); } catch (_) {} }
-    try {
-      const rr = await fetch(`${SB_URL}/rest/v1/rpc/registrar_cambio_clave`, {
-        method: "POST",
-        headers: { apikey: CLAVE, authorization: "Bearer " + sesNueva.access_token, "content-type": "application/json" },
-        body: "{}",
-      });
-      if (rr.ok) guardarEstadoClave(await rr.json());
-    } catch (_) {}
+    let sesNueva = sesUso;
+    if (sesUso.email) { try { sesNueva = await token("password", { email: sesUso.email, password: nueva }); } catch (_) {} }
+    const rr = await fetch(`${SB_URL}/rest/v1/rpc/registrar_cambio_clave`, {
+      method: "POST",
+      headers: { apikey: CLAVE, authorization: "Bearer " + sesNueva.access_token, "content-type": "application/json" },
+      body: "{}",
+    });
+    if (rr.status !== 404) {
+      if (!rr.ok) throw new Error("Se actualizó la contraseña, pero no se pudo confirmar el registro. Intenta guardar otra vez o vuelve a entrar.");
+      guardarEstadoClave(await rr.json());
+    }
     try { localStorage.removeItem(clavePosKey(sesNueva.email)); } catch (_) {}
     return sesNueva;
   }
@@ -126,8 +143,15 @@
       catch (x) { err.textContent = x.message; btn.disabled = false; }
     });
   }
-  async function terminarEntrada(s) {
+  async function terminarEntrada(s, desdeLogin) {
     const ec = await estadoClave(s);
+    if (ec && ec.error && PERMISO === "puede_entrar") {
+      const prev = leerEstadoClave();
+      if (desdeLogin || !prev || prev.debe_crear) {
+        if (desdeLogin) guardar(null);
+        return bloquear("No se pudo verificar tu estado de clave en la nube. Revisa la conexión e intenta de nuevo.");
+      }
+    }
     if (ec && ec.debe_crear) return pantallaClave(s, "crear");
     if (ec && ec.debe_renovar) {
       let hasta = 0; try { hasta = Number(localStorage.getItem(clavePosKey(s.email)) || 0); } catch (_) {}
@@ -136,9 +160,8 @@
     abrir();
   }
   window.cambiarClaveApp = async nueva => {
-    let s = leer();
+    const s = await window.paRenovarSesion().catch(() => leer());
     if (!s || !s.access_token) throw new Error("Vuelve a iniciar sesión para cambiar tu contraseña.");
-    if (Date.now() > (s.expira || 0) - 60000 && s.refresh_token) s = await token("refresh_token", { refresh_token: s.refresh_token });
     return await actualizarClave(s, nueva);
   };
 
@@ -200,8 +223,8 @@
         const s = await token("password", { email: document.getElementById("accCorreo").value.trim(), password: document.getElementById("accClave").value });
         try { localStorage.setItem("pa.admin.correo", JSON.stringify(s.email || "")); } catch (_) {}
         if (!await puedeEntrar(s)) { guardar(null); throw new Error(`${s.email} no tiene permiso para entrar a la app.`); }
-        await terminarEntrada(s);
-      } catch (x) { err.textContent = x.message; btn.disabled = false; }
+        await terminarEntrada(s, true);
+      } catch (x) { guardar(null); err.textContent = x.message; btn.disabled = false; }
     });
   }
   function pantallaCrear(error) {
@@ -240,27 +263,43 @@
       } catch (x) { err.textContent = x.message; btn.disabled = false; }
     });
   }
+  let ultimoEmailAbierto = null;
   function abrir() {
+    const estabaBloq = document.documentElement.classList.contains("bloqueado");
     document.documentElement.classList.remove("bloqueado");
     const el = document.getElementById("acceso"); if (el) el.remove();
-    try { window.dispatchEvent(new CustomEvent("pa-sesion", { detail: { email: (leer()?.email || "").toLowerCase() } })); } catch (_) {}
+    const em = (leer()?.email || "").toLowerCase();
+    if (estabaBloq || ultimoEmailAbierto !== em) {
+      ultimoEmailAbierto = em;
+      try { window.dispatchEvent(new CustomEvent("pa-sesion", { detail: { email: em } })); } catch (_) {}
+    }
   }
 
-  // Revisa la sesión guardada: sin internet se respeta; con internet se renueva y se confirma el permiso
+  // Revisa la sesión guardada: sin internet se respeta (si no falta crear clave inicial); con internet se renueva y se confirma el permiso
+  const puedeEntrarOffline = () => !!(leer()?.refresh_token) && !(PERMISO === "puede_entrar" && leerEstadoClave()?.debe_crear === true);
   async function revisar() {
     let s = leer();
     if (!s || !s.refresh_token) return bloquear();
-    if (!navigator.onLine) return abrir();
+    if (!navigator.onLine) return puedeEntrarOffline() ? abrir() : bloquear("Conéctate a internet para crear tu contraseña personal.");
     try {
-      if (Date.now() > (s.expira || 0) - 120000) s = await token("refresh_token", { refresh_token: s.refresh_token });
+      s = await window.paRenovarSesion();
+      if (!s) return bloquear();
       if (!await puedeEntrar(s)) { guardar(null); return bloquear("Este usuario ya no tiene permiso para entrar."); }
-      await terminarEntrada(s);
+      await terminarEntrada(s, false);
     } catch (x) {
-      // Sesión cerrada o vencida en el servidor: hay que volver a entrar. Si solo falló la red, se deja seguir.
-      if (x.rechazo) { guardar(null); bloquear("La sesión venció. Vuelve a entrar."); } else abrir();
+      // Si el servidor rechazó la sesión y no fue renovada por otra llamada en paralelo, vuelve a login
+      if (x.rechazo) {
+        const fresca = leer();
+        if (!fresca || fresca.refresh_token === s?.refresh_token) {
+          guardar(null); bloquear("La sesión venció. Vuelve a entrar.");
+        }
+      } else {
+        if (puedeEntrarOffline()) abrir(); else bloquear("Conéctate a internet para crear tu contraseña personal.");
+      }
     }
   }
   window.salirApp = () => {
+    ultimoEmailAbierto = "";
     guardar(null);
     guardarEstadoClave(null);
     try { localStorage.removeItem("pa.rol"); } catch (_) {}
@@ -268,7 +307,7 @@
     bloquear();
   };
   document.documentElement.classList.add("bloqueado");
-  const inicio = () => { if (!navigator.onLine && leer()?.refresh_token) abrir(); revisar(); };
+  const inicio = () => { if (!navigator.onLine && puedeEntrarOffline()) abrir(); revisar(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", inicio); else inicio();
   setInterval(revisar, 30 * 60 * 1000);
   window.addEventListener("online", revisar);

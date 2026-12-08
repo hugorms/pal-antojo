@@ -406,7 +406,8 @@ const selFila = {}; // tamaño y extras escogidos en cada fila
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // Las fotos que todavía no existen se recuerdan para no volver a pedirlas en cada toque
 const sinFoto = new Set();
-const foto = (src, icono, cls) => `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${!src || sinFoto.has(src) ? "" : `<img src="${esc(src)}" data-fb="${esc(src)}" alt="" loading="lazy" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>`;
+const urlSegura = u => { try { const x = new URL(String(u || ""), location.href); return (x.protocol === "https:" || x.origin === location.origin) ? x.href : ""; } catch (_) { return ""; } };
+const foto = (src, icono, cls) => { const s = urlSegura(src); return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${!s || sinFoto.has(s) ? "" : `<img src="${esc(s)}" data-fb="${esc(s)}" alt="" loading="lazy" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>`; };
 const fotoDe = (g, it) => g.fotoPorProducto && it ? (it.fotoUrl || "") : (g.fotoUrl || "");
 const bloqueada = g => !siempre(g) && !puedePedir(turno);
 // Cada sabor es una fila: los productos con sabores (jugos, pastelitos, café) se abren en una fila por sabor
@@ -479,8 +480,9 @@ function renderMenu() {
   } else {
     const off = bloqueada(g);
     const fs = filas(g);
+    const todosAgotados = fs.length > 0 && fs.every(f => f.it.agotado);
     let html = `${g.fotoPorProducto ? "" : foto(fotoDe(g), g.icono, "banner")}
-      <div class="cathead"><h2>${esc(g.cat)}</h2><p>${off ? "Ahora solo puedes verlo. " : ""}Toca lo que quieras y escoge cuántos.</p></div>
+      <div class="cathead"><h2>${esc(g.cat)}</h2><p>${off ? "Ahora solo puedes ver esta categoría." : todosAgotados ? "Todos los productos de esta categoría están agotados por ahora." : "Toca lo que quieras y escoge cuántos."}</p></div>
       <div class="rows">`;
     let ultimoSub = null;
     fs.forEach(f => {
@@ -654,9 +656,10 @@ $("#copy").addEventListener("click", () => {
   const msg = buildMessage();
   $("#preview").hidden = false; $("#preview").textContent = msg;
   const done = () => { $("#copy").textContent = "Pedido copiado"; setTimeout(() => $("#copy").textContent = "Copiar el pedido", 1800); };
+  const manual = () => { window.getSelection().selectAllChildren($("#preview")); $("#copy").textContent = "Seleccionado · copia el texto"; setTimeout(() => $("#copy").textContent = "Copiar el pedido", 2400); };
   try {
-    navigator.clipboard.writeText(msg).then(done, () => window.getSelection().selectAllChildren($("#preview")));
-  } catch (_) { window.getSelection().selectAllChildren($("#preview")); }
+    navigator.clipboard.writeText(msg).then(done, manual);
+  } catch (_) { manual(); }
 });
 function bindSeg(id, set) {
   document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener("click", () => {
@@ -696,7 +699,11 @@ $("#bar a").addEventListener("click", e => { e.preventDefault(); $("#pedido").sc
 ["nombre","telefono","direccion","nota"].forEach(id => $("#" + id).addEventListener("input", updateSend));
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
   if (turno === t.dataset.turno && vista === null) return;
-  turno = t.dataset.turno; vista = null; abierta = null; history.replaceState(null, ""); renderMenu();
+  turno = t.dataset.turno;
+  if (vista !== null && history.state && history.state.cat !== undefined) {
+    vista = null; abierta = null; renderMenu(); history.back(); return;
+  }
+  vista = null; abierta = null; renderMenu();
 }));
 
 const st = estado();

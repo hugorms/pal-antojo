@@ -204,7 +204,17 @@ async function rpc(f, cuerpo) {
   }
   return d;
 }
-function salir() { if (disponible) { disponible = false; LS.set("dlv.disponible", false); rpc("dlv_yo", { p: { disponible: false } }).catch(() => { }); } window.salirApp && window.salirApp(); }
+let saliendo = false;
+async function salir() {
+  if (saliendo) return; saliendo = true;
+  clearInterval(reloj); soltarGps();
+  if (disponible) {
+    disponible = false; LS.set("dlv.disponible", false);
+    await rpc("dlv_yo", { p: { disponible: false } }).catch(() => {});
+  }
+  saliendo = false;
+  window.salirApp && window.salirApp();
+}
 
 // ---------- estado ----------
 let finTurno = Number(LS.get("dlv.finTurno", 0));
@@ -364,8 +374,10 @@ async function accion(a, id, b) {
       if (!pedido || pedido.estado !== "asignado") { if (b) b.disabled = false; return; }
       if (!await rpc("dlv_avance", { eid: id, paso: "en_camino" })) throw new Error("El pedido cambió. Revisa su estado.");
       const enlace = avisoCliente(pedido);
-      if (enlace) { const w = window.open(enlace, "_blank", "noopener"); if (!w) window.location.assign(enlace); }
-      else toast("Salida registrada. El pedido no tiene teléfono de contacto.");
+      if (enlace) {
+        const w = window.open(enlace, "_blank", "noopener");
+        if (!w) toast("Salida registrada. Toca «Abrir mensaje al cliente» abajo para enviarle por WhatsApp.");
+      } else toast("Salida registrada. El pedido no tiene teléfono de contacto.");
     }
     if (a === "entregado") {
       const m = datos.mias.find(x => x.id === id);
@@ -467,7 +479,12 @@ function pintar() {
   if (!datos && error) { $("#app").innerHTML = `<p class="msg bad">${esc(error)}</p><button class="btn ghost" onclick="latido()">Intentar de nuevo</button>`; return; }
   if (!datos) { $("#app").innerHTML = `<p class="hint">Cargando…</p>`; return; }
   if (seccion !== "pedidos") {
-    if (seccion === "dinero" && editandoPago && $("#fichaPago")) return;
+    if (seccion === "dinero" && editandoPago && $("#fichaPago")) {
+      const fp = $("#falloPago");
+      if (fp) { fp.textContent = falloPago || ""; fp.hidden = !falloPago; }
+      const btnG = $("#btnGuardarPago"); if (btnG) btnG.disabled = guardandoPago;
+      return;
+    }
     const vista = seccion === "dinero" ? miDinero() : seccion === "ajustes" ? ajustesDelivery() : historialDelivery();
     if ($("#app")._vista !== vista || $("#app").dataset.vista !== seccion) $("#app").innerHTML = vista;
     $("#app")._vista = vista; $("#app").dataset.vista = seccion; return;
@@ -537,7 +554,7 @@ let reloj = null;
 function reprogramar() { clearInterval(reloj); const rapido = disponible || (datos && datos.mias.length); reloj = setInterval(latido, rapido ? 4000 : 20000); }
 function tickOferta() {
   const o = datos && datos.oferta;
-  if (!o) return;
+  if (!o || seccion !== "pedidos" || faltanPermisos()) return;
   const seg = $("[data-oferta-seg]"), bar = $("[data-oferta-bar]");
   if (!seg || !bar) { pintar(); return; }
   const resta = Math.max(0, Math.round((Date.parse(o.hasta) - (Date.now() + (desfase || 0))) / 1000));
@@ -558,7 +575,16 @@ avisoPrivacidad.addEventListener("close", () => {
 });
 revisarPermisos();
 // Espera a que acceso.js confirme la sesión
+let dlvEmail = (LS.get("pa.admin.ses", null)?.email || "").toLowerCase();
+window.addEventListener("pa-sesion", e => {
+  const em = (e?.detail?.email || "").toLowerCase();
+  if (em !== dlvEmail) {
+    dlvEmail = em; datos = null; cuenta = null; billetera = null; clearInterval(reloj); soltarGps();
+    if (em) { if (disponible) vigilarGps(); latido(); reprogramar(); }
+  }
+});
 (function arrancar() { if (document.documentElement.classList.contains("bloqueado") || !LS.get("pa.admin.ses", null)) return setTimeout(arrancar, 500);
+  dlvEmail = (LS.get("pa.admin.ses", null)?.email || "").toLowerCase();
   if (!LS.get("dlv.privacidad.v1", false)) avisoPrivacidad.showModal();
   if (disponible) vigilarGps();
   latido(); reprogramar();

@@ -108,8 +108,9 @@ html, body {
 .tableroHead .sub { font: 800 1rem var(--body); color: var(--muted); }
 .cols {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px; align-content: start; overflow: hidden;
+  gap: 14px; align-content: start; overflow-y: auto;
 }
+#escenario.rot90 .cols, #escenario.rot270 .cols { grid-template-columns: 1fr; }
 .catCard {
   background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px;
   padding: 14px 18px; display: grid; gap: 8px; align-content: start;
@@ -355,7 +356,7 @@ function construirPaginasMenu(tv) {
   });
 
   const ancho = tv.rotacion === 90 || tv.rotacion === 270 ? innerHeight : innerWidth;
-  const porPagina = (tv.rotacion === 90 || tv.rotacion === 270 || ancho < 1100) ? 2 : 3;
+  const porPagina = (tv.rotacion === 90 || tv.rotacion === 270) ? 2 : (ancho < 1100 ? 2 : 3);
   const pags = [];
   for (let i = 0; i < bloques.length; i += porPagina) {
     pags.push({ tipo: "menu", turno, cats: bloques.slice(i, i + porPagina), pagina: Math.floor(i / porPagina) + 1, total: Math.ceil(bloques.length / porPagina) });
@@ -439,10 +440,13 @@ function pintarPaso() {
       <div class="cols">
         ${m.cats.map(c => `<article class="catCard">
           <h2><span>${esc(c.icono || "")}</span>${esc(c.cat)}</h2>
-          ${c.items.map(it => `<div class="itemRow">
-            <div><b>${esc(it.name)}</b>${it.desc ? `<small>${esc(it.desc)}</small>` : ""}</div>
+          ${c.items.map(it => {
+            const sub = it.desc || (Array.isArray(it.flavors) && it.flavors.length ? it.flavors.join(" · ") : "");
+            return `<div class="itemRow">
+            <div><b>${esc(it.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
             <div class="pr">${precioTexto(it, tasa, tv.mostrarBs)}</div>
-          </div>`).join("")}
+          </div>`;
+          }).join("")}
         </article>`).join("")}
       </div>
     </section>`;
@@ -468,8 +472,10 @@ function llenarSelectorTV() {
 function aplicarConfig() {
   aplicarEstiloTV();
   llenarSelectorTV();
+  const tv = tvActual();
   const nuevos = construirPasos();
-  const firmaNueva = JSON.stringify({ tv: tvActual(), pasos: nuevos, tasa: tasaVigente(tvActual()) });
+  const usaTasa = tv.modo === "menu" || tv.modo === "mixto" || tv.mostrarBs;
+  const firmaNueva = JSON.stringify({ tv, pasos: nuevos, tasa: usaTasa ? tasaVigente(tv) : 0 });
   if (firmaNueva !== firmaConfig) {
     firmaConfig = firmaNueva;
     pasos = nuevos;
@@ -478,17 +484,26 @@ function aplicarConfig() {
   }
 }
 
+let remotoCargando = false;
 async function cargarRemoto() {
+  if (remotoCargando) return;
+  remotoCargando = true;
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const tOut = ac ? setTimeout(() => ac.abort(), 10000) : 0;
   try {
+    const opt = ac ? { cache: "no-store", signal: ac.signal } : { cache: "no-store" };
     const [rp, rm] = await Promise.all([
-      fetch(`${PANTALLA_URL}?v=${Date.now()}`, { cache: "no-store" }),
-      fetch(`${MENU_URL}?v=${Date.now()}`, { cache: "no-store" }),
+      fetch(`${PANTALLA_URL}?v=${Date.now()}`, opt).catch(() => null),
+      fetch(`${MENU_URL}?v=${Date.now()}`, opt).catch(() => null),
     ]);
-    if (rm.ok) {
+    let huboOk = false;
+    if (rm && rm.ok) {
+      huboOk = true;
       const m = limpiar(await rm.json());
       if (Array.isArray(m) && m.length) { menuLista = m; guardarLS("pa.menu", m); }
     }
-    if (rp.ok) {
+    if (rp && rp.ok) {
+      huboOk = true;
       const p = limpiar(await rp.json());
       if (p && Array.isArray(p.pantallas) && p.pantallas.length) {
         if (ultimoRecarga && p.recarga && p.recarga !== ultimoRecarga) {
@@ -501,9 +516,12 @@ async function cargarRemoto() {
         guardarLS("pa.tv.cfg", p);
       }
     }
-    $("#estadoRed").hidden = true;
+    $("#estadoRed").hidden = huboOk;
   } catch (_) {
-    $("#estadoRed").hidden = navigator.onLine;
+    $("#estadoRed").hidden = false;
+  } finally {
+    if (tOut) clearTimeout(tOut);
+    remotoCargando = false;
   }
   aplicarConfig();
 }
@@ -529,13 +547,15 @@ function mostrarControles() {
 ["mousemove", "mousedown", "touchstart"].forEach(ev => addEventListener(ev, mostrarControles, { passive: true }));
 addEventListener("keydown", e => {
   mostrarControles();
-  if (e.key === "ArrowRight" || e.key === "MediaTrackNext") avanzar(1);
-  else if (e.key === "ArrowLeft" || e.key === "MediaTrackPrevious") avanzar(-1);
+  const enCtrl = e.target && e.target.closest && e.target.closest("#controles");
+  if ((e.key === "ArrowRight" || e.key === "MediaTrackNext") && !enCtrl) avanzar(1);
+  else if ((e.key === "ArrowLeft" || e.key === "MediaTrackPrevious") && !enCtrl) avanzar(-1);
   else if (e.key === "f" || e.key === "F") toggleFull();
   else if (e.key === "Enter" || e.key === " ") {
     if (document.activeElement === document.body) toggleFull();
   }
 });
+addEventListener("resize", aplicarConfig);
 
 function toggleFull() {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});

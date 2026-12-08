@@ -584,6 +584,8 @@ async function cargarRol(forzar) {
     if (nuevoRol === "caja") {
       dias = {}; movs = {}; inv = { insumos: [], preps: [], recetas: {} };
       LS.set("pa.dias", {}); LS.set("pa.movs", {}); LS.set("pa.inv", inv);
+      try { localStorage.removeItem("pa.perTrn"); localStorage.removeItem("pa.fac"); localStorage.removeItem("pa.dlv"); localStorage.removeItem("pa.tv.borrador"); } catch (_) {}
+      dlv.datos = null; retirosCaja = [];
     }
     if (typeof tvState !== "undefined") tvState.puedeEditar = esEncargadoOAdmin();
     if (cambio) pintar();
@@ -678,7 +680,9 @@ $("#lado").addEventListener("click", e => {
   const b = e.target.closest("button[data-t]"); if (!b || !tabPermitida(b.dataset.t)) return;
   if (b.dataset.t !== tab) $("#main").innerHTML = "";
   if (b.dataset.t === "ajustes") usrIntentado = false;
+  if (b.dataset.t === "personal" && typeof perTurnosIntentado !== "undefined") perTurnosIntentado = false;
   tab = b.dataset.t; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
+  if (tab === "delivery") dlvTraer(true);
 });
 $("#menuBtn").addEventListener("click", () => abrirLado(!$("#lado").classList.contains("abierto")));
 $("#velo").addEventListener("click", () => abrirLado(false));
@@ -1164,9 +1168,8 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "listo") cambiarEstado(b.dataset.id, p => p.estado = "listo");
   if (a === "entregar") cambiarEstado(b.dataset.id, p => { vivos(p).forEach(x => x.cobrado = true); p.estado = "entregado"; });
-  if (a === "editar") abrirBorrador(pedidos[b.dataset.id], "editar");
-  if (a === "devolver") abrirBorrador(pedidos[b.dataset.id], "devolver");
-  if (a === "imprimir") imprimir([pedidos[b.dataset.id]]);
+  if (a === "editar" || a === "devolver") { const p = pedidos[b.dataset.id]; if (p) abrirBorrador(p, a); return; }
+  if (a === "imprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
   if (a === "revisado") cambiarEstado(b.dataset.id, p => { const x = p.pagos.find(y => y.id === b.dataset.pid); if (x) x.revisado = !x.revisado; });
   if (a === "gasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
   if (a === "qgasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
@@ -1209,7 +1212,7 @@ $("#main").addEventListener("input", e => {
   }
   if (el.dataset.g !== undefined) { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy(); tocarDia(diaSel, true); return; }
   if (el.id === "fondo") { if (!tabPermitida("cierre")) return; diaDe(diaSel).fondo = el.value; tocarDia(diaSel, true); return; }
-  if (el.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = el.value || ahoraCaracas().fecha; pintar(); return; }
+  if (el.id === "diaSel") return;
   if (el.dataset.cfg) {
     const k = el.dataset.cfg; cfg[k] = el.type === "checkbox" ? el.checked : el.value.trim ? (k === "productos" ? el.value : el.value.trim()) : el.value;
     LS.set("pa.cfg", cfg); return;
@@ -1224,6 +1227,7 @@ $("#main").addEventListener("input", e => {
 });
 $("#main").addEventListener("toggle", e => { if (e.target.id === "agregar") verAgregar = e.target.open; }, true);
 $("#main").addEventListener("change", e => {
+  if (e.target.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = e.target.value || ahoraCaracas().fecha; pintar(); return; }
   if (e.target.id === "e-entrega" || e.target.dataset.f === "cobrado") e.target.dispatchEvent(new Event("input", { bubbles: true }));
   if (e.target.dataset.usrRol) usrCambiar(e.target.dataset.email, e.target.value, null, e.target);
 });
@@ -1232,6 +1236,9 @@ function guardarPedido() {
   const r = revisar(); if (!r.ok) { refrescarRevision(); return; }
   const b = borrador, ah = ahoraCaracas(), quien = cfg.equipo || "Sin nombre";
   const anterior = pedidos[b.pedido.id];
+  if (b.modo === "editar" && anterior && anterior.devuelto) {
+    borrador = null; guardarBorrador(); toast("Este pedido ya fue devuelto en otro equipo."); pintar(); return;
+  }
   const p = Object.assign({}, b.pedido);
   if (!anterior) { p.creado = Date.now(); p.fecha = ah.fecha; p.hora = ah.hora; p.turno = turnoDe(ah.h); p.por = quien; p.estado = "cocina"; }
   const nuevos = b.pagos.map(x => {
@@ -1522,7 +1529,10 @@ function achicarFoto(file) {
   });
 }
 let renovando = null;
-function sesionViva() { return renovando || (renovando = sesionViva2().finally(() => { renovando = null; })); }
+function sesionViva() {
+  if (typeof window.paRenovarSesion === "function") return window.paRenovarSesion();
+  return renovando || (renovando = sesionViva2().finally(() => { renovando = null; }));
+}
 async function sesionViva2() {
   let s = LS.get("pa.admin.ses", null); if (!s || !s.refresh_token) return null;
   if (Date.now() > (s.expira || 0) - 120000) {
@@ -1865,7 +1875,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v42";
+const APP_VERSION = "v43";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2168,7 +2178,8 @@ const extraDe = id => EXTRA.find(m => m.es(id));
 let sincronizando = false, modoSync = LS.get("pa.modoSync", ""), probadoV2 = 0, avisoSesion = "";
 const conectado = () => modoSync === "v2" ? !!LS.get("pa.admin.ses", null) : !!cfg.clave;
 function pintarSync(txt, tipo) {
-  const pend = new Set(cola).size;
+  const r = rolActual();
+  const pend = new Set(cola.filter(id => rolPuedeEditarId(r, id))).size;
   if (!txt) {
     if (avisoSesion) { txt = avisoSesion; tipo = "bad"; }
     else if (!conectado()) { txt = "Solo este equipo"; tipo = ""; }
@@ -2353,7 +2364,7 @@ async function traer(H) {
   }
 }
 async function sincronizar(manual) {
-  subirFotos();
+  if (tabPermitida("inventario")) subirFotos();
   if (!navigator.onLine || sincronizando) { pintarSync(); return; }
   sincronizando = true;
   const msg = t => { if (manual && $("#cfgMsg")) $("#cfgMsg").textContent = t; };
@@ -2543,10 +2554,10 @@ function pDelivery() {
   const enPagos = dlvVista === "retiros" || dlvVista === "cuentas";
   const vistas = dlvAdmin ? [["pedidos","Pedidos"],["retiros","Pagos"],["equipo","Equipo"],["ajustes","Ajustes"]] : [["pedidos","Pedidos"],["equipo","Equipo"]];
   const menu = `<nav class="moduloMenu" aria-label="Secciones de Delivery">${vistas.map(([k,n])=>`<button data-dlvvista="${k}" aria-current="${(enPagos ? k==="retiros" : dlvVista===k)?"page":"false"}">${n}</button>`).join("")}</nav>`;
-  const pagos = enPagos ? `<div class="chips dlvPagos" aria-label="Vistas de pagos"><button data-dlvvista="retiros" aria-pressed="${dlvVista==="retiros"}">Retiros pendientes</button><button data-dlvvista="cuentas" aria-pressed="${dlvVista==="cuentas"}">Cuentas de envíos</button></div>` : "";
+  const pagos = enPagos ? `<div class="chips seg dlvPagos" aria-label="Vistas de pagos"><button data-dlvvista="retiros" aria-pressed="${dlvVista==="retiros"}">Retiros pendientes</button><button data-dlvvista="cuentas" aria-pressed="${dlvVista==="cuentas"}">Cuentas de envíos</button></div>` : "";
   let contenido;
   if (dlvVista === "retiros") contenido = `<section class="card"><h3>Retiros pendientes</h3>${errorRetiros ? esc(errorRetiros) : retirosCaja.map(r=>dlvFichaRetiro(d,r)).join("") || '<p class="note">Sin solicitudes pendientes.</p>'}</section>`;
-  else if (dlvVista === "cuentas") contenido = `<section class="card"><div class="oh"><h3>Cuentas de envíos</h3><div class="chips">${[["hoy", "Hoy"], ["semana", "Esta semana"], ["mes", "Este mes"]].map(([k, t]) => `<button data-dlvrango="${k}"${k === dlv.rango ? ` aria-pressed="true"` : ""}>${t}</button>`).join("")}</div></div>
+  else if (dlvVista === "cuentas") contenido = `<section class="card"><div class="oh"><h3>Cuentas de envíos</h3><div class="chips seg">${[["hoy", "Hoy"], ["semana", "Esta semana"], ["mes", "Este mes"]].map(([k, t]) => `<button data-dlvrango="${k}"${k === dlv.rango ? ` aria-pressed="true"` : ""}>${t}</button>`).join("")}</div></div>
     <div class="dlvSaldo"><span>Por pagar a repartidores</span><strong>${fmt(cuentas.reduce((total,c)=>total+c.debe,0))}</strong></div>
     <p class="note">El saldo pendiente incluye todos los días. El período filtra los pedidos, los envíos y el efectivo cobrado.</p>
     ${cuentas.length ? cuentas.map(c => `<article class="dlvLinea"><header><h4>${esc(c.r.nombre)}</h4><b>${fmt(c.debe)} por pagar</b></header>
@@ -2670,14 +2681,20 @@ $("#main").addEventListener("input", e => {
 setInterval(dlvTraer, 5000);
 setTimeout(() => { cargarRol(false); dlvTraer(true); }, 600);
 window.addEventListener("online", () => cargarRol(false));
+let sesEmailActual = (LS.get("pa.admin.ses", null)?.email || "").toLowerCase();
 window.addEventListener("pa-sesion", e => {
-  rolState = null; LS.set("pa.rol", null);
-  usrLista = null; usrIntentado = false; usrError = ""; LS.set("pa.usuarios", null);
-  perTurnosIntentado = false;
-  if (typeof tvState !== "undefined") tvState.puedeEditar = null;
-  if (e?.detail?.email) { estadoSync.ultimo = ""; LS.set("pa.sync", estadoSync); }
-  pintar();
-  cargarRol(true); dlvTraer(true); sincronizar();
+  const nuevoEmail = (e?.detail?.email || "").toLowerCase();
+  const cambioUsuario = nuevoEmail !== sesEmailActual;
+  sesEmailActual = nuevoEmail;
+  if (cambioUsuario) {
+    rolState = null; LS.set("pa.rol", null);
+    usrLista = null; usrIntentado = false; usrError = ""; LS.set("pa.usuarios", null);
+    perTurnosIntentado = false;
+    if (typeof tvState !== "undefined") tvState.puedeEditar = null;
+    if (nuevoEmail) { estadoSync.ultimo = ""; LS.set("pa.sync", estadoSync); }
+    pintar();
+  }
+  cargarRol(cambioUsuario); dlvTraer(true); sincronizar();
 });
 
 // ---------- pegar y arrastrar (PC con WhatsApp Web) ----------

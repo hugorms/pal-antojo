@@ -219,11 +219,16 @@ async function auth(tipo, cuerpo) {
   ses = { access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (d.expires_in || 3600) * 1000, email: d.user && d.user.email };
   LS.set("pa.admin.ses", ses);
 }
+let renovandoTok = null;
 async function token() {
   if (!ses) throw new Error("Vuelve a entrar.");
   if (Date.now() > ses.expira - 60000) {
-    try { await auth("refresh_token", { refresh_token: ses.refresh_token }); }
-    catch (_) { salir(); throw new Error("La sesión venció. Vuelve a entrar."); }
+    if (!renovandoTok) {
+      renovandoTok = auth("refresh_token", { refresh_token: ses.refresh_token })
+        .catch(() => { salir(); throw new Error("La sesión venció. Vuelve a entrar."); })
+        .finally(() => { renovandoTok = null; });
+    }
+    await renovandoTok;
   }
   return ses.access_token;
 }
@@ -259,8 +264,8 @@ $("#cambiarClave").addEventListener("click", () => {
   $("#app").innerHTML = `<form class="login caja" id="fclave">
     <h2 style="margin-top:0">Cambiar contraseña</h2>
     <label>Contraseña actual<input type="password" id="cactual" autocomplete="current-password" required></label>
-    <label>Contraseña nueva<input type="password" id="cnueva" autocomplete="new-password" minlength="8" required></label>
-    <label>Repite la nueva<input type="password" id="cotra" autocomplete="new-password" required></label>
+    <label>Contraseña nueva<input type="password" id="cnueva" autocomplete="new-password" minlength="6" required></label>
+    <label>Repite la nueva<input type="password" id="cotra" autocomplete="new-password" minlength="6" required></label>
     <div class="fila"><button class="btn brand" id="cbtn">Guardar</button><button type="button" class="btn" id="cvolver">Volver al menú</button></div>
     <p class="msg err" id="cerr"></p>
   </form>`;
@@ -269,7 +274,7 @@ $("#cambiarClave").addEventListener("click", () => {
     e.preventDefault();
     const nueva = $("#cnueva").value, err = $("#cerr");
     err.className = "msg err";
-    if (nueva.length < 8) { err.textContent = "La nueva debe tener al menos 8 caracteres."; return; }
+    if (nueva.length < 6) { err.textContent = "La nueva debe tener al menos 6 caracteres."; return; }
     if (nueva !== $("#cotra").value) { err.textContent = "Las dos contraseñas nuevas no son iguales."; return; }
     $("#cbtn").disabled = true; err.textContent = "";
     try {
@@ -281,6 +286,8 @@ $("#cambiarClave").addEventListener("click", () => {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error_code === "same_password" ? "La nueva es igual a la actual." : d.error_code === "weak_password" ? "Esa contraseña es muy débil. Usa una más larga." : (d.msg || d.message || "No se pudo cambiar (" + r.status + ")."));
+      if (ses.email) { try { await auth("password", { email: ses.email, password: nueva }); } catch (_) {} }
+      fetch(`${SB_URL}/rest/v1/rpc/registrar_cambio_clave`, { method: "POST", headers: { apikey: clave, authorization: "Bearer " + await token(), "content-type": "application/json" }, body: "{}" }).catch(() => {});
       $("#barra").hidden = false; pintar(); toast("Contraseña cambiada.");
     } catch (x) { err.textContent = x.message; $("#cbtn").disabled = false; }
   });
@@ -317,7 +324,7 @@ let abierta = null;    // índice de la categoría abierta
 async function entrar() {
   $("#app").innerHTML = `<p class="ayuda" style="margin-top:20px">Cargando el menú…</p>`;
   // Dentro de la app la sesión es la misma de la app: si no es el dueño, solo se avisa (no se cierra la sesión)
-  if (!await esAdmin()) { $("#app").innerHTML = `<p class="msg err" style="margin-top:24px">Solo el dueño puede cambiar el menú. ${esc(ses.email || "")} puede usar la caja, pero no este módulo.</p>`; return; }
+  if (!await esAdmin()) { $("#salir").hidden = false; $("#app").innerHTML = `<p class="msg err" style="margin-top:24px">Solo el dueño puede cambiar el menú. ${esc(ses.email || "")} puede usar la caja, pero no este módulo.</p>`; return; }
   $("#salir").hidden = $("#cambiarClave").hidden = false; $("#barra").hidden = false;
   let enLinea = null;
   try {
@@ -399,7 +406,8 @@ async function subirFoto(obj, nombre) {
   inp.click();
 }
 
-const fotoHtml = (url, icono, cls = "") => `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${url ? `<img src="${esc(url)}" alt="" onerror="this.remove()">` : ""}</span>`;
+const urlSegura = u => { try { const x = new URL(String(u || ""), location.href); return (x.protocol === "https:" || x.origin === location.origin) ? x.href : ""; } catch (_) { return ""; } };
+const fotoHtml = (url, icono, cls = "") => { const s = urlSegura(url); return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${s ? `<img src="${esc(s)}" alt="" onerror="this.remove()">` : ""}</span>`; };
 const fotoCat = c => c.fotoUrl || "";
 const fotoProd = it => it.fotoUrl || "";
 const precioCorto = it => { if (it.sizes) { const ps = it.sizes.map(s => Number(s[1])).filter(n => n > 0); return ps.length ? "desde " + fmt(Math.min(...ps)) : "sin precio"; } return it.price > 0 ? fmt(it.price) : "sin precio"; };
@@ -599,7 +607,11 @@ $("#app").addEventListener("click", e => {
   if (a === "nuevoProd") { const ps = document.querySelectorAll(".prod"), n = ps[ps.length - 1]; if (n) { n.scrollIntoView({ block: "center" }); const i = n.querySelector('[data-k="name"]'); if (i) i.focus({ preventScroll: true }); } }
 });
 
-if (ses) entrar().catch(err => pintarLogin(err.message)); else pintarLogin();
+if (ses) entrar().catch(err => {
+  if (/entrar|sesi[oó]n|401|403/i.test(err.message || "")) return pintarLogin(err.message);
+  $("#salir").hidden = false;
+  $("#app").innerHTML = `<div class="caja" style="margin-top:24px"><p class="msg err">${esc(err.message || "Error de conexión.")}</p><button class="btn brand" onclick="entrar().catch(e=>pintarLogin(e.message))">Reintentar</button></div>`;
+}); else pintarLogin();
 </script>
 </body>
 </html>
