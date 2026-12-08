@@ -363,6 +363,9 @@ main:has(> .invMenu) {padding-top:0}
 .usrFila header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .usrFila .acts {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .usrFila select {min-height:38px}
+.avisoApp {position:sticky;top:var(--topH,52px);z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:8px 14px;background:var(--warnbg);border-bottom:1.5px solid var(--brand);color:var(--fg);font-weight:700;font-size:.9rem}
+.avisoApp .btn {padding:6px 12px;min-height:36px;font-size:.86rem}
+.avisoApp .x {padding:4px 8px;font-size:1.1rem}
 </style>
 <script src="acceso.js"></script>
 </head>
@@ -378,6 +381,11 @@ main:has(> .invMenu) {padding-top:0}
 </header>
 <nav class="lado" id="lado" aria-label="Módulos"></nav>
 <div class="velo" id="velo" hidden></div>
+<div id="avisoApp" class="avisoApp" hidden>
+  <span>🆕 Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span>
+  <button type="button" class="btn brand" id="btnIrAjustesAct">Ir a actualizar</button>
+  <button type="button" class="x" id="btnCerrarAvisoAct" aria-label="Ocultar aviso">×</button>
+</div>
 <main id="main"></main>
 <div id="ticket"></div>
 <div class="toast" id="toast" hidden></div>
@@ -612,17 +620,20 @@ function pintarTabs() {
   if (!vis.some(t => t[0] === tab)) { tab = tabPermitida("nuevo") ? "nuevo" : vis[0][0]; LS.set("pa.tab", tab); }
   const hoy = ahoraCaracas().fecha, lista = pedidosDe(hoy);
   const n = { cocina: lista.filter(p => p.estado === "cocina" || p.estado === "listo").length,
-    banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0), delivery: dlvPendientes() };
+    banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0), delivery: dlvPendientes(),
+    ajustes: nuevaVersion ? 1 : 0 };
   let grupo = "";
   $("#lado").innerHTML = `<div class="marca"><img src="inicio-caja-192.png" alt="">Pa'l Antojo</div>` + vis.map(([k, t, ico, g]) => {
     const cab = g !== grupo ? `<div class="grupo">${g}</div>` : ""; grupo = g;
     const label = k === "personal" && !esAdmin() ? "Turnos del personal" : t;
-    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" ? " red" : ""}">${n[k]}</span>` : ""}</button>`;
+    const badgeTxt = k === "ajustes" ? "Nuevo" : n[k];
+    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" || k === "ajustes" ? " red" : ""}">${badgeTxt}</span>` : ""}</button>`;
   }).join("") + `<div class="pie"><a href="../" target="_blank" rel="noopener">${icono("enlace")}Enlace de pedidos ↗</a><button onclick="salirApp()">${icono("salir")}Cerrar sesión</button></div>`;
   const actual = vis.find(t => t[0] === tab) || vis[0];
   const titulo = actual[0] === "personal" && !esAdmin() ? "Turnos del personal" : actual[1];
   $("#titulo").textContent = titulo;
   document.title = `${titulo} · Pa'l Antojo`;
+  if (typeof pintarAvisoVersion === "function") pintarAvisoVersion();
 }
 function pintar() {
   if (!tabPermitida(tab)) { tab = tabPermitida("nuevo") ? "nuevo" : (tabsVisibles()[0]?.[0] || "ajustes"); LS.set("pa.tab", tab); }
@@ -1853,6 +1864,55 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
+const APP_VERSION = "v41";
+let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
+function irAActualizar() {
+  if (tab !== "ajustes") $("#main").innerHTML = "";
+  tab = "ajustes"; LS.set("pa.tab", tab); abrirLado(false);
+  pintar();
+  const c = $("#cardEquipo");
+  if (c && c.scrollIntoView) c.scrollIntoView({ block: "start", behavior: "smooth" });
+  const btn = $("#btnActualizarApp");
+  if (btn && btn.focus) btn.focus();
+}
+function pintarAvisoVersion() {
+  const box = $("#avisoApp"); if (!box) return;
+  const ver = nuevaVersion;
+  const mostrar = !!ver && ver !== avisoActOculto && tab !== "ajustes";
+  box.hidden = !mostrar;
+  if (mostrar && $("#avisoAppVer")) $("#avisoAppVer").textContent = ver;
+}
+function marcarNuevaVersion(ver) {
+  if (!ver || ver === APP_VERSION) return;
+  if (nuevaVersion === ver) return;
+  nuevaVersion = ver;
+  pintarAvisoVersion();
+  pintarTabs();
+  if (tab === "ajustes") pintar();
+  if (avisoNatMostrado !== ver) {
+    avisoNatMostrado = ver;
+    try {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        const n = new Notification("Actualización disponible · Pa'l Antojo", {
+          body: `Ya está lista la versión ${ver}. Toca para ir a Ajustes y actualizar.`,
+          icon: "inicio-caja-192.png",
+        });
+        n.onclick = () => { try { window.focus(); } catch (_) {} irAActualizar(); };
+      }
+    } catch (_) {}
+  }
+}
+async function buscarVersionNueva() {
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch(`sw.js?v=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) {
+      const txt = await r.text();
+      const m = txt.match(/const\s+CACHE\s*=\s*["']caja-(v\d+)["']/);
+      if (m && m[1] && m[1] !== APP_VERSION) marcarNuevaVersion(m[1]);
+    }
+  } catch (_) {}
+}
 async function actualizarApp() {
   if (actualizandoApp) return;
   if (!navigator.onLine) return toast("Conéctate a internet para actualizar la app.");
@@ -2023,10 +2083,11 @@ function pAjustes() {
   </section>` : "";
   return `<p class="hint">Estos ajustes son solo de este equipo.</p>
   <div class="ajustes">
-  <section class="card"><h3>🖥️ Este equipo</h3>
+  <section class="card" id="cardEquipo"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts">${btnInstalar}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión v40</span></div>
+    ${nuevaVersion ? `<p class="msg w">🆕 Hay una versión nueva lista (<b>${esc(nuevaVersion)}</b>). Toca <b>Actualizar app</b> para cargarla.</p>` : ""}
+    <div class="acts">${btnInstalar}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión ${APP_VERSION}</span></div>
     ${guiaInstalar}
   </section>
   ${bloqueImpresora}
@@ -2658,7 +2719,23 @@ async function limpiarCompartidos() {
 }
 
 // ---------- arranque ----------
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+    if (reg.waiting) buscarVersionNueva();
+    reg.addEventListener("updatefound", () => {
+      const nw = reg.installing;
+      if (nw) nw.addEventListener("statechange", () => {
+        if (nw.state === "installed" && navigator.serviceWorker.controller) buscarVersionNueva();
+      });
+    });
+  }).catch(() => { });
+}
+$("#btnIrAjustesAct")?.addEventListener("click", irAActualizar);
+$("#btnCerrarAvisoAct")?.addEventListener("click", () => { avisoActOculto = nuevaVersion || "1"; pintarAvisoVersion(); });
+setTimeout(buscarVersionNueva, 2500);
+setInterval(buscarVersionNueva, 5 * 60 * 1000);
+window.addEventListener("online", buscarVersionNueva);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) buscarVersionNueva(); });
 // Pide al navegador que no borre los datos de este equipo cuando le falte espacio
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) { }
 pintar(); pintarSync();
