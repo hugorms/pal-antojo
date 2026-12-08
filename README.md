@@ -36,7 +36,7 @@ Todos los SQL de Supabase y la función de avisos están en `base-de-datos/`, nu
 
 Las fotos van en la carpeta `fotos/`, en `.jpg` y cuadradas o 4:3. Mientras una foto no exista, sale el dibujito de la categoría.
 
-- Una foto por categoría (todos los sabores se ven iguales): `empanadas.jpg`, `papas-rellenas.jpg`, `pastelitos.jpg`, `jugos.jpg`, `bebidas.jpg`, `cafe.jpg`, `cafe-frio.jpg`, `postres.jpg`, `papas-fritas.jpg`, `tequenos.jpg`, `ensaladas.jpg`.
+- Una foto por categoría (todos los sabores se ven iguales): `empanadas.jpg`, `pastelitos.jpg`, `jugos.jpg`, `bebidas.jpg`, `cafe.jpg`, `cafe-frio.jpg`, `postres.jpg`, `papas-fritas.jpg`, `tequenos.jpg`, `ensaladas.jpg`.
 - Hamburguesas, una por cada una: `h-clasica.jpg`, `h-antojo.jpg`, `h-doble.jpg`, `h-pollo.jpg`, y `hamburguesas.jpg` para la tarjeta de la categoría.
 
 ## Panel del menú (`/admin/`)

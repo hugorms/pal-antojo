@@ -26,10 +26,6 @@ const MENU_BASE = [
   {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":3.5},
   {"id":"e-gigante","name":"Pa'l Antojo gigante","desc":"4 ingredientes","price":4.5,"extras":[{"label":"Con camarón o pulpo","price":1.5}]}
  ]},
- {"id":"papas-rellenas","cat":"Papas rellenas","icono":"🥔","foto":"papas-rellenas","turnos":["dia"], "items": [
-  {"id":"papa-carne","name":"Papa rellena de carne","desc":"Papa y carne molida","price":2.25},
-  {"id":"papa-pollo","name":"Papa rellena de pollo","desc":"Papa y pollo","price":2.25}
- ]},
  {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","turnos":["dia"], "items": [
   {"id":"pastelito","name":"Pastelito","flavors":["Carne","Queso","Pollo","Pizza","Jamón-queso","Tocineta-queso","Mechada"],"price":1}
  ]},
