@@ -161,7 +161,11 @@ details summary { cursor: pointer; font-weight: 800; }
 </header>
 <nav id="secciones" hidden aria-label="Menú del repartidor">
   <button data-tab="pedidos">Pedidos</button><button data-tab="dinero">Mi dinero</button><button data-tab="historial">Historial</button><button data-tab="ajustes">Ajustes</button>
-</nav><button hidden class="btn brand" id="irOferta" onclick="abrirSeccion('pedidos')">Nuevo pedido · Ver oferta</button>
+</nav><div id="avisoApp" hidden style="display:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:8px 14px;background:#FFF4D1;border-bottom:1.5px solid #F2B705;color:#1A1A1A;font-weight:700;font-size:.9rem">
+  <span>🆕 Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span>
+  <button type="button" class="btn brand" style="padding:6px 12px;min-height:36px;font-size:.86rem" onclick="irAActualizarDlv()">Ir a actualizar</button>
+  <button type="button" style="border:0;background:none;font:800 1.1rem inherit;padding:4px 8px;cursor:pointer" aria-label="Ocultar aviso" onclick="avisoOcultoDlv=nuevaVerDlv||'1';pintarAvisoVersionDlv()">×</button>
+</div><button hidden class="btn brand" id="irOferta" onclick="abrirSeccion('pedidos')">Nuevo pedido · Ver oferta</button>
 <main id="app"><p class="hint">Cargando…</p></main>
 <dialog id="privacidad" aria-labelledby="tituloPrivacidad">
   <h2 id="tituloPrivacidad">Aviso de privacidad de Delivery</h2>
@@ -569,8 +573,84 @@ document.addEventListener("visibilitychange", async () => {
   if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); pintar(); } catch (_) { }
 });
 window.addEventListener("online", latido);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
-navigator.serviceWorker && navigator.serviceWorker.addEventListener("message", e => { if (e.data === "latido") latido(); });
+const DLV_VERSION = "v12";
+let nuevaVerDlv = "", avisoOcultoDlv = "", avisoNatDlv = "", actualizandoDlv = false;
+function pintarAvisoVersionDlv() {
+  const b = $("#avisoApp"); if (!b) return;
+  const mostrar = !!nuevaVerDlv && nuevaVerDlv !== avisoOcultoDlv && seccion !== "ajustes";
+  b.hidden = !mostrar; b.style.display = mostrar ? "flex" : "none";
+  if (mostrar && $("#avisoAppVer")) $("#avisoAppVer").textContent = nuevaVerDlv;
+}
+function irAActualizarDlv() {
+  abrirSeccion("ajustes");
+  pintarAvisoVersionDlv();
+  setTimeout(() => { $("#btnActualizarDlv")?.scrollIntoView({ block: "center", behavior: "smooth" }); $("#btnActualizarDlv")?.focus(); }, 60);
+}
+function marcarNuevaVerDlv(ver) {
+  if (!ver || ver === DLV_VERSION || nuevaVerDlv === ver) return;
+  nuevaVerDlv = ver;
+  pintarAvisoVersionDlv();
+  if (seccion === "ajustes") pintar();
+  if (avisoNatDlv !== ver) {
+    avisoNatDlv = ver;
+    try {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted" && "serviceWorker" in navigator) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification("Actualización disponible · Delivery", {
+          body: `Ya está lista la versión ${ver}. Toca para ir a Ajustes y actualizar.`,
+          icon: "./delivery-192.png", badge: "./delivery-badge.png", tag: "dlv-version-" + ver,
+          data: { url: "./?tab=ajustes", tab: "ajustes" },
+        })).catch(() => {});
+      }
+    } catch (_) {}
+  }
+}
+async function buscarVersionDlv() {
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch(`sw.js?v=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) {
+      const m = (await r.text()).match(/const\s+CACHE\s*=\s*["']delivery-(v\d+)["']/);
+      if (m && m[1] && m[1] !== DLV_VERSION) marcarNuevaVerDlv(m[1]);
+    }
+  } catch (_) {}
+}
+async function actualizarAppDlv() {
+  if (actualizandoDlv) return;
+  if (!navigator.onLine) return toast("Conéctate a internet para actualizar la app.");
+  actualizandoDlv = true; toast("Buscando la versión publicada…");
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+      await reg.update();
+      const w = reg.installing || reg.waiting;
+      if (w) await new Promise((ok, mal) => {
+        const t = setTimeout(() => fin(false), 30000);
+        function fin(si) { clearTimeout(t); w.removeEventListener("statechange", rev); if (si) ok(); else mal(new Error("pendiente")); }
+        function rev() { if (w.state === "activated") fin(true); else if (w.state === "redundant") fin(false); }
+        w.addEventListener("statechange", rev); rev();
+      });
+    }
+    location.reload();
+  } catch (_) { actualizandoDlv = false; toast("No se pudo actualizar. Revisa la conexión y vuelve a intentar."); }
+}
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+    if (reg.waiting) buscarVersionDlv();
+    reg.addEventListener("updatefound", () => {
+      const nw = reg.installing;
+      if (nw) nw.addEventListener("statechange", () => { if (nw.state === "installed" && navigator.serviceWorker.controller) buscarVersionDlv(); });
+    });
+  }).catch(() => { });
+}
+navigator.serviceWorker && navigator.serviceWorker.addEventListener("message", e => {
+  if (e.data === "latido") latido();
+  if (e.data === "ajustes") irAActualizarDlv();
+});
+setTimeout(buscarVersionDlv, 2500);
+setInterval(buscarVersionDlv, 5 * 60 * 1000);
+window.addEventListener("online", buscarVersionDlv);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) buscarVersionDlv(); });
+if (new URLSearchParams(location.search).get("tab") === "ajustes") { seccion = "ajustes"; history.replaceState(null, "", location.pathname); }
 const avisoPrivacidad = document.getElementById("privacidad");
 avisoPrivacidad.addEventListener("close", () => {
   if (avisoPrivacidad.returnValue === "leido") LS.set("dlv.privacidad.v1", true);

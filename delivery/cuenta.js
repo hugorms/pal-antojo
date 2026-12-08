@@ -3,6 +3,7 @@ const fechaDlv = (valor, opciones) => new Date(valor).toLocaleString("es-VE", {t
 let ultimaConsultaPago = 0;
 function abrirSeccion(destino) {
   seccion = destino;
+  if (typeof pintarAvisoVersionDlv === "function") pintarAvisoVersionDlv();
   pintar(); scrollTo(0,0);
   if (destino === "dinero") operarBilletera("ver");
 }
@@ -51,7 +52,14 @@ function activarGpsAjustes() {
     {enableHighAccuracy:true,timeout:20000});
 }
 function ajustesDelivery() {
-  return `<h2>Ajustes</h2><section class="card"><h3>Mis datos</h3><b>${esc(cuenta.nombre)}</b><p>${esc(cuenta.email)}<br>${esc(cuenta.telefono || "")}</p></section>
+  const hayNueva = typeof nuevaVerDlv !== "undefined" && nuevaVerDlv;
+  const verAct = typeof DLV_VERSION !== "undefined" ? DLV_VERSION : "";
+  return `<h2>Ajustes</h2>
+    <section class="card"><h3>🔄 Versión de Delivery</h3>
+      ${hayNueva ? `<p class="msg w">🆕 Hay una versión nueva disponible (<b>${esc(nuevaVerDlv)}</b>). Toca <b>Actualizar app</b> para instalarla.</p>` : `<p class="hint">Versión instalada: <b>${esc(verAct)}</b></p>`}
+      <button id="btnActualizarDlv" class="btn ${hayNueva ? "brand" : "ghost"}" onclick="actualizarAppDlv()">Actualizar app</button>
+    </section>
+    <section class="card"><h3>Mis datos</h3><b>${esc(cuenta.nombre)}</b><p>${esc(cuenta.email)}<br>${esc(cuenta.telefono || "")}</p></section>
     <section class="card"><h3>Ubicación GPS</h3><p>${permisoGps==="granted"?"Permiso activo. La ubicación se comparte durante el turno o una entrega.":permisoGps==="denied"?"Ubicación bloqueada. Abre los permisos de Delivery en el teléfono y permite la ubicación.":"Activa la ubicación para recibir pedidos por cercanía."}</p>
     <button class="btn ghost" onclick="activarGpsAjustes()">${permisoGps==="granted"?"Comprobar GPS":"Activar GPS"}</button></section>
     <section class="card"><h3>Avisos de pedidos</h3><p>${datos.yo.avisos && avisoPermiso==="granted"?"Avisos activados en este teléfono.":"Permite los avisos para recibir pedidos con la app cerrada."}</p><button class="btn ghost" onclick="activarAvisos()">Activar avisos</button></section>`;

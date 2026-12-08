@@ -1875,7 +1875,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v44";
+const APP_VERSION = "v45";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -1894,6 +1894,17 @@ function pintarAvisoVersion() {
   box.hidden = !mostrar;
   if (mostrar && $("#avisoAppVer")) $("#avisoAppVer").textContent = ver;
 }
+async function activarAvisosCaja() {
+  if (typeof Notification === "undefined") { toast("Este navegador no admite notificaciones del sistema; igual verás el aviso dentro de la app."); return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm === "granted") {
+      toast("Avisos activados en este equipo.");
+      if ("serviceWorker" in navigator) navigator.serviceWorker.ready.then(reg => reg.showNotification("Avisos activos · Pa'l Antojo", { body: "Te avisaremos aquí cuando haya una versión nueva.", icon: "inicio-caja-192.png", tag: "pa-test" })).catch(() => {});
+    } else toast("Permiso de notificaciones no concedido. Igual verás la barra amarilla dentro de la app.");
+  } catch (_) {}
+  if (tab === "ajustes") pintar();
+}
 function marcarNuevaVersion(ver) {
   if (!ver || ver === APP_VERSION) return;
   if (nuevaVersion === ver) return;
@@ -1905,11 +1916,18 @@ function marcarNuevaVersion(ver) {
     avisoNatMostrado = ver;
     try {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        const n = new Notification("Actualización disponible · Pa'l Antojo", {
+        const opts = {
           body: `Ya está lista la versión ${ver}. Toca para ir a Ajustes y actualizar.`,
           icon: "inicio-caja-192.png",
-        });
-        n.onclick = () => { try { window.focus(); } catch (_) {} irAActualizar(); };
+          tag: "pa-version-" + ver,
+          data: { url: "./?modulo=ajustes" },
+        };
+        if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.ready.then(reg => reg.showNotification("Actualización disponible · Pa'l Antojo", opts)).catch(() => {});
+        } else {
+          const n = new Notification("Actualización disponible · Pa'l Antojo", opts);
+          n.onclick = () => { try { window.focus(); } catch (_) {} irAActualizar(); };
+        }
       }
     } catch (_) {}
   }
@@ -2101,13 +2119,14 @@ function pAjustes() {
     <p class="hint">Salen del menú del enlace. Para cambiar un producto o un precio, ve a Administración › Menú del enlace. Lo que lleva cada uno se anota en Inventario › Recetas.</p>
     <div class="acts"><button class="btn ghost" data-a="irMenu">Abrir Menú del enlace</button></div>
   </section>` : "";
+  const btnAvisosCaja = typeof Notification !== "undefined" && Notification.permission === "default" ? `<button type="button" class="btn ghost" onclick="activarAvisosCaja()">🔔 Activar avisos</button>` : "";
   return `<p class="hint">Estos ajustes son solo de este equipo.</p>
   <div class="ajustes">
   <section class="card" id="cardEquipo"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
     ${nuevaVersion ? `<p class="msg w">🆕 Hay una versión nueva lista (<b>${esc(nuevaVersion)}</b>). Toca <b>Actualizar app</b> para cargarla.</p>` : ""}
-    <div class="acts">${btnInstalar}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión ${APP_VERSION}</span></div>
+    <div class="acts">${btnInstalar}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button>${btnAvisosCaja}<span class="meta">Versión ${APP_VERSION}</span></div>
     ${guiaInstalar}
   </section>
   ${bloqueImpresora}

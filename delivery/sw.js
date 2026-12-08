@@ -1,5 +1,5 @@
 // App del repartidor: abre sin internet y muestra los avisos de pedidos aunque la app esté cerrada (Web Push)
-const CACHE = "delivery-v11";
+const CACHE = "delivery-v12";
 const ARCHIVOS = ["./", "./index.html", "./cuenta.js", "./logo-interior.png", "./manifest.webmanifest", "../caja/acceso.js", "../caja/icono-192.png", "./delivery-192.png", "./delivery-512.png", "./delivery-badge.png", "./inicio-delivery-192.png", "./inicio-delivery-512.png", "./inicio-delivery-maskable.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
@@ -22,10 +22,12 @@ self.addEventListener("push", e => {
 
 self.addEventListener("notificationclick", e => {
   e.notification.close();
+  const dest = (e.notification.data && e.notification.data.url) || "./";
+  const tabDest = e.notification.data && e.notification.data.tab;
   e.waitUntil((async () => {
     const ws = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const w = ws.find(c => new URL(c.url).pathname.startsWith(new URL("./", self.registration.scope).pathname));
-    if (w) { await w.focus(); w.postMessage("latido"); } else await self.clients.openWindow("./");
+    if (w) { await w.focus(); w.postMessage(tabDest === "ajustes" ? "ajustes" : "latido"); } else await self.clients.openWindow(dest);
   })());
 });
 

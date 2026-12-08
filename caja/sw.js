@@ -1,5 +1,5 @@
 // Caja Pa'l Antojo: funciona sin internet y recibe lo que se comparte desde WhatsApp (Android)
-const CACHE = "caja-v44";
+const CACHE = "caja-v45";
 const ARCHIVOS = ["./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "../menu.js", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
@@ -39,4 +39,14 @@ self.addEventListener("fetch", e => {
     if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (e.request.mode === "navigate" ? caches.match("./") : Response.error()))));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const dest = (e.notification.data && e.notification.data.url) || "./?modulo=ajustes";
+  e.waitUntil((async () => {
+    const ws = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const w = ws.find(c => new URL(c.url).pathname.startsWith(new URL("./", self.registration.scope).pathname));
+    if (w) { await w.focus(); if (dest.includes("ajustes")) w.navigate(dest).catch(() => {}); }
+    else await self.clients.openWindow(dest);
+  })());
 });
