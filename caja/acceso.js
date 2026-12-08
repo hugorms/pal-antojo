@@ -152,6 +152,7 @@
   function abrir() {
     document.documentElement.classList.remove("bloqueado");
     const el = document.getElementById("acceso"); if (el) el.remove();
+    try { window.dispatchEvent(new CustomEvent("pa-sesion", { detail: { email: (leer()?.email || "").toLowerCase() } })); } catch (_) {}
   }
 
   // Revisa la sesión guardada: sin internet se respeta; con internet se renueva y se confirma el permiso
@@ -168,7 +169,12 @@
       if (x.rechazo) { guardar(null); bloquear("La sesión venció. Vuelve a entrar."); } else abrir();
     }
   }
-  window.salirApp = () => { guardar(null); bloquear(); };
+  window.salirApp = () => {
+    guardar(null);
+    try { localStorage.removeItem("pa.rol"); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent("pa-sesion", { detail: { email: "" } })); } catch (_) {}
+    bloquear();
+  };
   document.documentElement.classList.add("bloqueado");
   const inicio = () => { if (!navigator.onLine && leer()?.refresh_token) abrir(); revisar(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", inicio); else inicio();

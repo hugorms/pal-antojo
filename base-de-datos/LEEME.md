@@ -13,6 +13,7 @@ Cada archivo se pega en **Supabase › SQL Editor › Run**. Se puede volver a c
 | 6 | `6-delivery-turnos.sql` | Límite y recordatorios automáticos de turnos de delivery | Activo |
 | 7 | `7-delivery-retiros.sql` | Billetera Pago Móvil, solicitudes de retiro y actualización de `dlv_liquidar` | Activo |
 | 8 | `8-delivery-saldos.sql` | Cálculo de saldos pendientes por pagar en `dlv_tablero` | Activo |
+| 9 | `9-roles.sql` | Roles (`caja`, `encargado`, `admin`), permisos de `Pantallas TV` para encargado y gestión de usuarios | Pendiente de correr |
 
 `funciones/avisar-repartidor/index.ts` es la Edge Function de los avisos (Supabase › Edge Functions).
 

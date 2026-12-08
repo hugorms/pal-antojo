@@ -48,7 +48,7 @@ let tvState = {
   intentado: false,
   subiendo: false,
   publicando: false,
-  esAdmin: null,
+  puedeEditar: null,
   error: "",
   vista: "lista", // "lista" (tarjetas de TVs) | "detalle" (configurar la elegida)
   selId: tvLeer("pa.tv.sel", "tv1"),
@@ -125,12 +125,19 @@ async function tvCargar(forzar) {
   try {
     const ses = await sesionViva().catch(() => null);
     if (ses && ses.access_token) {
-      const ra = await fetch(`${SB_URL}/rest/v1/rpc/es_admin`, {
+      let ra = await fetch(`${SB_URL}/rest/v1/rpc/es_encargado_o_admin`, {
         method: "POST",
         headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
         body: "{}",
       });
-      if (ra.ok) tvState.esAdmin = (await ra.json()) === true;
+      if (ra.status === 404) {
+        ra = await fetch(`${SB_URL}/rest/v1/rpc/es_admin`, {
+          method: "POST",
+          headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
+          body: "{}",
+        });
+      }
+      if (ra.ok) tvState.puedeEditar = (await ra.json()) === true;
     }
     const r = await fetch(`${SB_URL}/storage/v1/object/public/menu/pantalla.json?v=${Date.now()}`, { cache: "no-store" });
     if (r.ok) {
@@ -171,7 +178,7 @@ async function tvSubirBucket(ruta, cuerpo, tipo) {
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     const msg = d.message || d.error || "";
-    throw new Error(/row-level|Unauthorized|403/i.test(msg + r.status) ? "Solo el dueño (administrador) puede publicar cambios en las pantallas." : (msg || "No se pudo subir (" + r.status + ")."));
+    throw new Error(/row-level|Unauthorized|403/i.test(msg + r.status) ? "Falta permiso en Supabase para publicar pantallas (corre base-de-datos/9-roles.sql en Supabase › SQL Editor)." : (msg || "No se pudo subir (" + r.status + ")."));
   }
   return `${SB_URL}/storage/v1/object/public/menu/${ruta}`;
 }
@@ -461,16 +468,17 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
 }
 
 function pPantallas() {
-  if (!tvState.intentado && (!tvState.cargado || (tvState.esAdmin === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
+  if (!tvState.intentado && (!tvState.cargado || (tvState.puedeEditar === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
     setTimeout(() => tvCargar(false), 0);
   }
   const tv = tvActual();
   const pend = tvCambiosPendientes();
-  const soloLectura = tvState.esAdmin === false;
+  const rolBloqueado = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
+  const soloLectura = tvState.puedeEditar === false || rolBloqueado;
   const dis = soloLectura || tvState.publicando ? " disabled" : "";
 
   return `<div class="tvMod">
-    ${soloLectura ? `<p class="msg w">Estás viendo la configuración en modo lectura. Solo el dueño puede publicar cambios en las pantallas.</p>` : ""}
+    ${soloLectura ? `<p class="msg w">Estás viendo la configuración en modo lectura. Solo Encargado o Administración pueden publicar cambios en las pantallas.</p>` : ""}
     ${tvState.error ? `<p class="msg bad">${esc(tvState.error)}</p>` : ""}
     ${tvState.vista === "detalle" ? tvDetalleHTML(tv, pend, soloLectura, dis) : tvListaHTML(pend, soloLectura, dis)}
   </div>`;
@@ -508,7 +516,7 @@ document.addEventListener("click", async e => {
   if (a === "publicar") { await tvPublicar(false); return; }
   if (a === "forzarRecarga") { await tvPublicar(true); return; }
 
-  if (tvState.esAdmin === false) return;
+  if (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin())) return;
 
   if (a === "nuevaTv") {
     let numTv = tvState.cfg.pantallas.length + 1;

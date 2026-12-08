@@ -358,6 +358,11 @@ main:has(> .invMenu) {padding-top:0}
 .dlvCampo .btn {min-height:44px}.dlvRetiro>.dlvCampo .btn {color:#fff;background:#37352e}
 .dlvRetiro>.btn {justify-self:start}
 .dlvRetiro>.btn {justify-self:stretch}
+.usrLista {display:grid;gap:8px}
+.usrFila {display:grid;gap:8px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+.usrFila header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.usrFila .acts {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.usrFila select {min-height:38px}
 </style>
 <script src="acceso.js"></script>
 </head>
@@ -506,7 +511,7 @@ function leerPedido(t) {
   };
 }
 
-// ---------- pestañas ----------
+// ---------- pestañas y roles ----------
 let tab = LS.get("pa.tab", "nuevo");
 // ?modulo=menu abre directo ese módulo (lo usa /admin/ para llevar a la app)
 { const m = new URLSearchParams(location.search).get("modulo"); if (m) { tab = m; history.replaceState(null, "", location.pathname); } }
@@ -515,6 +520,64 @@ const TABS = [
   ["vender", "Vender", "vender", "Caja"], ["nuevo", "Recibir", "recibir", "Caja"], ["cocina", "Pedidos", "cocina", "Caja"], ["banco", "Banco", "banco", "Caja"], ["cierre", "Cierre", "cierre", "Caja"], ["reportes", "Reportes", "reportes", "Caja"], ["inventario", "Inventario", "inventario", "Caja"], ["delivery", "Delivery", "delivery", "Caja"],
   ["personal", "Personal y sueldos", "personal", "Administración"], ["menu", "Menú del enlace", "menu", "Administración"], ["pantallas", "Pantallas TV", "pantallas", "Administración"], ["ajustes", "Ajustes", "ajustes", "Administración"],
 ];
+const ROLES = {
+  caja: new Set(["vender", "nuevo", "cocina", "banco", "delivery", "ajustes"]),
+  encargado: new Set(["vender", "nuevo", "cocina", "banco", "cierre", "inventario", "delivery", "personal", "pantallas", "ajustes"]),
+  admin: new Set(["vender", "nuevo", "cocina", "banco", "cierre", "reportes", "inventario", "delivery", "personal", "menu", "pantallas", "ajustes"]),
+};
+const ROL_ETIQUETAS = { caja: "Facturar / Caja", encargado: "Encargado", admin: "Administración" };
+let rolState = LS.get("pa.rol", null);
+function rolActual() {
+  const ses = LS.get("pa.admin.ses", null);
+  const email = (ses && ses.email ? String(ses.email) : "").toLowerCase();
+  if (rolState && rolState.email === email && ROLES[rolState.rol]) return rolState.rol;
+  return email ? "caja" : (LS.get("pa.modoSync", "") === "v2" ? "caja" : "admin");
+}
+const esAdmin = () => rolActual() === "admin";
+const esEncargadoOAdmin = () => rolActual() === "encargado" || rolActual() === "admin";
+const tabPermitida = k => (ROLES[rolActual()] || ROLES.caja).has(k);
+const tabsVisibles = () => TABS.filter(([k]) => tabPermitida(k));
+const rolPuedeEditarId = (rol, id) => rol === "admin" ? true
+  : rol === "encargado" ? (id !== "personal" && !id.startsWith("per:pag:"))
+  : (id !== "personal" && !id.startsWith("per:") && id !== "inv" && !id.startsWith("mov:") && !id.startsWith("dia:"));
+
+let rolCargando = false;
+async function cargarRol(forzar) {
+  if (!navigator.onLine || rolCargando) return;
+  const ses = typeof sesionViva === "function" ? await sesionViva().catch(() => LS.get("pa.admin.ses", null)) : LS.get("pa.admin.ses", null);
+  if (!ses || !ses.access_token || !ses.email) return;
+  const email = String(ses.email).toLowerCase();
+  if (!forzar && rolState && rolState.email === email && !rolState.sinSQL) return;
+  rolCargando = true;
+  try {
+    const H = { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" };
+    let r = await fetch(`${SB_URL}/rest/v1/rpc/mi_rol`, { method: "POST", headers: H, body: "{}" });
+    let nuevoRol = null, sinSQL = false;
+    if (r.status === 404) {
+      sinSQL = true;
+      const ra = await fetch(`${SB_URL}/rest/v1/rpc/es_admin`, { method: "POST", headers: H, body: "{}" });
+      if (ra.ok) nuevoRol = (await ra.json()) === true ? "admin" : "caja";
+    } else if (r.ok) {
+      const val = await r.json();
+      if (val && ROLES[val]) nuevoRol = val;
+      else if (val === null) {
+        if (typeof salirApp === "function") salirApp();
+        return;
+      }
+    }
+    if (!nuevoRol) return;
+    const cambio = !rolState || rolState.email !== email || rolState.rol !== nuevoRol || !!rolState.sinSQL !== sinSQL;
+    rolState = { email, rol: nuevoRol, sinSQL };
+    LS.set("pa.rol", rolState);
+    if (nuevoRol !== "admin") {
+      if (typeof perLimpiarPrivado === "function") perLimpiarPrivado();
+      usrLista = null; LS.set("pa.usuarios", null);
+    }
+    if (typeof tvState !== "undefined") tvState.puedeEditar = esEncargadoOAdmin();
+    if (cambio) pintar();
+  } catch (_) {
+  } finally { rolCargando = false; }
+}
 // Íconos propios del menú lateral: trazo redondeado en el color del texto + un detalle relleno en amarillo de la marca (clase "a").
 // Para un módulo nuevo, se dibuja aquí en una cuadrícula de 24×24 y se pone su nombre en TABS.
 const ICONOS = {
@@ -534,26 +597,31 @@ const ICONOS = {
   salir: '<path class="a" d="M5 4h8v16H5z"/><path d="M13 4H5v16h8M10 12h10.5M17.5 9l3 3-3 3"/>',
 };
 const icono = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[k] || ""}</svg>`;
-if (!TABS.some(t => t[0] === tab)) tab = "nuevo";
+if (!TABS.some(t => t[0] === tab) || !tabPermitida(tab)) tab = tabPermitida("nuevo") ? "nuevo" : (tabsVisibles()[0]?.[0] || "ajustes");
 let ultimoTab = tab === "menu" ? "nuevo" : tab; // a dónde vuelve el teléfono desde un módulo abierto aparte
 function abrirLado(si) {
   $("#lado").classList.toggle("abierto", si); $("#velo").hidden = !si; $("#menuBtn").setAttribute("aria-expanded", String(si));
 }
 function pedidosDe(fecha) { return Object.values(pedidos).filter(p => p.fecha === fecha).sort((a, b) => a.creado - b.creado); }
 function pintarTabs() {
+  const vis = tabsVisibles();
+  if (!vis.some(t => t[0] === tab)) { tab = tabPermitida("nuevo") ? "nuevo" : vis[0][0]; LS.set("pa.tab", tab); }
   const hoy = ahoraCaracas().fecha, lista = pedidosDe(hoy);
   const n = { cocina: lista.filter(p => p.estado === "cocina" || p.estado === "listo").length,
     banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0), delivery: dlvPendientes() };
   let grupo = "";
-  $("#lado").innerHTML = `<div class="marca"><img src="inicio-caja-192.png" alt="">Pa'l Antojo</div>` + TABS.map(([k, t, ico, g]) => {
+  $("#lado").innerHTML = `<div class="marca"><img src="inicio-caja-192.png" alt="">Pa'l Antojo</div>` + vis.map(([k, t, ico, g]) => {
     const cab = g !== grupo ? `<div class="grupo">${g}</div>` : ""; grupo = g;
-    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${t}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" ? " red" : ""}">${n[k]}</span>` : ""}</button>`;
+    const label = k === "personal" && !esAdmin() ? "Turnos del personal" : t;
+    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" ? " red" : ""}">${n[k]}</span>` : ""}</button>`;
   }).join("") + `<div class="pie"><a href="../" target="_blank" rel="noopener">${icono("enlace")}Enlace de pedidos ↗</a><button onclick="salirApp()">${icono("salir")}Cerrar sesión</button></div>`;
-  const actual = TABS.find(t => t[0] === tab);
-  $("#titulo").textContent = actual[1];
-  document.title = `${actual[1]} · Pa'l Antojo`;
+  const actual = vis.find(t => t[0] === tab) || vis[0];
+  const titulo = actual[0] === "personal" && !esAdmin() ? "Turnos del personal" : actual[1];
+  $("#titulo").textContent = titulo;
+  document.title = `${titulo} · Pa'l Antojo`;
 }
 function pintar() {
+  if (!tabPermitida(tab)) { tab = tabPermitida("nuevo") ? "nuevo" : (tabsVisibles()[0]?.[0] || "ajustes"); LS.set("pa.tab", tab); }
   pintarTabs();
   // Los módulos de administración son páginas aparte dentro de la app; no se recargan con cada sincronización
   const MODULOS = { menu: "../admin/?app=1" };
@@ -592,7 +660,7 @@ function pintar() {
   document.documentElement.style.setProperty("--topH", $("#top").offsetHeight + "px");
 }
 $("#lado").addEventListener("click", e => {
-  const b = e.target.closest("button[data-t]"); if (!b) return;
+  const b = e.target.closest("button[data-t]"); if (!b || !tabPermitida(b.dataset.t)) return;
   if (b.dataset.t !== tab) $("#main").innerHTML = "";
   tab = b.dataset.t; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
 });
@@ -1086,8 +1154,12 @@ $("#main").addEventListener("click", e => {
   if (a === "revisado") cambiarEstado(b.dataset.id, p => { const x = p.pagos.find(y => y.id === b.dataset.pid); if (x) x.revisado = !x.revisado; });
   if (a === "gasto") { const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
   if (a === "qgasto") { const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
-  if (a === "respaldo") respaldo();
-  if (a === "irMenu") { $("#main").innerHTML = ""; tab = "menu"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); }
+  if (a === "respaldo") { if (esAdmin()) respaldo(); return; }
+  if (a === "irMenu") { if (!tabPermitida("menu")) return; $("#main").innerHTML = ""; tab = "menu"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "usrRecargar") return cargarUsuarios(true);
+  if (a === "usrGuardar") return usrGuardarForm(b);
+  if (a === "usrToggle") return usrCambiar(b.dataset.email, null, b.dataset.activo !== "1", b);
+  if (a === "usrQuitar") return usrQuitar(b.dataset.email, b);
   if (a === "probar") sincronizar(true);
   if (a === "probarImpresion") imprimir([Object.assign(pedidoVacio("mostrador"), { cliente: "Prueba de impresora", items: [{ q: 1, n: "Empanada de queso", d: "", p: 1.5 }], pagos: [{ forma: "Efectivo $", usd: 1.5, cobrado: true }] })]);
 });
@@ -1134,7 +1206,10 @@ $("#main").addEventListener("input", e => {
   l.querySelectorAll("h3").forEach(h => { let n = h.nextElementSibling, ver = false; while (n && n.tagName !== "H3") { if (!n.hidden) ver = true; n = n.nextElementSibling; } h.hidden = !ver; });
 });
 $("#main").addEventListener("toggle", e => { if (e.target.id === "agregar") verAgregar = e.target.open; }, true);
-$("#main").addEventListener("change", e => { if (e.target.id === "e-entrega" || e.target.dataset.f === "cobrado") e.target.dispatchEvent(new Event("input", { bubbles: true })); });
+$("#main").addEventListener("change", e => {
+  if (e.target.id === "e-entrega" || e.target.dataset.f === "cobrado") e.target.dispatchEvent(new Event("input", { bubbles: true }));
+  if (e.target.dataset.usrRol) usrCambiar(e.target.dataset.email, e.target.value, null, e.target);
+});
 
 function guardarPedido() {
   const r = revisar(); if (!r.ok) { refrescarRevision(); return; }
@@ -1804,8 +1879,72 @@ async function actualizarApp() {
     toast("No se pudo actualizar. Revisa la conexión y vuelve a intentar.");
   }
 }
+let usrLista = LS.get("pa.usuarios", null), usrCargando = false, usrIntentado = false, usrError = "";
+async function usrRpc(fn, body) {
+  const s = await sesionViva().catch(() => null);
+  if (!s || !s.access_token) throw new Error("Entra con tu usuario primero.");
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  const d = await r.json().catch(() => null);
+  if (r.status === 404) throw new Error("Falta correr base-de-datos/9-roles.sql en Supabase › SQL Editor.");
+  if (!r.ok) throw new Error((d && d.message) || "Error " + r.status);
+  return d;
+}
+async function cargarUsuarios(forzar) {
+  if (!esAdmin() || !navigator.onLine || usrCargando) return;
+  if (!forzar && usrIntentado && usrLista) return;
+  usrCargando = true; usrIntentado = true; usrError = "";
+  try {
+    const d = await usrRpc("usuarios_lista", {});
+    if (Array.isArray(d)) { usrLista = d; LS.set("pa.usuarios", d); }
+  } catch (e) { usrError = e.message; }
+  finally { usrCargando = false; if (tab === "ajustes") pintar(); }
+}
+async function usrGuardarForm(btn) {
+  const email = ($("#usr-email")?.value || "").trim().toLowerCase();
+  const nombre = ($("#usr-nombre")?.value || "").trim();
+  const rol = $("#usr-rol")?.value || "caja";
+  if (!email) { toast("Escribe el correo del usuario."); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const d = await usrRpc("usuarios_guardar", { p_email: email, p_nombre: nombre, p_rol: rol, p_activo: true });
+    if (Array.isArray(d)) { usrLista = d; LS.set("pa.usuarios", d); usrError = ""; }
+    toast("Usuario y permiso guardados.");
+    pintar();
+  } catch (e) { toast(e.message); if (btn) btn.disabled = false; }
+}
+async function usrCambiar(email, nuevoRol, nuevoActivo, el) {
+  const u = (usrLista || []).find(x => x.email === email); if (!u) return;
+  if (el) el.disabled = true;
+  try {
+    const d = await usrRpc("usuarios_guardar", {
+      p_email: u.email,
+      p_nombre: u.nombre,
+      p_rol: nuevoRol || u.rol,
+      p_activo: nuevoActivo === null ? u.activo : nuevoActivo,
+    });
+    if (Array.isArray(d)) { usrLista = d; LS.set("pa.usuarios", d); usrError = ""; }
+    await cargarRol(true);
+    toast("Permiso actualizado.");
+    pintar();
+  } catch (e) { toast(e.message); pintar(); }
+}
+async function usrQuitar(email, btn) {
+  if (!confirm(`¿Quitar el acceso de ${email}?\nPodrás volver a agregarlo luego si hace falta.`)) return;
+  if (btn) btn.disabled = true;
+  try {
+    const d = await usrRpc("usuarios_quitar", { p_email: email });
+    if (Array.isArray(d)) { usrLista = d; LS.set("pa.usuarios", d); usrError = ""; }
+    toast("Acceso retirado.");
+    pintar();
+  } catch (e) { toast(e.message); if (btn) btn.disabled = false; }
+}
 function pAjustes() {
-  const ses = LS.get("pa.admin.ses", null) || {}, pend = new Set(cola).size;
+  const ses = LS.get("pa.admin.ses", null) || {}, pend = new Set(cola).size, admin = esAdmin(), rol = rolActual();
+  if (admin && !usrIntentado && !usrCargando && navigator.onLine) setTimeout(() => cargarUsuarios(false), 0);
   let usado = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usado += k.length + (localStorage.getItem(k) || "").length; } } catch (_) { }
   const kb = Math.round(usado * 2 / 1024), pct = Math.min(100, Math.round(kb / 5120 * 100));
   const nPed = Object.keys(pedidos).length, dev = tipoDispositivo(), inst = esAppInstalada();
@@ -1819,28 +1958,36 @@ function pAjustes() {
       ? `<p class="hint">En <b>Safari</b> toca <b>Compartir</b> (cuadrito con flecha ↑) › <b>Agregar a inicio</b> › <b>Agregar</b>. Al abrirla desde el ícono ya queda como app sin barra del navegador.</p>`
       : `<p class="hint">Al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).</p>`)
     : "";
-  return `<p class="hint">Estos ajustes son solo de este equipo.</p>
-  <div class="ajustes">
-  <section class="card"><h3>🖥️ Este equipo</h3>
-    <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
-    <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts">${btnInstalar}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión v38</span></div>
-    ${guiaInstalar}
-  </section>
-  <section class="card"><h3>🖨️ Impresora de tickets</h3>
+  const bloqueImpresora = esEncargadoOAdmin() ? `<section class="card"><h3>🖨️ Impresora de tickets</h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
     <p class="hint">Márcalo solo en el equipo de la tienda que tiene la impresora de 58 mm.</p>
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
-  </section>
-  <section class="card"><h3>🔄 Conexión entre equipos</h3>
-    <p class="hint">El teléfono y la PC ven los mismos pedidos con solo entrar con un usuario de la tienda.</p>
-    <div class="ajdatos"><span>Usuario</span><b>${esc(ses.email || "Sin entrar")}</b>
-      <span>Seguridad</span><b>${modoSync === "v2" ? "✓ Con usuario" : "Con clave de la tienda (falta el SQL de seguridad)"}</b>
-      <span>Por enviar</span><b>${pend ? `${pend} cambio(s)` : "Nada, todo enviado ✓"}</b></div>
-    <div class="acts"><button class="btn" data-a="probar">Probar conexión</button></div>
-    <p class="note" id="cfgMsg"></p>
-  </section>
-  <section class="card"><h3>💾 Datos guardados aquí</h3>
+  </section>` : "";
+  const bloqueUsuarios = admin ? `<section class="card"><h3>👥 Usuarios y permisos</h3>
+    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Encargado</b> (+ cierre, inventario, turnos de personal y Pantallas TV) o <b>Administración</b> (acceso total).</p>
+    ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles, la gestión de usuarios y Pantallas TV para Encargado.</p>` : ""}
+    ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
+    <div class="usrLista">${(usrLista || []).map(u => `<article class="usrFila">
+      <header><div><b>${esc(u.nombre || u.email)}</b>${u.es_yo ? ` <span class="pill g">Tú</span>` : ""}${!u.activo ? ` <span class="pill r">Desactivado</span>` : ""}<br><span class="meta">${esc(u.email)} · ${u.tiene_cuenta ? "✓ Cuenta lista" : "⚠️ Crea su clave en Supabase › Add user"}</span></div>
+      <select data-usr-rol="1" data-email="${esc(u.email)}"${u.es_yo ? " disabled" : ""}>
+        ${[["caja", "Facturar / Caja"], ["encargado", "Encargado"], ["admin", "Administración"]].map(([k, l]) => `<option value="${k}"${u.rol === k ? " selected" : ""}>${l}</option>`).join("")}
+      </select></header>
+      ${u.es_yo ? "" : `<div class="acts">
+        <button class="btn ghost" data-a="usrToggle" data-email="${esc(u.email)}" data-activo="${u.activo ? "1" : "0"}">${u.activo ? "Desactivar acceso" : "Activar acceso"}</button>
+        <button class="btn link" data-a="usrQuitar" data-email="${esc(u.email)}">Quitar</button>
+      </div>`}
+    </article>`).join("") || `<p class="note">${usrCargando ? "Cargando usuarios…" : "Sin lista cargada todavía."}</p>`}</div>
+    <details><summary>+ Agregar o actualizar usuario</summary>
+      <div class="fields" style="margin-top:10px">
+        <label class="ancho">Correo<input id="usr-email" type="email" autocomplete="off" placeholder="ej. encargado@palantojo.com"></label>
+        <label>Nombre<input id="usr-nombre" autocomplete="off" placeholder="Ej. Manuel"></label>
+        <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
+      </div>
+      <div class="acts" style="margin-top:8px"><button class="btn brand" data-a="usrGuardar">Guardar usuario</button><button class="btn ghost" data-a="usrRecargar">Actualizar lista</button></div>
+      <p class="hint" style="margin-top:8px">Si es un usuario nuevo: primero crea su correo y contraseña en <b>Supabase › Authentication › Users › Add user</b> (con <b>Auto Confirm</b>), y luego guárdalo aquí.</p>
+    </details>
+  </section>` : "";
+  const bloquesAdmin = admin ? `<section class="card"><h3>💾 Datos guardados aquí</h3>
     <div class="ajdatos"><span>Pedidos</span><b>${nPed}</b><span>Espacio usado</span><b>${kb.toLocaleString("es-VE")} KB de ~5.000 KB</b></div>
     <div class="barra${pct > 80 ? " llena" : ""}"><i style="width:${pct}%"></i></div>
     <p class="hint">${pct > 80 ? "Se está llenando. Descarga un respaldo." : "Todo lo de este equipo también queda en la nube."} El respaldo descarga todo en un archivo, por si acaso.</p>
@@ -1849,7 +1996,27 @@ function pAjustes() {
   <section class="card"><h3>📋 Productos y precios</h3>
     <p class="hint">Salen del menú del enlace. Para cambiar un producto o un precio, ve a Administración › Menú del enlace. Lo que lleva cada uno se anota en Inventario › Recetas.</p>
     <div class="acts"><button class="btn ghost" data-a="irMenu">Abrir Menú del enlace</button></div>
+  </section>` : "";
+  return `<p class="hint">Estos ajustes son solo de este equipo.</p>
+  <div class="ajustes">
+  <section class="card"><h3>🖥️ Este equipo</h3>
+    <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
+    <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
+    <div class="acts">${btnInstalar}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión v39</span></div>
+    ${guiaInstalar}
   </section>
+  ${bloqueImpresora}
+  <section class="card"><h3>🔄 Conexión entre equipos</h3>
+    <p class="hint">El teléfono y la PC ven los mismos pedidos con solo entrar con un usuario de la tienda.</p>
+    <div class="ajdatos"><span>Usuario</span><b>${esc(ses.email || "Sin entrar")}</b>
+      <span>Permiso</span><b>${esc(ROL_ETIQUETAS[rol] || rol)}</b>
+      <span>Seguridad</span><b>${modoSync === "v2" ? "✓ Con usuario" : "Con clave de la tienda (falta el SQL de seguridad)"}</b>
+      <span>Por enviar</span><b>${pend ? `${pend} cambio(s)` : "Nada, todo enviado ✓"}</b></div>
+    <div class="acts"><button class="btn" data-a="probar">Probar conexión</button></div>
+    <p class="note" id="cfgMsg"></p>
+  </section>
+  ${bloqueUsuarios}
+  ${bloquesAdmin}
   </div>`;
 }
 function respaldo() {
@@ -1998,7 +2165,8 @@ function sacarDeCola(lote, rechazados) {
   LS.set("pa.cola", cola); guardarBases();
 }
 function loteParaEnviar() {
-  return [...new Set(cola)].map(id => ({ id, datos: datoLocal(id) })).filter(f => f.datos).slice(0, 200).map(f => ({ id: f.id, datos: JSON.parse(JSON.stringify(f.datos)) }));
+  const r = rolActual();
+  return [...new Set(cola)].filter(id => rolPuedeEditarId(r, id)).map(id => ({ id, datos: datoLocal(id) })).filter(f => f.datos).slice(0, 200).map(f => ({ id: f.id, datos: JSON.parse(JSON.stringify(f.datos)) }));
 }
 
 // Al entrar con el usuario de la tienda, el equipo se conecta solo (modo con clave, mientras no se corra el SQL nuevo)
@@ -2138,7 +2306,7 @@ const dlvActivas = () => ((dlv.datos && dlv.datos.entregas) || []).filter(e => [
 // Pedidos de delivery de hoy que todavía no tienen repartidor buscado
 const dlvPorDespachar = () => pedidosDe(ahoraCaracas().fecha).filter(p => p.entrega === "Delivery" && (p.estado === "cocina" || p.estado === "listo") && (!dlvEntrega(p.id) || dlvEntrega(p.id).estado === "cancelado") && !p.mototaxi);
 const dlvSolicitudes = () => ((dlv.datos && dlv.datos.repartidores) || []).filter(r => !r.aprobado && !r.borrado);
-const dlvPendientes = () => dlv.datos ? dlvPorDespachar().length + dlvActivas().filter(e => e.estado === "sin_repartidor").length + (dlv.datos.admin ? dlvSolicitudes().length : 0) : 0;
+const dlvPendientes = () => dlv.datos ? dlvPorDespachar().length + dlvActivas().filter(e => e.estado === "sin_repartidor").length + (dlv.datos.admin && esAdmin() ? dlvSolicitudes().length : 0) : 0;
 let dlvSegCorriendo = false;
 let retirosCaja = [], errorRetiros = "";
 async function dlvTraer(forzar) {
@@ -2149,10 +2317,10 @@ async function dlvTraer(forzar) {
   dlvSegCorriendo = true;
   try {
     const d = await dlvRpc("dlv_tablero", { dias: 35 });
-    if (tab === "delivery") {
+    if (tab === "delivery" && esAdmin()) {
       try { retirosCaja = await dlvRpc("dlv_retiros_caja", {}); errorRetiros = ""; }
       catch (e) { retirosCaja = []; errorRetiros = e.message; }
-    }
+    } else if (!esAdmin()) { retirosCaja = []; errorRetiros = ""; }
     dlv.desfase = Date.parse(d.ahora) - Date.now();
     // Avisos en la caja cuando cambia algo
     (d.entregas || []).forEach(e => {
@@ -2268,8 +2436,10 @@ function pDelivery() {
     return { r, n: mias.length, envios: mias.reduce((a, e) => a + +e.envio, 0), efectivo: mias.reduce((a, e) => a + +(e.cobrado || 0), 0), debe: d.saldos ? +(d.saldos[r.email]?.debe || 0) : sinPagar.reduce((a, e) => a + +e.envio, 0), nDebe: d.saldos ? (d.saldos[r.email]?.cantidad || 0) : sinPagar.length };
   }).filter(c => c.n || c.debe || (c.r.activo && !c.r.borrado));
   const estadoRep = r => !r.activo ? `<span class="pill">Inactivo</span>` : !r.disponible ? `<span class="pill">Desconectado</span>` : r.ocupado ? `<span class="pill w">Llevando pedido</span>` : `<span class="pill g">Disponible</span>`;
+  const dlvAdmin = !!(d.admin && esAdmin());
+  if (!dlvAdmin && (dlvVista === "retiros" || dlvVista === "cuentas" || dlvVista === "ajustes")) dlvVista = "pedidos";
   const enPagos = dlvVista === "retiros" || dlvVista === "cuentas";
-  const vistas = [["pedidos","Pedidos"],["retiros","Pagos"],["equipo","Equipo"],["ajustes","Ajustes"]];
+  const vistas = dlvAdmin ? [["pedidos","Pedidos"],["retiros","Pagos"],["equipo","Equipo"],["ajustes","Ajustes"]] : [["pedidos","Pedidos"],["equipo","Equipo"]];
   const menu = `<nav class="moduloMenu" aria-label="Secciones de Delivery">${vistas.map(([k,n])=>`<button data-dlvvista="${k}" aria-current="${(enPagos ? k==="retiros" : dlvVista===k)?"page":"false"}">${n}</button>`).join("")}</nav>`;
   const pagos = enPagos ? `<div class="chips dlvPagos" aria-label="Vistas de pagos"><button data-dlvvista="retiros" aria-pressed="${dlvVista==="retiros"}">Retiros pendientes</button><button data-dlvvista="cuentas" aria-pressed="${dlvVista==="cuentas"}">Cuentas de envíos</button></div>` : "";
   let contenido;
@@ -2284,7 +2454,7 @@ function pDelivery() {
   </section>`;
   else if (dlvVista === "equipo") contenido = `${soli.length ? `<section class="card"><h3>Solicitudes de registro (${soli.length})</h3>
     ${soli.map(r => `<div class="dlvFila"><div><b>${esc(r.nombre)}</b> <span class="note">${esc(r.telefono || "")} · ${esc(r.email)} · ${esc(dlvHace(r.solicitado))}</span></div>
-      <div class="acts">${d.admin ? `<button class="btn brand" data-a="dlvAprobar" data-email="${esc(r.email)}">Aprobar</button><button class="btn link" data-a="dlvRechazar" data-email="${esc(r.email)}">Rechazar</button>` : `<span class="note">La aprueba el dueño.</span>`}</div></div>`).join("")}
+      <div class="acts">${dlvAdmin ? `<button class="btn brand" data-a="dlvAprobar" data-email="${esc(r.email)}">Aprobar</button><button class="btn link" data-a="dlvRechazar" data-email="${esc(r.email)}">Rechazar</button>` : `<span class="note">La aprueba Administración.</span>`}</div></div>`).join("")}
     <p class="hint">Se registraron solos desde la app del delivery. Hasta que los apruebes no les llegan pedidos.</p>
   </section>` : ""}
 <section class="card"><h3>Repartidores</h3>
@@ -2293,8 +2463,8 @@ function pDelivery() {
       `<article class="dlvLinea"><header><h4>${esc(r.nombre)}</h4>${estadoRep(r)}</header>
       <p class="note">${esc(r.telefono || r.email)} · ${esc(dlvHace(r.visto))}</p>
       <p class="note">Avisos: ${r.avisos?"activados":"solo con la app abierta"}${r.disponible?" · "+(r.gps?dlvKm(r.km)+" del local":"Sin GPS"):""}</p>
-      ${d.admin ? `<span class="dlvAsig"><button class="btn ghost" data-a="dlvEditar" data-email="${esc(r.email)}">Editar</button><button class="btn ghost" data-a="dlvActivo" data-email="${esc(r.email)}">${r.activo ? "Desactivar" : "Activar"}</button><button class="btn link" data-a="dlvBorrar" data-email="${esc(r.email)}">Borrar</button></span>` : ""}</article>`).join("") : '<p class="note">Todavía no hay repartidores.</p>'}
-    ${d.admin ? `<details${rs.length ? "" : " open"}><summary>Agregar repartidor</summary>
+      ${dlvAdmin ? `<span class="dlvAsig"><button class="btn ghost" data-a="dlvEditar" data-email="${esc(r.email)}">Editar</button><button class="btn ghost" data-a="dlvActivo" data-email="${esc(r.email)}">${r.activo ? "Desactivar" : "Activar"}</button><button class="btn link" data-a="dlvBorrar" data-email="${esc(r.email)}">Borrar</button></span>` : ""}</article>`).join("") : '<p class="note">Todavía no hay repartidores.</p>'}
+    ${dlvAdmin ? `<details${rs.length ? "" : " open"}><summary>Agregar repartidor</summary>
       <div class="fields" style="margin-top:10px"><label>Nombre<input id="dr-nombre" autocomplete="off"></label><label>Teléfono<input id="dr-tel" inputmode="tel" autocomplete="off"></label><label class="ancho">Correo<input id="dr-email" type="email" autocomplete="off"></label>
       <button class="btn brand" data-a="dlvRep">Agregar</button></div>
       <p class="hint" style="margin-top:8px">Lo más fácil: que el repartidor abra <b>${esc(location.origin)}/delivery/</b>, toque "Crea tu cuenta" y tú lo apruebes aquí arriba. Para agregarlo tú, primero crea su usuario en Supabase › Authentication › Users › Add user (con Auto Confirm).</p></details>` : ""}
@@ -2344,12 +2514,17 @@ $("#main").addEventListener("click", async e => {
     if (a === "dlvAsignar") { const sel = document.querySelector(`[data-dlvsel="${CSS.escape(id)}"]`); if (!sel || !sel.value) { toast("Elige a quién se lo asignas."); return; } await dlvPedir(id, sel.value, b); }
     if (a === "dlvCancelar") { if (!confirm("¿Cancelar el delivery de este pedido? Al repartidor le llega el aviso.")) return; await dlvRpc("dlv_cancelar", { eid: id }); toast("Delivery cancelado."); await dlvTraer(true); }
     if (a === "dlvPagarRetiro") {
+      if (!esAdmin()) { toast("Solo Administración puede confirmar retiros."); return; }
       if (!confirm(`¿Ya transferiste ${b.dataset.bs} Bs a ${b.dataset.titular}?`)) return;
       await dlvRpc("dlv_pagar_retiro", {solicitud:b.dataset.id}); toast("Retiro registrado como pagado."); await dlvTraer(true);
     }
     if (a === "dlvLiquidar") {
+      if (!esAdmin()) { toast("Solo Administración puede liquidar envíos."); return; }
       if (!confirm(`¿Ya le pagaste ${fmt(+b.dataset.monto)} de envíos a ${dlvNombre(b.dataset.email)} (${b.dataset.n} entregas)?`)) return;
       await dlvRpc("dlv_liquidar", { quien: b.dataset.email }); toast("Anotado: envíos pagados."); await dlvTraer(true);
+    }
+    if (["dlvRep", "dlvAprobar", "dlvRechazar", "dlvBorrar", "dlvEditar", "dlvGuardarEd", "dlvActivo"].includes(a) && !esAdmin()) {
+      toast("Solo Administración puede cambiar el equipo de reparto."); return;
     }
     if (a === "dlvRep") {
       const email = $("#dr-email").value.trim(), nombre = $("#dr-nombre").value.trim();
@@ -2391,7 +2566,16 @@ $("#main").addEventListener("input", e => {
   if (e.target.id === "ed-tel") dlv.editando.telefono = e.target.value;
 });
 setInterval(dlvTraer, 5000);
-setTimeout(() => dlvTraer(true), 1500);
+setTimeout(() => { cargarRol(false); dlvTraer(true); }, 600);
+window.addEventListener("online", () => cargarRol(false));
+window.addEventListener("pa-sesion", () => {
+  rolState = null; LS.set("pa.rol", null);
+  usrLista = null; usrIntentado = false; usrError = ""; LS.set("pa.usuarios", null);
+  perTurnosIntentado = false;
+  if (typeof tvState !== "undefined") tvState.puedeEditar = null;
+  pintar();
+  cargarRol(true); dlvTraer(true); sincronizar();
+});
 
 // ---------- pegar y arrastrar (PC con WhatsApp Web) ----------
 function agregarImagen(file) { if (!file || !file.type.startsWith("image/")) return false; capturas.push(URL.createObjectURL(file)); return true; }

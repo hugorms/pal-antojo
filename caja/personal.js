@@ -88,7 +88,42 @@ function perDato(id) {
 });
 
 // ---------- pantallas ----------
+const perSoloTurnos = () => typeof esAdmin === "function" && !esAdmin();
+let perTurnosIntentado = false;
+async function perCargarTurnos() {
+  if (!perSoloTurnos() || !navigator.onLine) return;
+  perTurnosIntentado = true;
+  try {
+    const ses = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
+    if (!ses || !ses.access_token) return;
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/personal_turnos`, {
+      method: "POST",
+      headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
+      body: "{}",
+    });
+    if (!r.ok) return;
+    const lista = await r.json();
+    if (!Array.isArray(lista)) return;
+    per.empleados = lista.map(e => ({ id: e.id, n: e.n || "", cargo: e.cargo || "", turno: e.turno || "Día", activo: e.activo !== false }));
+    perGuardar();
+    if (typeof tab !== "undefined" && tab === "personal") pintar();
+  } catch (_) {}
+}
+function perLimpiarPrivado() {
+  per.empleados = (per.empleados || []).map(e => ({ id: e.id, n: e.n || "", cargo: e.cargo || "", turno: e.turno || "Día", activo: e.activo !== false }));
+  perPag = {};
+  perPagar = null;
+  perVista = "turnos";
+  perGuardar();
+}
 function pPersonal() {
+  if (perSoloTurnos()) {
+    perVista = "turnos"; perPagar = null;
+    if (!perTurnosIntentado && navigator.onLine) setTimeout(() => perCargarTurnos(), 0);
+    const cab = `<p class="hint"><b>Turnos de asistencia.</b> Marca quién trabajó en Día o Noche. Los sueldos y pagos solo los ve Administración.</p>`;
+    if (!perActivos().length) return cab + `<section class="card"><p>Todavía no hay empleados activos cargados. Pídele a Administración que los registre primero.</p></section>`;
+    return cab + perVTurnos();
+  }
   const vistas = [["semana", "Semana"], ["turnos", "Turnos"], ["pagos", "Pagos"], ["empleados", "Empleados"]];
   if (!vistas.some(v => v[0] === perVista)) perVista = "semana";
   const cab = `<div class="chips seg">${vistas.map(([k, t]) => `<button data-ps="vista" data-k="${k}"${k === perVista ? ` aria-pressed="true"` : ""}>${t}</button>`).join("")}</div>`;
@@ -231,6 +266,7 @@ function perMarcar(f, id, t, si) {
 document.addEventListener("click", e => {
   const b = e.target.closest("#main [data-ps]"); if (!b || typeof tab === "undefined" || tab !== "personal") return;
   const a = b.dataset.ps, k = b.dataset.k, hoy = perHoy();
+  if (perSoloTurnos() && !["sem", "dia", "todos", "llenar"].includes(a)) return;
   if (a === "vista") { perVista = k; perPagar = null; LS.set("pa.perVista", k); }
   if (a === "sem") { const l = perMas(perSemanaDe(), +k); perSemana = l >= perLunes(hoy) ? "" : l; perFecha = perSemana ? perMas(perSemana, 6) : hoy; perPagar = null; }
   if (a === "dia") perFecha = k;
@@ -260,12 +296,12 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("input", e => {
   const el = e.target; if (!el.closest || !el.closest("#main") || typeof tab === "undefined" || tab !== "personal") return;
-  if (el.dataset.pe) {
+  if (!perSoloTurnos() && el.dataset.pe) {
     const k = +el.dataset.k, x = per.empleados[k]; if (!x) return;
     x[el.dataset.pe] = el.value; perTocar("personal", true);
     if (el.dataset.pe === "turno") { pintar(); return; }
     const m = $("#perDia-" + k); if (m) m.textContent = num(x.sueldo) ? `${fmt(perPorDia(x))} por turno · ${PER_TURNOS[x.turno]}` : PER_TURNOS[x.turno];
-  } else if (el.dataset.pp && perPagar) {
+  } else if (!perSoloTurnos() && el.dataset.pp && perPagar) {
     const k = el.dataset.pp; perPagar[k] = el.type === "checkbox" ? el.checked : el.value;
     if (k === "forma") { perPagar.mon = el.value === "Efectivo $" ? "$" : perPagar.mon; perPagar.gasto = true; }
     if (k === "monto") { const p = $("#perEquiv"), t = tasaHoy(), m = num(el.value), usd = perPagar.mon === "Bs" ? (t ? m / t : 0) : m; if (p) p.innerHTML = m && t ? `${fmt(usd)} = ${fbs(perPagar.mon === "Bs" ? m : m * t)} a ${perDec(t)} Bs/$` : ""; return; }
