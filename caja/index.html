@@ -573,6 +573,10 @@ async function cargarRol(forzar) {
       if (typeof perLimpiarPrivado === "function") perLimpiarPrivado();
       usrLista = null; LS.set("pa.usuarios", null);
     }
+    if (nuevoRol === "caja") {
+      dias = {}; movs = {}; inv = { insumos: [], preps: [], recetas: {} };
+      LS.set("pa.dias", {}); LS.set("pa.movs", {}); LS.set("pa.inv", inv);
+    }
     if (typeof tvState !== "undefined") tvState.puedeEditar = esEncargadoOAdmin();
     if (cambio) pintar();
   } catch (_) {
@@ -1152,10 +1156,11 @@ $("#main").addEventListener("click", e => {
   if (a === "devolver") abrirBorrador(pedidos[b.dataset.id], "devolver");
   if (a === "imprimir") imprimir([pedidos[b.dataset.id]]);
   if (a === "revisado") cambiarEstado(b.dataset.id, p => { const x = p.pagos.find(y => y.id === b.dataset.pid); if (x) x.revisado = !x.revisado; });
-  if (a === "gasto") { const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
-  if (a === "qgasto") { const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
+  if (a === "gasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
+  if (a === "qgasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
   if (a === "respaldo") { if (esAdmin()) respaldo(); return; }
   if (a === "irMenu") { if (!tabPermitida("menu")) return; $("#main").innerHTML = ""; tab = "menu"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "claveCambiar") return miClaveCambiar(b);
   if (a === "usrRecargar") return cargarUsuarios(true);
   if (a === "usrGuardar") return usrGuardarForm(b);
   if (a === "usrToggle") return usrCambiar(b.dataset.email, null, b.dataset.activo !== "1", b);
@@ -1190,9 +1195,9 @@ $("#main").addEventListener("input", e => {
     guardarBorrador(); refrescarRevision();
     return;
   }
-  if (el.dataset.g !== undefined) { const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy(); tocarDia(diaSel, true); return; }
-  if (el.id === "fondo") { diaDe(diaSel).fondo = el.value; tocarDia(diaSel, true); return; }
-  if (el.id === "diaSel") { diaSel = el.value || ahoraCaracas().fecha; pintar(); return; }
+  if (el.dataset.g !== undefined) { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy(); tocarDia(diaSel, true); return; }
+  if (el.id === "fondo") { if (!tabPermitida("cierre")) return; diaDe(diaSel).fondo = el.value; tocarDia(diaSel, true); return; }
+  if (el.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = el.value || ahoraCaracas().fecha; pintar(); return; }
   if (el.dataset.cfg) {
     const k = el.dataset.cfg; cfg[k] = el.type === "checkbox" ? el.checked : el.value.trim ? (k === "productos" ? el.value : el.value.trim()) : el.value;
     LS.set("pa.cfg", cfg); return;
@@ -1741,7 +1746,7 @@ function invIngredientes() {
     <div class="acts"><button class="btn ghost" data-iv="prep">+ Agregar preparación</button></div></section>`;
 }
 $("#main").addEventListener("click", e => {
-  const b = e.target.closest("[data-iv]"); if (!b || tab !== "inventario") return;
+  const b = e.target.closest("[data-iv]"); if (!b || tab !== "inventario" || !tabPermitida("inventario")) return;
   const a = b.dataset.iv, k = b.dataset.k;
   if (a === "vista") { invVista = k; invSel = ""; LS.set("pa.invVista", k); }
   if (a === "sel") { invSel = invSel === k ? "" : k; if (k.startsWith("prep:")) invVista = "recetas"; window.scrollTo(0, 0); }
@@ -1781,7 +1786,7 @@ $("#main").addEventListener("click", e => {
   pintar();
 });
 $("#main").addEventListener("input", e => {
-  const el = e.target; if (tab !== "inventario") return;
+  const el = e.target; if (tab !== "inventario" || !tabPermitida("inventario")) return;
   const k = +el.dataset.k;
   if (el.dataset.ii) inv.insumos[k][el.dataset.ii] = el.value;
   else if (el.dataset.ipr) inv.preps[k][el.dataset.ipr] = el.value;
@@ -1942,8 +1947,27 @@ async function usrQuitar(email, btn) {
     pintar();
   } catch (e) { toast(e.message); if (btn) btn.disabled = false; }
 }
+async function miClaveCambiar(btn) {
+  const n1 = $("#mi-clave1")?.value || "", n2 = $("#mi-clave2")?.value || "", msg = $("#miClaveMsg");
+  if (n1.length < 6) { toast("Mínimo 6 caracteres."); if (msg) msg.textContent = "Mínimo 6 caracteres."; return; }
+  if (n1 !== n2) { toast("Las contraseñas no coinciden."); if (msg) msg.textContent = "Las contraseñas no coinciden."; return; }
+  if (typeof cambiarClaveApp !== "function") { toast("Recarga la app para actualizar tu contraseña."); return; }
+  if (btn) btn.disabled = true;
+  if (msg) msg.textContent = "Guardando…";
+  try {
+    await cambiarClaveApp(n1);
+    if ($("#mi-clave1")) $("#mi-clave1").value = "";
+    if ($("#mi-clave2")) $("#mi-clave2").value = "";
+    toast("Contraseña actualizada.");
+    pintar();
+  } catch (e) {
+    if (msg) msg.textContent = e.message;
+    toast(e.message);
+    if (btn) btn.disabled = false;
+  }
+}
 function pAjustes() {
-  const ses = LS.get("pa.admin.ses", null) || {}, pend = new Set(cola).size, admin = esAdmin(), rol = rolActual();
+  const ses = LS.get("pa.admin.ses", null) || {}, pend = new Set(cola).size, admin = esAdmin(), rol = rolActual(), ec = LS.get("pa.claveEstado", null);
   if (admin && !usrIntentado && !usrCargando && navigator.onLine) setTimeout(() => cargarUsuarios(false), 0);
   let usado = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usado += k.length + (localStorage.getItem(k) || "").length; } } catch (_) { }
   const kb = Math.round(usado * 2 / 1024), pct = Math.min(100, Math.round(kb / 5120 * 100));
@@ -2002,10 +2026,20 @@ function pAjustes() {
   <section class="card"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    <div class="acts">${btnInstalar}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión v39</span></div>
+    <div class="acts">${btnInstalar}<button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button><span class="meta">Versión v40</span></div>
     ${guiaInstalar}
   </section>
   ${bloqueImpresora}
+  <section class="card"><h3>🔑 Mi contraseña</h3>
+    <p class="hint">Al entrar por primera vez se pide crear una clave personal; cada 3 meses la app te recuerda si quieres actualizarla.${ec && ec.dias_desde != null ? ` Último cambio: hace ${ec.dias_desde} día(s).` : ""}</p>
+    ${ec && ec.sinSQL && admin ? `<p class="msg w">Falta correr <b>base-de-datos/10-claves.sql</b> en Supabase › SQL Editor › Run una sola vez para activar la clave obligatoria al primer ingreso y el aviso cada 3 meses.</p>` : ""}
+    <div class="fields">
+      <label>Nueva contraseña<input id="mi-clave1" type="password" autocomplete="new-password" minlength="6" placeholder="Mínimo 6 caracteres"></label>
+      <label>Confirmar contraseña<input id="mi-clave2" type="password" autocomplete="new-password" minlength="6" placeholder="Repite la contraseña"></label>
+    </div>
+    <div class="acts"><button class="btn ghost" data-a="claveCambiar">Actualizar mi contraseña</button></div>
+    <p class="note" id="miClaveMsg"></p>
+  </section>
   <section class="card"><h3>🔄 Conexión entre equipos</h3>
     <p class="hint">El teléfono y la PC ven los mismos pedidos con solo entrar con un usuario de la tienda.</p>
     <div class="ajdatos"><span>Usuario</span><b>${esc(ses.email || "Sin entrar")}</b>
@@ -2568,11 +2602,12 @@ $("#main").addEventListener("input", e => {
 setInterval(dlvTraer, 5000);
 setTimeout(() => { cargarRol(false); dlvTraer(true); }, 600);
 window.addEventListener("online", () => cargarRol(false));
-window.addEventListener("pa-sesion", () => {
+window.addEventListener("pa-sesion", e => {
   rolState = null; LS.set("pa.rol", null);
   usrLista = null; usrIntentado = false; usrError = ""; LS.set("pa.usuarios", null);
   perTurnosIntentado = false;
   if (typeof tvState !== "undefined") tvState.puedeEditar = null;
+  if (e?.detail?.email) { estadoSync.ultimo = ""; LS.set("pa.sync", estadoSync); }
   pintar();
   cargarRol(true); dlvTraer(true); sincronizar();
 });
