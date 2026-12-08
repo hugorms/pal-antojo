@@ -1875,7 +1875,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v43";
+const APP_VERSION = "v44";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2044,15 +2044,18 @@ function pAjustes() {
   let usado = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usado += k.length + (localStorage.getItem(k) || "").length; } } catch (_) { }
   const kb = Math.round(usado * 2 / 1024), pct = Math.min(100, Math.round(kb / 5120 * 100));
   const nPed = Object.keys(pedidos).length, dev = tipoDispositivo(), inst = esAppInstalada();
+  const btnPwa = promptInstalar ? `<button type="button" class="btn brand" onclick="instalarApp()">📲 Instalar app en este equipo</button>` : "";
   const btnInstalar = inst ? ""
-    : dev === "android" ? `<a class="btn" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`
+    : dev === "android" ? `${btnPwa}<a class="btn${btnPwa ? " ghost" : ""}" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`
     : dev === "ios" ? `<button type="button" class="btn" onclick="instalarApp()">Instalar app en iPhone / iPad</button>`
-    : promptInstalar ? `<button type="button" class="btn" onclick="instalarApp()">Instalar app en esta PC</button>`
-    : `<a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar APK (tablet Android)</a>`;
+    : promptInstalar ? btnPwa
+    : `<button type="button" class="btn ghost" onclick="verGuiaInstalar=!verGuiaInstalar;pintar()">Cómo instalar como app</button><a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar APK (tablet Android)</a>`;
   const guiaInstalar = !inst && verGuiaInstalar
     ? (dev === "ios"
       ? `<p class="hint">En <b>Safari</b> toca <b>Compartir</b> (cuadrito con flecha ↑) › <b>Agregar a inicio</b> › <b>Agregar</b>. Al abrirla desde el ícono ya queda como app sin barra del navegador.</p>`
-      : `<p class="hint">Al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).</p>`)
+      : dev === "android"
+        ? `<p class="hint"><b>Opción A (APK):</b> al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).<br><b>Opción B (desde Chrome):</b> abre este enlace en <b>Google Chrome</b> › menú <b>⋮</b> › <b>Agregar a la pantalla principal</b> › elige <b>Instalar</b> (no «Crear acceso directo», porque ese abre como página web).</p>`
+        : `<p class="hint">En <b>Chrome / Edge</b> toca el ícono de instalar (⊕ en la barra de direcciones arriba a la derecha) › <b>Instalar</b>.</p>`)
     : "";
   const bloqueImpresora = esEncargadoOAdmin() ? `<section class="card"><h3>🖨️ Impresora de tickets</h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
