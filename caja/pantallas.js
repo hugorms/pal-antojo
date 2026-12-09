@@ -39,21 +39,23 @@ const tvSlug = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 
 const tvPantallasDefecto = () => [
   tvNueva("tv1", "TV 1 · Mostrador"),
-  tvNueva("tv2", "TV 2 · Sala de estar"),
 ];
 
+const tvBorradorIni = tvLeer("pa.tv.borrador", null);
+const tvRemotoIni = tvLeer("pa.tv.remoto", null);
 let tvState = {
   cargado: false,
   cargando: false,
   intentado: false,
+  tieneLocal: !!(tvBorradorIni || tvRemotoIni),
   subiendo: false,
   publicando: false,
   puedeEditar: null,
   error: "",
   vista: "lista", // "lista" (tarjetas de TVs) | "detalle" (configurar la elegida)
   selId: tvLeer("pa.tv.sel", "tv1"),
-  publicadoTxt: "",
-  cfg: tvLeer("pa.tv.borrador", null) || {
+  publicadoTxt: tvRemotoIni ? JSON.stringify(tvNormalizarCfg(tvRemotoIni).pantallas) : "",
+  cfg: tvBorradorIni || tvRemotoIni || {
     v: 1,
     actualizado: 0,
     recarga: 1,
@@ -145,6 +147,7 @@ async function tvCargar(forzar) {
       const remTxt = JSON.stringify(rem.pantallas);
       const teniaBorrador = !!tvLeer("pa.tv.borrador", null);
       tvState.publicadoTxt = remTxt;
+      tvGuardarLS("pa.tv.remoto", rem);
       if (forzar || !teniaBorrador) {
         tvState.cfg = rem;
         tvGuardarBorrador();
@@ -153,10 +156,12 @@ async function tvCargar(forzar) {
       tvState.publicadoTxt = "";
     }
     tvState.cargado = true;
+    tvState.tieneLocal = true;
   } catch (e) {
     tvState.error = "No se pudo consultar la configuración actual en la nube.";
   } finally {
     tvState.cargando = false;
+    tvState.tieneLocal = true;
     if (typeof tab !== "undefined" && tab === "pantallas") pintar();
   }
 }
@@ -211,6 +216,8 @@ async function tvPublicar(recargarTv) {
     if (recargarTv) tvState.cfg.recarga = (tvState.cfg.recarga || 1) + 1;
     await tvSubirBucket("pantalla.json", JSON.stringify(tvState.cfg), "application/json");
     tvState.publicadoTxt = JSON.stringify(tvState.cfg.pantallas);
+    tvState.tieneLocal = true;
+    tvGuardarLS("pa.tv.remoto", tvState.cfg);
     tvGuardarBorrador();
     toast(recargarTv ? "Publicado y recarga enviada al Google TV." : "Publicado. El Google TV se actualiza solo en segundos.");
   } catch (e) {
@@ -470,6 +477,9 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
 function pPantallas() {
   if (!tvState.intentado && (!tvState.cargado || (tvState.puedeEditar === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
     setTimeout(() => tvCargar(false), 0);
+  }
+  if (!tvState.tieneLocal && !tvState.cargado && navigator.onLine) {
+    return `<div class="tvMod"><section class="card"><p class="note">Cargando pantallas registradas…</p></section></div>`;
   }
   const tv = tvActual();
   const pend = tvCambiosPendientes();
