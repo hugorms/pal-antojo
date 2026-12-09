@@ -190,6 +190,7 @@ async function tvSubirBucket(ruta, cuerpo, tipo) {
 
 function tvAchicarImagen(archivo) {
   return new Promise((ok, mal) => {
+    const esPng = /png|webp/i.test(archivo?.type || "");
     const img = new Image();
     img.onload = () => {
       const k = Math.min(1, 1920 / Math.max(img.width, img.height));
@@ -198,7 +199,8 @@ function tvAchicarImagen(archivo) {
       cv.height = Math.max(1, Math.round(img.height * k));
       cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
       URL.revokeObjectURL(img.src);
-      cv.toBlob(b => b ? ok(b) : mal(new Error("No se pudo procesar la imagen.")), "image/jpeg", 0.86);
+      const tipoOut = esPng ? "image/png" : "image/jpeg";
+      cv.toBlob(b => b ? ok(b) : mal(new Error("No se pudo procesar la imagen.")), tipoOut, 0.86);
     };
     img.onerror = () => { URL.revokeObjectURL(img.src); mal(new Error("El archivo seleccionado no es una imagen válida.")); };
     img.src = URL.createObjectURL(archivo);
@@ -475,7 +477,7 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
 }
 
 function pPantallas() {
-  if (!tvState.intentado && (!tvState.cargado || (tvState.puedeEditar === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
+  if (!tvState.intentado && navigator.onLine && (!tvState.cargado || (tvState.puedeEditar === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
     setTimeout(() => tvCargar(false), 0);
   }
   if (!tvState.tieneLocal && !tvState.cargado && navigator.onLine) {
@@ -489,7 +491,8 @@ function pPantallas() {
 
   return `<div class="tvMod">
     ${soloLectura ? `<p class="msg w">Estás viendo la configuración en modo lectura. Solo Encargado o Administración pueden publicar cambios en las pantallas.</p>` : ""}
-    ${tvState.error ? `<p class="msg bad">${esc(tvState.error)}</p>` : ""}
+    ${!navigator.onLine ? `<p class="msg w">Sin internet: mostrando la configuración guardada en este equipo. Publica al recuperar conexión.</p>` : ""}
+    ${tvState.error && navigator.onLine ? `<p class="msg bad">${esc(tvState.error)}</p>` : ""}
     ${tvState.vista === "detalle" ? tvDetalleHTML(tv, pend, soloLectura, dis) : tvListaHTML(pend, soloLectura, dis)}
   </div>`;
 }
@@ -522,7 +525,10 @@ document.addEventListener("click", async e => {
     catch (_) { prompt("Copia el enlace para el Google TV:", url); }
     return;
   }
-  if (a === "recargarNube") { await tvCargar(true); if (!tvState.error) toast("Configuración actualizada desde la nube."); return; }
+  if (a === "recargarNube") {
+    if (tvCambiosPendientes() && !confirm("Tienes cambios sin publicar en Pantallas TV. ¿Descartarlos y cargar lo publicado?")) return;
+    await tvCargar(true); if (!tvState.error) toast("Configuración actualizada desde la nube."); return;
+  }
 
   if (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin())) return;
   if (a === "publicar") { await tvPublicar(false); return; }
@@ -601,7 +607,7 @@ document.addEventListener("input", e => {
     }
     if (el.type === "checkbox") { tv[k] = el.checked; tvGuardarBorrador(); pintar(); }
     else if (el.tagName !== "SELECT") {
-      if (k === "segundos") tv.segundos = Math.min(120, Math.max(3, Math.round(+el.value) || 8));
+      if (k === "segundos") { const v = Math.min(120, Math.max(3, Math.round(+el.value) || 8)); tv.segundos = v; }
       else if (k === "rotacion") tv.rotacion = [0, 90, 180, 270].includes(+el.value) ? +el.value : 0;
       else tv[k] = el.value;
       tvGuardarBorrador();
@@ -614,6 +620,13 @@ document.addEventListener("input", e => {
     tvGuardarBorrador();
     if (el.type === "checkbox") pintar();
   }
+});
+
+document.addEventListener("change", e => {
+  if (typeof tab === "undefined" || tab !== "pantallas") return;
+  const el = e.target;
+  if (el.dataset?.tvf === "segundos") el.value = String(tvActual().segundos);
+  if (el.dataset?.tvl === "segundos") { const l = tvActual().laminas[+el.dataset.i]; if (l) el.value = String(l.segundos); }
 });
 
 document.addEventListener("keydown", e => {

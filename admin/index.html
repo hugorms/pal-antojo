@@ -29,7 +29,7 @@
   --danger: #F2B8B5; --ok: #8FD19E; --btn-bg: #F2B705; --btn-fg: #1A1A1A; color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--body); padding: 0 16px 120px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--body); padding: 0 16px calc(120px + env(safe-area-inset-bottom, 0px)); }
 .wrap { max-width: 720px; margin: 0 auto; }
 /* En PC el panel usa todo el ancho: lista de categorías a la izquierda y el editor a la derecha */
 .ancho .wrap { max-width: 1500px; }
@@ -47,15 +47,15 @@ input, textarea, select {
 }
 textarea { resize: vertical; }
 input:focus, textarea:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
-label.chk { display: inline-flex; grid-auto-flow: column; gap: 6px; align-items: center; font-size: .9rem; cursor: pointer; }
-label.chk input { width: auto; accent-color: var(--brand); width: 18px; height: 18px; }
+label.chk { display: inline-flex; grid-auto-flow: column; gap: 8px; align-items: center; font-size: .9rem; cursor: pointer; min-height: 36px; padding: 4px 0; }
+label.chk input { width: auto; accent-color: var(--brand); width: 20px; height: 20px; }
 .btn {
   font: 600 .95rem var(--display); border-radius: 999px; padding: 10px 17px; cursor: pointer;
   border: 0; background: var(--chip); color: var(--fg);
 }
 .btn:focus-visible, button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .btn.brand { background: var(--btn-bg); color: var(--btn-fg); }
-.btn.peq { padding: 6px 12px; font-size: .85rem; }
+.btn.peq { padding: 8px 14px; font-size: .88rem; min-height: 36px; }
 .btn.malo { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .btn:disabled { opacity: .45; cursor: default; }
 .fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -100,7 +100,7 @@ label.chk input { width: auto; accent-color: var(--brand); width: 18px; height: 
 .prod .tit b { flex: 1; min-width: 0; font: 600 1rem var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lista { display: grid; gap: 6px; }
 .lista .li { display: grid; grid-template-columns: 1fr 90px auto; gap: 6px; align-items: center; }
-.x { border: 0; background: none; color: var(--danger); font-size: 1.2rem; cursor: pointer; padding: 4px 8px; }
+.x { border: 0; background: none; color: var(--danger); font-size: 1.2rem; cursor: pointer; padding: 8px 12px; min-width: 40px; min-height: 40px; }
 .nota { color: var(--muted); font-weight: 600; font-size: .78rem; line-height: 1.3; }
 .sub { font: 800 .75rem var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 0; }
 .foto { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -145,7 +145,7 @@ input[type="file"] { display: none; }
 }
 .editor .prodsCab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 /* Dentro de la app (menú lateral) no se repite el encabezado */
-.embebido header { background: none; padding: 10px 16px 0; }
+.embebido header { display: none; }
 .embebido header img, .embebido header h1 small { display: none; }
 .embebido header h1 { font-size: 0; }
 /* Dentro de la app el nombre del módulo ya está en la barra de arriba */
@@ -196,7 +196,12 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
   del(k) { try { localStorage.removeItem(k); } catch (_) {} },
 };
-const num = v => { const n = parseFloat(String(v).replace(",", ".")); return isFinite(n) ? n : NaN; };
+const num = v => {
+  const s = String(v ?? "").trim();
+  if (!/^\d+(?:[.,]\d+)?$/.test(s)) return NaN;
+  const n = parseFloat(s.replace(",", "."));
+  return isFinite(n) ? n : NaN;
+};
 const precioTxt = n => typeof n === "number" && isFinite(n) ? String(n).replace(".", ",") : "";
 const fmt = n => n.toFixed(2).replace(".", ",") + " $";
 const slug = t => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "x";
@@ -356,9 +361,9 @@ function problemas() {
     c.items.forEach(it => {
       const n = `${c.cat} › ${it.name || "producto sin nombre"}`;
       if (!it.name.trim()) out.push(`${c.cat}: hay un producto sin nombre.`);
-      if (it.sizes) { if (!it.sizes.length || it.sizes.some(s => !s[0].trim() || !(s[1] > 0))) out.push(`${n}: revisa los tamaños y precios.`); }
-      else if (!(it.price > 0)) out.push(`${n}: falta el precio.`);
-      (it.extras || []).forEach(x => { if (!x.label.trim() || !(x.price >= 0)) out.push(`${n}: revisa los extras.`); });
+      if (it.sizes) { if (!it.sizes.length || it.sizes.some(s => !s[0].trim() || typeof s[1] !== "number" || !isFinite(s[1]) || s[1] <= 0)) out.push(`${n}: revisa los tamaños y precios.`); }
+      else if (typeof it.price !== "number" || !isFinite(it.price) || it.price <= 0) out.push(`${n}: falta el precio.`);
+      (it.extras || []).forEach(x => { if (!x.label.trim() || typeof x.price !== "number" || !isFinite(x.price) || x.price < 0) out.push(`${n}: revisa los extras.`); });
     });
   });
   return [...new Set(out)];
@@ -559,7 +564,10 @@ $("#app").addEventListener("change", e => {
     c.turnos = ["dia", "noche"].filter(t => t === el.dataset.turno ? el.checked : c.turnos.includes(t));
   } else if (el.dataset.tipo) {
     if (el.dataset.tipo === "tam") { it.sizes = [["", isFinite(it.price) ? it.price : NaN]]; delete it.price; }
-    else { it.price = it.sizes && it.sizes[0] ? it.sizes[0][1] : NaN; delete it.sizes; }
+    else {
+      if (it.sizes && it.sizes.length > 1 && !confirm("Se quitarán los tamaños adicionales y quedará un solo precio. ¿Continuar?")) { pintar(); return; }
+      it.price = it.sizes && it.sizes[0] ? it.sizes[0][1] : NaN; delete it.sizes;
+    }
   } else {
     const obj = it || c, k = el.dataset.k;
     if (el.checked) obj[k] = true; else delete obj[k];

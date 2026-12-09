@@ -89,25 +89,27 @@ function perDato(id) {
 
 // ---------- pantallas ----------
 const perSoloTurnos = () => typeof esAdmin === "function" && !esAdmin();
-let perTurnosIntentado = false;
-async function perCargarTurnos() {
+let perTurnosIntentado = false, perTurnosErr = "";
+async function perCargarTurnos(forzar) {
   if (!perSoloTurnos() || !navigator.onLine) return;
+  if (!forzar && perTurnosIntentado) return;
   perTurnosIntentado = true;
+  perTurnosErr = "";
   try {
     const ses = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
-    if (!ses || !ses.access_token) return;
+    if (!ses || !ses.access_token) { perTurnosErr = "Vuelve a entrar para cargar la lista de turnos."; return; }
     const r = await fetch(`${SB_URL}/rest/v1/rpc/personal_turnos`, {
       method: "POST",
       headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
       body: "{}",
     });
-    if (!r.ok) return;
+    if (!r.ok) { perTurnosErr = "No se pudo cargar el personal (" + r.status + ")."; if (typeof tab !== "undefined" && tab === "personal") pintar(); return; }
     const lista = await r.json();
     if (!Array.isArray(lista)) return;
     per.empleados = lista.map(e => ({ id: e.id, n: e.n || "", cargo: e.cargo || "", turno: e.turno || "Día", activo: e.activo !== false }));
     perGuardar();
     if (typeof tab !== "undefined" && tab === "personal") pintar();
-  } catch (_) {}
+  } catch (_) { perTurnosErr = "No se pudo consultar el personal. Toca Reintentar."; if (typeof tab !== "undefined" && tab === "personal") pintar(); }
 }
 function perLimpiarPrivado() {
   per.empleados = (per.empleados || []).map(e => ({ id: e.id, n: e.n || "", cargo: e.cargo || "", turno: e.turno || "Día", activo: e.activo !== false }));
@@ -121,7 +123,7 @@ function pPersonal() {
     perVista = "turnos"; perPagar = null;
     if (!perTurnosIntentado && navigator.onLine) setTimeout(() => perCargarTurnos(), 0);
     const cab = `<p class="hint"><b>Turnos de asistencia.</b> Marca quién trabajó en Día o Noche. Los sueldos y pagos solo los ve Administración.</p>`;
-    if (!perActivos().length) return cab + `<section class="card"><p>Todavía no hay empleados activos cargados. Pídele a Administración que los registre primero.</p></section>`;
+    if (!perActivos().length) return cab + `<section class="card"><p>${esc(perTurnosErr || "Todavía no hay empleados activos cargados. Pídele a Administración que los registre primero.")}</p>${navigator.onLine ? `<div class="acts"><button class="btn ghost" data-ps="recargarTurnos">Reintentar</button></div>` : ""}</section>`;
     return cab + perVTurnos();
   }
   const vistas = [["semana", "Semana"], ["turnos", "Turnos"], ["pagos", "Pagos"], ["empleados", "Empleados"]];
@@ -169,7 +171,7 @@ function perPagarHTML() {
       <label>Qué es<select data-pp="tipo">${PER_TIPOS.map(x => `<option${x === f.tipo ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label>Cómo<select data-pp="forma">${PER_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label>Monto<input data-pp="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 45"></label>
-      <label>En<select data-pp="mon">${["$", "Bs"].map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>En<select data-pp="mon" id="perMon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label class="ancho">Nota<input data-pp="nota" value="${esc(f.nota)}" placeholder="Opcional"></label>
     </div>
     <p class="meta" id="perEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${perDec(t)} Bs/$` : f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd)) : ""}</p>
@@ -266,7 +268,8 @@ function perMarcar(f, id, t, si) {
 document.addEventListener("click", e => {
   const b = e.target.closest("#main [data-ps]"); if (!b || typeof tab === "undefined" || tab !== "personal") return;
   const a = b.dataset.ps, k = b.dataset.k, hoy = perHoy();
-  if (perSoloTurnos() && !["sem", "dia", "todos", "llenar"].includes(a)) return;
+  if (perSoloTurnos() && !["sem", "dia", "todos", "llenar", "recargarTurnos"].includes(a)) return;
+  if (a === "recargarTurnos") { perCargarTurnos(true); return; }
   if (a === "vista") { perVista = k; perPagar = null; LS.set("pa.perVista", k); }
   if (a === "sem") { const l = perMas(perSemanaDe(), +k); perSemana = l >= perLunes(hoy) ? "" : l; perFecha = perSemana ? perMas(perSemana, 6) : hoy; perPagar = null; }
   if (a === "dia") perFecha = k;
@@ -274,7 +277,8 @@ document.addEventListener("click", e => {
     const f = perFecha || hoy; perActivos().filter(x => x.turno === k).forEach(x => perMarcar(f, x.id, k, true)); perTocar("per:trn:" + f);
   }
   if (a === "llenar") {
-    const lunes = perLunes(perFecha || hoy), tocados = new Set();
+    if (!confirm("¿Marcar los turnos normales de esta semana hasta hoy? Se marcarán incluso los días que ya hayas desmarcado.")) return;
+    const lunes = perLunes(perSemanaDe()), tocados = new Set();
     perActivos().forEach(x => perDiasNormales(x).forEach(i => { const f = perMas(lunes, i); if (f <= hoy) { perMarcar(f, x.id, x.turno, true); tocados.add(f); } }));
     tocados.forEach(f => perTocar("per:trn:" + f, true)); toast("Semana llenada. Quita a quien faltó.");
   }
@@ -303,8 +307,12 @@ document.addEventListener("input", e => {
     const m = $("#perDia-" + k); if (m) m.textContent = num(x.sueldo) ? `${fmt(perPorDia(x))} por turno · ${PER_TURNOS[x.turno]}` : PER_TURNOS[x.turno];
   } else if (!perSoloTurnos() && el.dataset.pp && perPagar) {
     const k = el.dataset.pp; perPagar[k] = el.type === "checkbox" ? el.checked : el.value;
-    if (k === "forma") { perPagar.mon = el.value === "Efectivo $" ? "$" : perPagar.mon; perPagar.gasto = true; }
-    if (k === "monto") { const p = $("#perEquiv"), t = tasaHoy(), m = num(el.value), usd = perPagar.mon === "Bs" ? (t ? m / t : 0) : m; if (p) p.innerHTML = m && t ? `${fmt(usd)} = ${fbs(perPagar.mon === "Bs" ? m : m * t)} a ${perDec(t)} Bs/$` : ""; return; }
+    if (k === "forma") { if (el.value === "Efectivo $") perPagar.mon = "$"; }
+    if (k === "monto") {
+      const p = $("#perEquiv"), t = tasaHoy(), m = num(el.value), usd = perPagar.mon === "Bs" ? (t ? m / t : 0) : m;
+      if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(perPagar.mon === "Bs" ? m : m * t)} a ${perDec(t)} Bs/$` : (perPagar.mon === "Bs" || perPagar.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
+      return;
+    }
     if (k === "nota") return;
     if (el.type !== "checkbox") pintar();
   } else if (el.dataset.pm) {

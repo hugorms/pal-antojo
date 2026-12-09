@@ -1,5 +1,5 @@
 // Pantalla TV Pa'l Antojo: mantiene la pantalla funcionando aunque falle el internet del local
-const CACHE = "pantalla-v14";
+const CACHE = "pantalla-v15";
 const BASE = [
   "./", "./index.html", "./manifest.webmanifest", "../menu.js", "../caja/inicio-caja-192.png",
   "./laminas/1_Empanadas.png", "./laminas/2_Tequenos_y_Pastelitos.png", "./laminas/3_Jugo_o_Frape.png",
@@ -39,11 +39,12 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // Para láminas e interfaz: red primero y guarda copia local para respaldo sin conexión
+  // Para láminas e interfaz: red primero y guarda copia local (sin duplicar versiones ?v= de láminas base)
+  const clave = url.pathname.includes("/laminas/") ? url.origin + url.pathname : e.request;
   e.respondWith(
     fetch(e.request).then(r => {
-      if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
+      if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(clave, c)); }
       return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (mismoOrigen && e.request.mode === "navigate" ? caches.match("./") : Response.error())))
+    }).catch(() => caches.match(clave, { ignoreSearch: true }).then(r => r || (mismoOrigen && e.request.mode === "navigate" ? caches.match("./") : Response.error())))
   );
 });

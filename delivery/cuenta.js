@@ -7,16 +7,17 @@ function abrirSeccion(destino) {
   pintar(); scrollTo(0,0);
   if (destino === "dinero") operarBilletera("ver");
 }
-async function operarBilletera(accion, p = {}) {
+async function operarBilletera(accion, p = {}, silencioso = false) {
   if (guardandoPago) return;
-  guardandoPago = true; falloPago = ""; pintar();
+  guardandoPago = true; falloPago = "";
+  if (!silencioso) pintar();
   try {
     billetera = await rpc("dlv_billetera", {accion, p});
     ultimaConsultaPago = Date.now();
     if (accion === "guardar") { editandoPago = false; toast("Datos de pago guardados."); }
     if (accion === "solicitar") toast("Caja recibió tu solicitud.");
-  } catch(e) { falloPago = e.message; toast(e.message); }
-  finally { guardandoPago = false; pintar(); }
+  } catch(e) { falloPago = e.message; if (!silencioso) toast(e.message); }
+  finally { guardandoPago = false; if (!silencioso || seccion === "dinero") pintar(); }
 }
 function iniciarFicha() { editandoPago = true; pintar(); }
 function campoPago(nombre, etiqueta, atributos) {
@@ -32,7 +33,7 @@ function miDinero() {
     ${campoPago("titular","Titular",'maxlength="80" minlength="2"')}
     ${campoPago("banco","Banco",'maxlength="80" minlength="2" placeholder="Nombre o código del banco"')}
     ${campoPago("cedula","Cédula o RIF",'pattern="[VEJPvejp]-?[0-9]{5,10}" maxlength="12" placeholder="V12345678" title="Empieza con V, E, J o P seguido de números"')}
-    ${campoPago("telefono","Teléfono de Pago Móvil",'type="tel" pattern="04[0-9]{9}" maxlength="11" placeholder="04121234567"')}
+    ${campoPago("telefono","Teléfono de Pago Móvil",'type="tel" pattern="04[0-9]{2}-?[0-9]{7}" maxlength="12" placeholder="0412-1234567"')}
     <div class="fila"><button id="btnGuardarPago" class="btn brand"${guardandoPago ? " disabled" : ""}>Guardar datos</button><button type="button" class="btn ghost" onclick="editandoPago=false;falloPago='';pintar()">Cancelar</button></div></form>` :
     `<p>${ficha ? '<b>'+esc(ficha.titular)+'</b><br>'+esc(ficha.banco)+' · '+esc(ficha.cedula)+'<br>'+esc(ficha.telefono) : "Agrega la cuenta donde quieres recibir tus envíos."}</p>
     <button class="btn ghost" onclick="iniciarFicha()">${ficha?"Editar":"Agregar"} datos de pago</button>`}</section>
@@ -66,5 +67,8 @@ function ajustesDelivery() {
 }
 document.addEventListener("submit", e=>{
   if(e.target.id!=="fichaPago") return;
-  e.preventDefault(); operarBilletera("guardar",Object.fromEntries(new FormData(e.target)));
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  if (d.telefono) d.telefono = d.telefono.replace(/\D/g, "");
+  operarBilletera("guardar", d);
 });

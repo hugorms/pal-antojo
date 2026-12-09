@@ -1,5 +1,5 @@
 // Caja Pa'l Antojo: funciona sin internet y recibe lo que se comparte desde WhatsApp (Android)
-const CACHE = "caja-v47";
+const CACHE = "caja-v48";
 const ARCHIVOS = ["./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "../menu.js", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
@@ -34,6 +34,7 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  if (url.pathname.endsWith("/sw.js")) { e.respondWith(fetch(e.request, { cache: "no-store" })); return; }
   // Primero internet; si no hay, lo guardado
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }

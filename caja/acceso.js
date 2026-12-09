@@ -25,8 +25,9 @@
     #acceso .m { display: flex; align-items: center; gap: 10px; font: 700 1.3rem "Fredoka", system-ui, sans-serif; }
     #acceso img { width: 44px; height: 44px; border-radius: 50%; }
     #acceso label { display: grid; gap: 4px; font-weight: 800; font-size: .85rem; }
-    #acceso input { font: 600 1rem inherit; padding: 10px; border: 1.5px solid #E6E0CF; border-radius: 10px; background: #fff; color: #1A1A1A; }
-    #acceso button { font: 800 1rem inherit; padding: 12px; border: 0; border-radius: 12px; background: #F2B705; color: #1A1A1A; cursor: pointer; }
+    #acceso input { font: 600 1rem/1.3 "Nunito", "Segoe UI", system-ui, sans-serif; padding: 10px; border: 1.5px solid #E6E0CF; border-radius: 10px; background: #fff; color: #1A1A1A; }
+    #acceso button { font: 800 1rem/1.2 "Nunito", "Segoe UI", system-ui, sans-serif; padding: 12px; border: 0; border-radius: 12px; background: #F2B705; color: #1A1A1A; cursor: pointer; }
+    #acceso .ojo { color: #1A1A1A; }
     #acceso .campo-clave { position: relative; }
     #acceso .campo-clave input { box-sizing: border-box; width: 100%; padding-right: 48px; }
     #acceso .ojo { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 44px; padding: 0; background: transparent; }
@@ -209,7 +210,7 @@
       <div class="m"><img src="${new URL("icono-192.png", BASE).href}" alt="" onerror="this.remove()">Pa'l Antojo</div>
       <p>${esc(TEXTO)}</p>
       <label>Correo<input type="email" id="accCorreo" autocomplete="username" required value="${esc(correo)}"></label>
-      ${REGISTRO ? campoClave("accClave", "Contraseña", false) : '<label>Contraseña<input type="password" id="accClave" autocomplete="current-password" required></label>'}
+      ${campoClave("accClave", "Contraseña", false)}
       <button id="accBtn">Entrar</button>
       <p class="err" id="accErr">${esc(error || "")}</p>
       ${REGISTRO ? `<button type="button" class="otro" id="accCrear">¿Eres nuevo? Crea tu cuenta</button>` : ""}
@@ -259,7 +260,8 @@
         try { localStorage.setItem("dlv.registro", JSON.stringify({ nombre: datos.nombre, telefono: datos.telefono })); localStorage.setItem("pa.admin.correo", JSON.stringify(datos.email)); } catch (_) {}
         const s = await crearCuenta(datos);
         if (!s) { bloquear("Te llegó un correo para confirmar tu cuenta. Confírmalo y después entra aquí."); return; }
-        abrir();
+        if (!await puedeEntrar(s)) { guardar(null); throw new Error("Tu cuenta quedó creada. Espera a que la tienda te apruebe."); }
+        await terminarEntrada(s, true);
       } catch (x) { err.textContent = x.message; btn.disabled = false; }
     });
   }
@@ -277,15 +279,23 @@
 
   // Revisa la sesión guardada: sin internet se respeta (si no falta crear clave inicial); con internet se renueva y se confirma el permiso
   const puedeEntrarOffline = () => !!(leer()?.refresh_token) && !(PERMISO === "puede_entrar" && leerEstadoClave()?.debe_crear === true);
+  function mostrarCargandoAcceso() {
+    if (!document.documentElement.classList.contains("bloqueado")) return;
+    let el = document.getElementById("acceso");
+    if (!el) { el = document.createElement("div"); el.id = "acceso"; document.body.appendChild(el); }
+    if (!el.querySelector("form")) el.innerHTML = `<form><div class="m"><img src="${new URL("icono-192.png", BASE).href}" alt="" onerror="this.remove()">Pa'l Antojo</div><p>Verificando acceso…</p></form>`;
+  }
+  const conTiempo = (p, ms = 8000) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error("tiempo")), ms))]);
   async function revisar() {
     let s = leer();
     if (!s || !s.refresh_token) return bloquear();
     if (!navigator.onLine) return puedeEntrarOffline() ? abrir() : bloquear("Conéctate a internet para crear tu contraseña personal.");
+    mostrarCargandoAcceso();
     try {
-      s = await window.paRenovarSesion();
+      s = await conTiempo(window.paRenovarSesion());
       if (!s) return bloquear();
-      if (!await puedeEntrar(s)) { guardar(null); return bloquear("Este usuario ya no tiene permiso para entrar."); }
-      await terminarEntrada(s, false);
+      if (!await conTiempo(puedeEntrar(s))) { guardar(null); return bloquear("Este usuario ya no tiene permiso para entrar."); }
+      await conTiempo(terminarEntrada(s, false));
     } catch (x) {
       // Si el servidor rechazó la sesión y no fue renovada por otra llamada en paralelo, vuelve a login
       if (x.rechazo) {

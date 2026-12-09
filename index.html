@@ -73,7 +73,7 @@ h2 { font-family: var(--display); font-weight: 600; font-size: 1.35rem; margin: 
 .opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .seg { display: inline-flex; background: var(--chip); border-radius: 999px; overflow: hidden; }
 .seg button {
-  border: 0; background: transparent; color: var(--fg); font: 700 .85rem var(--body); padding: 6px 12px; cursor: pointer;
+  border: 0; background: transparent; color: var(--fg); font: 700 .88rem var(--body); padding: 9px 14px; min-height: 38px; cursor: pointer;
 }
 .seg button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
 select, input[type="text"], input[type="tel"], textarea {
@@ -155,7 +155,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .line .off { color: var(--danger); font-weight: 700; }
 .qty { display: inline-flex; align-items: center; gap: 8px; grid-row: span 2; }
-.qty button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--chip); color: var(--fg); font: 700 1.1rem var(--body); cursor: pointer; }
+.qty button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--chip); color: var(--fg); font: 700 1.15rem var(--body); cursor: pointer; }
 .qty span { min-width: 1.4em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dline { display: flex; justify-content: space-between; color: var(--muted); font-size: .95rem; margin: 2px 0 6px; }
 .total { display: flex; justify-content: space-between; font-family: var(--display); font-size: 1.3rem; font-weight: 700; }
@@ -197,10 +197,11 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
   .hero h1 { font-size: 2.3rem; }
   .status { display: inline-block; }
   main.wrap {
-    display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto auto 1fr auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto 1fr auto;
     column-gap: 32px; align-items: start;
   }
   main.wrap > * { grid-column: 1; }
+  main.wrap > #top { top: 0; }
   main.wrap > #pedido {
     grid-column: 2; grid-row: 1 / -1; align-self: start; position: sticky; top: 16px; margin-top: 18px;
     max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain;
@@ -245,6 +246,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
 
 <main class="wrap">
   <div id="arriba"></div>
+  <div id="colMenu">
   <div class="top" id="top">
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" id="tab-dia" data-turno="dia">De día<small>Empanadas · 6 am – 3 pm</small></button>
@@ -254,6 +256,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
   </div>
   <p class="notice" id="turnoNotice"></p>
   <div id="menu"></div>
+  </div>
 
   <section id="pedido" aria-labelledby="pedidoTitle">
     <h2 id="pedidoTitle">Tu pedido</h2>
@@ -270,7 +273,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
           <button type="button" data-v="Retiro en el local" aria-pressed="false">Lo busco</button>
         </div>
       </div>
-      <p class="notice" id="deliveryNote">Delivery: 1 $ hasta 3 km, y 0,25 $ más por cada km después. Toca 📍 abajo y te lo calculamos.</p>
+      <p class="notice" id="deliveryNote">Delivery: 1 $ hasta 3 km, y 0,25 $ más por cada km después (máximo 10 km). Toca 📍 abajo y te lo calculamos.</p>
     </fieldset>
 
     <fieldset>
@@ -279,7 +282,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
       <div class="field"><label for="telefono">Teléfono</label><input type="tel" id="telefono" autocomplete="tel" placeholder="Ej. 0414 123 4567"></div>
       <div class="field" id="dirField"><label for="direccion">Dirección o punto de referencia</label><textarea id="direccion" rows="2" placeholder="Ej. Las Manzanas, calle 3, casa 12, frente a la bodega"></textarea></div>
       <div class="field locField" id="locField"><span class="locLabel">Tu ubicación en el mapa (recomendado)</span>
-        <button type="button" class="ghost loc" id="loc">📍 Usar mi ubicación actual</button>
+        <div class="opts"><button type="button" class="ghost loc" id="loc">📍 Usar mi ubicación actual</button><button type="button" class="ghost" id="locBorrar" hidden>Quitar ubicación</button></div>
         <p class="notice" id="locMsg" hidden></p></div>
       <div class="field"><label for="nota">Nota (opcional)</label><input type="text" id="nota" placeholder="Ej. sin cebolla, poca azúcar"></div>
     </fieldset>
@@ -465,7 +468,7 @@ function renderMenu() {
   $("#catbar").hidden = !g;
   $("#catNombre").textContent = g ? g.cat : "";
   if (!g) {
-    $("#menu").innerHTML = `<div class="grid">${groups.map((g, gi) => {
+    $("#menu").innerHTML = groups.length ? `<div class="grid">${groups.map((g, gi) => {
       const fs = filas(g), n = qtyCat(g);
       const activos = g.items.filter(it => !it.agotado);
       const agotadaCat = activos.length === 0;
@@ -475,7 +478,7 @@ function renderMenu() {
         <span class="cn"><b>${esc(g.cat)}</b><small>${agotadaCat ? "Agotado" : `${fs.length > 1 ? fs.length + " opciones · " : ""}<span class="nw">desde ${fmt(desde)}</span>`}</small></span>
         ${n ? `<span class="badge" aria-label="${n} en tu pedido">${n}</span>` : ""}
       </button>`;
-    }).join("")}</div>`;
+    }).join("")}</div>` : `<p class="empty">No hay productos disponibles en este turno por ahora.</p>`;
     $("#menu").querySelectorAll(".card").forEach(c => c.addEventListener("click", () => abrirCat(+c.dataset.cat)));
   } else {
     const off = bloqueada(g);
@@ -488,7 +491,7 @@ function renderMenu() {
     fs.forEach(f => {
       if (f.sub && f.sub !== ultimoSub) {
         ultimoSub = f.sub;
-        html += `<p class="subh"><span>${esc(f.sub.name)}</span><span>${f.sub.sizes ? f.sub.sizes.map(s => `${esc(s[0])} ${fmt(s[1])}`).join(" · ") : fmt(f.sub.price)}</span></p>`;
+        html += `<p class="subh"><span>${esc(f.sub.name)}</span><span>${f.sub.agotado ? "Agotado" : f.sub.sizes ? f.sub.sizes.map(s => `${esc(s[0])} ${fmt(s[1])}`).join(" · ") : fmt(f.sub.price)}</span></p>`;
       }
       const sel = selFila[f.key] || (selFila[f.key] = { size: 0, extras: [] });
       const agotado = !!f.it.agotado;
@@ -642,17 +645,25 @@ function problems() {
   return "";
 }
 function updateSend() {
-  const msg = buildMessage();
-  $("#send").href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+  const msg = buildMessage(), p = problems();
+  $("#send").href = p ? "#" : `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
   if (!$("#preview").hidden) $("#preview").textContent = msg;
 }
-$("#send").addEventListener("click", e => {
+function validarYEnfocar() {
   const p = problems();
   $("#err").hidden = !p; $("#err").textContent = p;
-  if (p) { e.preventDefault(); return; }
+  if (!p) return true;
+  if (!$("#nombre").value.trim()) $("#nombre").focus();
+  else if ($("#telefono").value.replace(/\D/g, "").length < 10) $("#telefono").focus();
+  else if (entrega === "Delivery" && !$("#direccion").value.trim() && !ubicacion) $("#direccion").focus();
+  return false;
+}
+$("#send").addEventListener("click", e => {
+  if (!validarYEnfocar()) { e.preventDefault(); return; }
   updateSend();
 });
 $("#copy").addEventListener("click", () => {
+  if (!validarYEnfocar()) return;
   const msg = buildMessage();
   $("#preview").hidden = false; $("#preview").textContent = msg;
   const done = () => { $("#copy").textContent = "Pedido copiado"; setTimeout(() => $("#copy").textContent = "Copiar el pedido", 1800); };
@@ -667,16 +678,18 @@ function bindSeg(id, set) {
     set(b.dataset.v); updateSend();
   }));
 }
+function limpiarUbicacion() {
+  ubicacion = ""; distKm = null; $("#locMsg").hidden = true;
+  $("#loc").setAttribute("aria-pressed", "false"); $("#loc").textContent = "📍 Usar mi ubicación actual";
+  if ($("#locBorrar")) $("#locBorrar").hidden = true;
+}
 bindSeg("entregaSeg", v => {
   entrega = v; $("#dirField").hidden = v !== "Delivery"; $("#locField").hidden = v !== "Delivery"; $("#deliveryNote").hidden = v !== "Delivery";
-  // Si lo va a buscar, se borra la ubicación para que no viaje en el pedido
-  if (v !== "Delivery" && ubicacion) {
-    ubicacion = ""; distKm = null; $("#locMsg").hidden = true;
-    $("#loc").setAttribute("aria-pressed", "false"); $("#loc").textContent = "📍 Usar mi ubicación actual";
-  }
+  if (v !== "Delivery" && ubicacion) limpiarUbicacion();
   renderCart();
 });
 bindSeg("pagoSeg", v => pago = v);
+$("#locBorrar")?.addEventListener("click", () => { limpiarUbicacion(); renderCart(); updateSend(); });
 $("#loc").addEventListener("click", () => {
   const msg = $("#locMsg"); msg.hidden = false;
   const fail = () => { msg.textContent = "No pudimos tomar tu ubicación. Revisa que el GPS esté prendido y que el navegador tenga permiso, o escribe la dirección."; };
@@ -690,13 +703,14 @@ $("#loc").addEventListener("click", () => {
       renderCart();
       msg.textContent = "Ubicación agregada al pedido. Si quieres, agrega un punto de referencia arriba.";
       $("#loc").setAttribute("aria-pressed", "true"); $("#loc").textContent = "✓ Ubicación agregada";
+      if ($("#locBorrar")) $("#locBorrar").hidden = false;
       updateSend();
     }, fail, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   } catch (_) { fail(); }
 });
 $("#volver").addEventListener("click", cerrarCat);
 $("#bar a").addEventListener("click", e => { e.preventDefault(); $("#pedido").scrollIntoView({ behavior: "smooth" }); });
-["nombre","telefono","direccion","nota"].forEach(id => $("#" + id).addEventListener("input", updateSend));
+["nombre","telefono","direccion","nota"].forEach(id => $("#" + id).addEventListener("input", () => { if (!$("#err").hidden && !problems()) $("#err").hidden = true; updateSend(); }));
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
   if (turno === t.dataset.turno && vista === null) return;
   turno = t.dataset.turno;

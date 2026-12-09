@@ -142,7 +142,7 @@ html, body {
 
 /* Controles discretos para TV / control remoto (se ocultan solos) */
 #controles {
-  position: fixed; top: 14px; right: 14px; z-index: 20;
+  position: absolute; top: 14px; right: 14px; z-index: 20;
   display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
   background: rgb(20 19 16 / .88); border: 1px solid #3A362C; border-radius: 14px;
   padding: 8px 10px; opacity: 0; pointer-events: none; transition: opacity .25s;
@@ -155,7 +155,7 @@ html, body {
 #controles button.brand { background: var(--brand); color: var(--ink); }
 #controles button:focus-visible, #controles select:focus-visible { outline: 3px solid var(--brand); }
 #estadoRed {
-  position: fixed; left: 14px; top: 14px; z-index: 15;
+  position: absolute; left: 14px; top: 14px; z-index: 15;
   padding: 6px 12px; border-radius: 999px; font: 800 .8rem var(--body);
   background: rgb(179 38 30 / .9); color: #fff;
 }
@@ -173,16 +173,14 @@ html, body {
     </div>
   </header>
   <main id="contenido"></main>
-</div>
-
-<div id="estadoRed" hidden>Sin internet · mostrando copia guardada</div>
-
-<div id="controles" aria-label="Controles de pantalla">
-  <select id="selTv" aria-label="Elegir pantalla"></select>
-  <button type="button" id="btnPrev" aria-label="Anterior">◀</button>
-  <button type="button" id="btnNext" aria-label="Siguiente">▶</button>
-  <button type="button" class="brand" id="btnFull">Pantalla completa</button>
-  <button type="button" id="btnRecargar">Actualizar</button>
+  <div id="estadoRed" hidden>Sin internet · mostrando copia guardada</div>
+  <div id="controles" aria-label="Controles de pantalla">
+    <select id="selTv" aria-label="Elegir pantalla"></select>
+    <button type="button" id="btnPrev" aria-label="Anterior">◀</button>
+    <button type="button" id="btnNext" aria-label="Siguiente">▶</button>
+    <button type="button" class="brand" id="btnFull">Pantalla completa</button>
+    <button type="button" id="btnRecargar">Actualizar</button>
+  </div>
 </div>
 
 <script src="../menu.js"></script>
@@ -271,12 +269,13 @@ function tvActual() {
 
 function ahoraVenezuela() {
   const d = new Date();
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Caracas", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Caracas", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
   }).formatToParts(d).map(x => [x.type, x.value]));
   const h = +p.hour;
   const h12 = `${h % 12 || 12}:${p.minute} ${h < 12 ? "am" : "pm"}`;
-  return { h, h12 };
+  const abreNoche = ["Thu", "Fri", "Sat", "Sun"].includes(p.weekday);
+  return { h, h12, abreNoche };
 }
 
 function tasaVigente(tv) {
@@ -330,16 +329,17 @@ function precioTexto(it, tasa, conBs) {
 }
 
 function construirPaginasMenu(tv) {
-  const h = ahoraVenezuela().h;
-  const turno = tv.turno === "dia" || tv.turno === "noche" ? tv.turno : (h >= 6 && h < 15 ? "dia" : "noche");
+  const { h, abreNoche } = ahoraVenezuela();
+  const turno = tv.turno === "dia" || tv.turno === "noche" ? tv.turno : (h >= 6 && h < 15 ? "dia" : abreNoche ? "noche" : "dia");
   const visibles = (menuLista || [])
     .filter(c => c && !c.oculta && Array.isArray(c.turnos) && c.turnos.includes(turno))
     .map(c => ({ ...c, items: (c.items || []).filter(it => it && !it.agotado) }))
     .filter(c => c.items.length > 0);
   if (!visibles.length) return [];
 
-  // Divide categorías largas (ej. Empanadas) en bloques de máx. 8 productos para no cortar líneas abajo
-  const maxItems = (tv.rotacion === 90 || tv.rotacion === 270) ? 10 : 8;
+  // Divide categorías largas (ej. Empanadas) en bloques para que no corten líneas abajo
+  const vertical = tv.rotacion === 90 || tv.rotacion === 270;
+  const maxItems = vertical ? 7 : 8;
   const bloques = [];
   visibles.forEach(c => {
     if (c.items.length <= maxItems) {
@@ -355,8 +355,8 @@ function construirPaginasMenu(tv) {
     }
   });
 
-  const ancho = tv.rotacion === 90 || tv.rotacion === 270 ? innerHeight : innerWidth;
-  const porPagina = (tv.rotacion === 90 || tv.rotacion === 270) ? 2 : (ancho < 1100 ? 2 : 3);
+  const ancho = vertical ? innerHeight : innerWidth;
+  const porPagina = vertical ? 1 : (ancho < 1100 ? 2 : 3);
   const pags = [];
   for (let i = 0; i < bloques.length; i += porPagina) {
     pags.push({ tipo: "menu", turno, cats: bloques.slice(i, i + porPagina), pagina: Math.floor(i / porPagina) + 1, total: Math.ceil(bloques.length / porPagina) });
@@ -415,7 +415,7 @@ function pintarPaso() {
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg.startsWith("./laminas/") ? `${baseImg}?v=${cfgGlobal.actualizado || ultimoRecarga || 11}-v11` : baseImg;
+    const imgSrc = baseImg;
     cont.innerHTML = `<div class="${cls}">
       <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
@@ -424,9 +424,11 @@ function pintarPaso() {
     const imgEl = cont.querySelector("img");
     if (imgEl) imgEl.addEventListener("error", () => {
       imgEl.remove();
-      if (pasos.length > 1) {
+      actual._err = true;
+      const conImagen = pasos.filter(p => !p._err);
+      if (pasos.length > 1 && conImagen.length > 0) {
         const estePaso = idxPaso;
-        setTimeout(() => { if (idxPaso === estePaso) avanzar(1); }, 300);
+        setTimeout(() => { if (idxPaso === estePaso) avanzar(1); }, 1200);
       }
     });
   } else {
@@ -542,14 +544,18 @@ function mostrarControles() {
   const c = $("#controles");
   c.classList.add("ver");
   clearTimeout(timerCtrl);
-  timerCtrl = setTimeout(() => c.classList.remove("ver"), 4500);
+  timerCtrl = setTimeout(() => {
+    if (document.activeElement && document.activeElement.tagName === "SELECT" && c.contains(document.activeElement)) return;
+    if (document.activeElement && c.contains(document.activeElement)) document.activeElement.blur();
+    c.classList.remove("ver");
+  }, 4500);
 }
 ["mousemove", "mousedown", "touchstart"].forEach(ev => addEventListener(ev, mostrarControles, { passive: true }));
 addEventListener("keydown", e => {
   mostrarControles();
-  const enCtrl = e.target && e.target.closest && e.target.closest("#controles");
-  if ((e.key === "ArrowRight" || e.key === "MediaTrackNext") && !enCtrl) avanzar(1);
-  else if ((e.key === "ArrowLeft" || e.key === "MediaTrackPrevious") && !enCtrl) avanzar(-1);
+  const enSelect = e.target && e.target.tagName === "SELECT";
+  if ((e.key === "ArrowRight" || e.key === "MediaTrackNext") && !enSelect) avanzar(1);
+  else if ((e.key === "ArrowLeft" || e.key === "MediaTrackPrevious") && !enSelect) avanzar(-1);
   else if (e.key === "f" || e.key === "F") toggleFull();
   else if (e.key === "Enter" || e.key === " ") {
     if (document.activeElement === document.body) toggleFull();
@@ -590,7 +596,7 @@ if ("serviceWorker" in navigator) {
     swRecargando = true;
     location.reload();
   });
-  navigator.serviceWorker.register("sw.js").then(reg => {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     setInterval(() => reg.update().catch(() => {}), 60000);
   }).catch(() => {});
 }

@@ -26,6 +26,7 @@
   --bg: #151410; --surface: #201E18; --line: #38342A; --fg: #F3EEE0; --muted: #A8A291;
   --ok: #6FCF8A; --okbg: #1B3324; --bad: #F08A82; --badbg: #3A1E1C; --warnbg: #3A3115; color-scheme: dark } }
 * { box-sizing: border-box; }
+html { scroll-padding-top: calc(var(--topH, 48px) + 14px); }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--body); padding-bottom: env(safe-area-inset-bottom, 0px); }
 h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.15; }
@@ -76,7 +77,7 @@ main.ancho { max-width: 1200px; }
 .ajdatos span { color: var(--muted, #6B6B6B); } .ajdatos b { overflow-wrap: anywhere; }
 .barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; } .barra i { display: block; height: 100%; background: #2E9E5B; } .barra.llena i { background: #B3261E; }
 .vender { display: grid; gap: 14px; align-items: start; }
-@media (min-width: 760px) { .vender { grid-template-columns: minmax(0, 1fr) 340px; } .vfac { position: sticky; top: calc(var(--topH, 48px) + 12px); } .vpie { display: none !important; } }
+@media (min-width: 760px) { .vender { grid-template-columns: minmax(0, 1fr) 340px; } .vfac { position: sticky; top: calc(var(--topH, 48px) + 12px); max-height: calc(100dvh - var(--topH, 48px) - 24px); overflow-y: auto; } .vpie { display: none !important; } }
 .vbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .vcard { display: grid; gap: 0; padding: 0; overflow: hidden; border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / .08), 0 4px 12px rgb(0 0 0 / .05); border-radius: 16px; background: var(--surface); color: var(--fg); cursor: pointer; text-align: left; }
@@ -105,7 +106,7 @@ main.ancho { max-width: 1200px; }
 .vtot { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px dashed var(--line); padding-top: 8px; font: 700 1.4rem var(--display); }
 .vtot small, .vbig small, .vvuelto small { display: block; font: 700 .85rem var(--body); color: var(--muted); text-align: right; }
 .vcobrar { width: 100%; font-size: 1.15rem; padding: 14px; }
-.vpie { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border-top: 1px solid var(--line); margin: 0 -14px -40px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); font-size: 1.05rem; }
+.vpie { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border-top: 1px solid var(--line); margin: 0 calc(-14px - env(safe-area-inset-right, 0px)) -40px calc(-14px - env(safe-area-inset-left, 0px)); padding: 10px max(14px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); font-size: 1.05rem; z-index: 2; }
 .vbig { background: var(--ink); color: var(--brand); border-radius: 16px; padding: 14px 16px; display: grid; gap: 2px; margin-bottom: 12px; }
 .vbig span { color: #F3EEE0; font-weight: 700; }
 .vbig b { font: 700 2.4rem var(--display); line-height: 1.1; }
@@ -271,12 +272,12 @@ td.n { white-space: nowrap; }
 .vcard { grid-template-rows: auto 1fr; }
 .vcard b { align-self: center; }
 .vph { aspect-ratio: 16 / 10; }
-.vprods:has(.vph.mini) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.vprods:has(.vph.mini) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); }
 .vpie > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 759px) { body:has(.vpie) .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
 @media (min-width: 760px) and (max-width: 1099px) { .vgrid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } .vgrid .vph { font-size: 2.1rem; } .vcard b { font-size: .88rem; padding: 7px 8px 9px; } }
 .vcard b { overflow-wrap: anywhere; hyphens: auto; }
-@media (max-width: 599px) {
+@media (max-width: 640px) {
   .top { gap: 6px 10px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
   .top h1 { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .top .izq { min-width: 0; flex: 1 1 auto; }
@@ -296,8 +297,8 @@ td.n { white-space: nowrap; }
   .x { padding: 8px 10px; }
   .chips button { padding: 7px 12px; }
 }
-/* Tablas que en el teléfono se vuelven tarjetas (para que el botón de la fila no quede escondido a la derecha) */
-@media (max-width: 639px) {
+/* Tablas que en teléfono y tablet se vuelven tarjetas (para que el botón de la fila no quede escondido a la derecha) */
+@media (max-width: 899px), (min-width: 900px) and (max-width: 1120px) {
   .tbl.apilar td.dlvFicha { min-width: 0; white-space: normal; }
   .dlvFicha .note { display: block; overflow-wrap: anywhere; margin-bottom: 12px; }
   .dlvFicha .fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -491,8 +492,12 @@ function registrarPedido(p, cambios) {
   cola = pendientes;
   return true;
 }
-// Productos para "Agregar producto" en Recibir: salen del mismo menú del enlace (antes era una lista aparte en Ajustes)
-const productos = () => catsVenta().flatMap(c => filasVenta(c).map(r => { const o = opcionesVenta(r.it, r.f)[0] || { d: "", p: 0 }; return { n: nombreVenta(c, r.it), d: o.d, p: o.p, label: r.f && c.items.length > 1 ? `${r.it.name} ${r.f}` : (r.f || nombreVenta(c, r.it)) }; }));
+// Productos para "Agregar producto" en Recibir: salen del menú con sus tamaños/extras reales (excluye agotados)
+const productos = () => catsVenta().flatMap(c => filasVenta(c).filter(r => !r.it.agotado).flatMap(r => {
+  const n = nombreVenta(c, r.it);
+  const base = r.f ? `${r.it.name} ${r.f}` : n;
+  return opcionesVenta(r.it, r.f).map(o => ({ n, d: o.d, p: o.p, label: o.etiqueta !== "Normal" ? `${base} (${o.etiqueta})` : base }));
+}));
 
 // La conexión ya no se configura a mano ni por enlace (#cfg): era una puerta para mandar un equipo a otra base de datos.
 // Si alguien abre un enlace viejo con #cfg, se borra sin usarlo.
@@ -710,6 +715,17 @@ function pintarTasa() {
     ? (fecha ? `BCV<span class="lt"> · ${esc(fecha)}</span>` : "Buscando BCV…")
     : `<span class="lt">A mano</span> <button type="button" id="tasaBcv">Usar BCV</button>`;
 }
+function medirTop() {
+  const topEl = $("#top");
+  if (topEl) document.documentElement.style.setProperty("--topH", topEl.offsetHeight + "px");
+}
+window.addEventListener("resize", medirTop);
+window.addEventListener("orientationchange", () => setTimeout(medirTop, 120));
+function refrescarPorTasa() {
+  if (tab === "nuevo") { refrescarRevision(); return; }
+  if (tab === "vender" && venta.paso === "cobrar") { pintar(); return; }
+  if ((tab === "delivery" && dlvVista === "retiros") || (tab === "personal" && perPagar) || tab === "cierre" || tab === "reportes") pintar();
+}
 async function buscarTasa() {
   if (!cfg.tasaAuto) return;
   try {
@@ -722,8 +738,7 @@ async function buscarTasa() {
     const cambio = t !== cfg.tasa;
     cfg.tasa = t; cfg.tasaFecha = j.fechaActualizacion || new Date().toISOString(); LS.set("pa.cfg", cfg);
     pintarTasa();
-    if (cambio && tab === "nuevo") refrescarRevision();
-    if (cambio && tab === "delivery" && dlvVista === "retiros") pintar();
+    if (cambio) refrescarPorTasa();
   } catch (_) {
     // Sin internet o la página de la tasa no responde: se queda la última que se guardó
     if (cfg.tasaAuto && !cfg.tasaFecha) $("#tasaInfo").textContent = cfg.tasa ? "BCV sin actualizar" : "Sin BCV: escríbela";
@@ -731,8 +746,7 @@ async function buscarTasa() {
 }
 $("#tasaTop").addEventListener("input", e => {
   cfg.tasa = num(e.target.value); cfg.tasaAuto = false; LS.set("pa.cfg", cfg); pintarTasa();
-  if (tab === "delivery" && dlvVista === "retiros") pintar();
-  if (tab === "nuevo") refrescarRevision();
+  refrescarPorTasa();
 });
 $("#tasaInfo").addEventListener("click", e => {
   if (!e.target.closest("#tasaBcv")) return;
@@ -793,28 +807,34 @@ function pNuevo() {
 
 function editorHTML() {
   const b = borrador, p = b.pedido, existe = !!pedidos[p.id] && b.modo !== "nuevo";
-  const tot = totalDe(p), cub = cubiertoDe(p, b.pagos.map(x => ({ usd: usdDe(x) })));
+  const tot = totalDe(p);
   const titulo = b.modo === "devolver" ? "Cancelar y devolver" : existe ? "Cambiar pedido" : p.origen === "mostrador" ? "Venta de mostrador" : "Pedido recibido";
   const hay = existencias();
   const agotados = p.items.filter(i => { const a = alcanza(i.n, i.d, hay); return a !== null && a - (existe ? 0 : i.q) < 0; });
+  const linkMapa = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
   return `
   <section class="card">
     <div class="oh"><h2>${titulo}</h2><span class="id">${esc(p.id)}</span></div>
-    ${capturas.length ? `<div class="shots">${capturas.map(u => `<img class="shot" src="${u}" alt="Capture del pago">`).join("")}</div>` : `<p class="note">Si tienes el capture, pégalo o arrástralo aquí para tenerlo a la vista.</p>`}
+    ${capturas.length ? `<div class="shots">${capturas.map((u, k) => `<div style="position:relative;display:inline-block"><img class="shot" src="${u}" alt="Capture del pago" style="cursor:zoom-in" data-a="verCap" data-k="${k}"><button type="button" class="x" data-a="qCap" data-k="${k}" aria-label="Quitar capture" style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,.72);color:#fff;border-radius:999px;padding:2px 8px">×</button></div>`).join("")}</div>` : `<p class="note">Si tienes el capture, pégalo, arrástralo o súbelo aquí para tenerlo a la vista.</p>`}
+    <div class="acts"><label class="btn ghost subir">📷 Agregar capture<input type="file" accept="image/*" id="capSubir"></label></div>
     <div class="fields">
       <label>Cliente<input id="e-cliente" value="${esc(p.cliente)}"></label>
       <label>Teléfono<input id="e-telefono" value="${esc(p.telefono)}"></label>
       <label>Entrega<select id="e-entrega">${["Delivery", "Retiro", "Mostrador"].map(x => `<option${x === p.entrega ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       ${p.entrega === "Delivery" ? `<label>Mototaxi<input id="e-mototaxi" value="${esc(p.mototaxi)}" placeholder="Quién lo lleva"></label>` : ""}
+      ${p.entrega === "Delivery" ? `<label class="ancho">Dirección<input id="e-direccion" value="${esc(p.direccion || "")}" placeholder="Sector, calle o referencia"></label>` : ""}
+      <label class="ancho">Nota<input id="e-nota" value="${esc(p.nota || "")}" placeholder="Ej. sin cebolla, llamar al llegar"></label>
     </div>
-    ${p.entrega === "Delivery" && p.direccion ? `<p class="note">Dirección: ${esc(p.direccion)}</p>` : ""}
+    ${linkMapa ? `<p class="note"><a href="${esc(linkMapa)}" target="_blank" rel="noopener">📍 Abrir ubicación en el mapa ↗</a></p>` : ""}
     ${b.modo !== "devolver" ? `
     <h3>Productos</h3>
     <div class="lines">${p.items.map((i, k) => `<div class="ln">
         <span class="q"><button data-a="menos" data-k="${k}" aria-label="Quitar uno">−</button><span>${i.q}</span><button data-a="mas" data-k="${k}" aria-label="Agregar uno">+</button></span>
         <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span>
         <button class="x" data-a="quitar" data-k="${k}" aria-label="Quitar ${esc(i.n)}">×</button></div>`).join("") || `<p class="note">Sin productos todavía.</p>`}</div>
-    <details id="agregar"${verAgregar ? " open" : ""}><summary>Agregar producto</summary><div class="chips" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}">${esc(x.label)} · ${fmt(x.p)}</button>`).join("")}</div></details>
+    <details id="agregar"${verAgregar ? " open" : ""}><summary>Agregar producto</summary>
+      <input type="search" id="recProdBuscar" placeholder="Buscar producto…" aria-label="Buscar producto" style="margin-top:8px">
+      <div class="chips" id="recProdLista" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${fmt(x.p)}</button>`).join("")}</div></details>
     ${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}. Revisa antes de cobrar.</p>` : ""}
     ${p.entrega === "Delivery" ? `<label style="max-width:180px">Delivery ($)<input id="e-delivery" inputmode="decimal" value="${p.delivery ? String(p.delivery).replace(".", ",") : ""}"></label>` : ""}
     <div class="tot"><span>Total</span><span>${fmt(tot)}${tasaHoy() ? ` · ${fbs(tot * tasaHoy())}` : ""}</span></div>` : `
@@ -826,7 +846,7 @@ function editorHTML() {
     <div class="chips">${b.modo === "devolver" ? `<button data-a="pago" data-f="Devolución">+ Devolución</button>` :
       ["Pago móvil", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
     <div id="revision"></div>
-    <div class="acts"><button class="btn brand big" data-a="guardar" id="btnGuardar">${cfg.imprime ? "Guardar e imprimir" : "Enviar a la tienda"}</button>
+    <div class="acts"><button class="btn brand big" data-a="guardar" id="btnGuardar">${b.modo === "devolver" ? "Guardar devolución" : cfg.imprime ? "Guardar e imprimir" : "Enviar a la tienda"}</button>
     <button class="btn link" data-a="descartar">Descartar</button></div>
   </section>`;
 }
@@ -853,7 +873,7 @@ function revisar() {
   if (!p.cliente.trim()) errores.push("Falta el nombre del cliente.");
   if (!existe && pedidos[p.id]) errores.push(`El pedido ${p.id} ya está en la caja. Ábrelo desde Pedidos para cambiarlo.`);
   const usadas = refsUsadas(p.id), vistas = new Set();
-  const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Efectivo Bs");
+  const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Efectivo Bs" || (x.forma === "Devolución" && x.medio !== "Efectivo $"));
   if (enBs && !tasaHoy()) errores.push("Pon la tasa del día arriba para pasar los Bs a dólares.");
   b.pagos.forEach(x => {
     if (x.forma === "Pago móvil") {
@@ -863,7 +883,10 @@ function revisar() {
       vistas.add(x.ref);
       if (!(num(x.bs) > 0)) errores.push("Falta el monto del pago móvil en Bs.");
       if (!x.visto) errores.push("Marca \"Ya lo vi en el banco\" cuando el pago aparezca en tu banco.");
-    } else if (x.forma === "Devolución" ? !(num(x.usdIn) > 0) : !(usdDe(x) > 0)) errores.push(`Falta el monto de ${x.forma.toLowerCase()}.`);
+    } else if (x.forma === "Devolución") {
+      if (!(num(x.usdIn) > 0)) errores.push("Falta el monto de la devolución.");
+      if (x.medio === "Pago móvil" && !/^\d{6}$/.test(x.ref || "")) errores.push("Escribe los últimos 6 dígitos de la ref. de devolución.");
+    } else if (!(usdDe(x) > 0)) errores.push(`Falta el monto de ${x.forma.toLowerCase()}.`);
   });
   const tot = b.modo === "devolver" ? 0 : totalDe(p);
   const base = b.modo === "devolver" ? vivos(p).filter(x => x.cobrado) : vivos(p);
@@ -871,7 +894,12 @@ function revisar() {
   const falta = tot - cub, tol = Math.max(0.02, tot * 0.01);
   let estado;
   if (falta > tol) { estado = `<p class="msg bad">Faltan ${fmt(falta)}${tasaHoy() ? ` (${fbs(falta * tasaHoy())})` : ""}. Agrega el pago que falta.</p>`; errores.push(""); }
-  else if (falta < -tol) { estado = `<p class="msg w">Hay ${fmt(-falta)} de más. ${b.modo === "devolver" ? "" : "Si el cliente pagó de más, registra la devolución o dale el vuelto."}</p>`; if (b.modo === "devolver") errores.push(""); }
+  else if (falta < -tol) {
+    estado = b.modo === "devolver"
+      ? `<p class="msg bad">Falta devolver ${fmt(-falta)}${tasaHoy() ? ` (${fbs(-falta * tasaHoy())})` : ""} para cubrir lo cobrado.</p>`
+      : `<p class="msg w">Hay ${fmt(-falta)} de más. Si el cliente pagó de más, registra la devolución o dale el vuelto.</p>`;
+    if (b.modo === "devolver") errores.push("");
+  }
   else estado = `<p class="msg ok">${b.modo === "devolver" ? "Devolución completa." : "Cubierto."}${porCobrarSim(p, b) > 0.01 ? ` El ticket sale con COBRAR ${fmt(porCobrarSim(p, b))}.` : ""}</p>`;
   return { ok: !errores.length, html: estado + [...new Set(errores.filter(Boolean))].map(e => `<p class="msg bad">${esc(e)}</p>`).join("") };
 }
@@ -998,32 +1026,42 @@ function erroresCobro() {
   return [...new Set(e)];
 }
 
+let ventaQ = "";
 function pVender() {
   if (venta.paso === "listo") return vListo();
   if (venta.paso === "cobrar") return vCobrar();
   const cats = catsVenta(), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
+  const hayV = existencias();
+  const enCarrito = (n, d) => venta.items.filter(i => i.n === n && (!d || i.d === d || i.d.startsWith(d + " · "))).reduce((a, i) => a + i.q, 0);
+  const tarjetaProd = (catObj, f) => {
+    const op = opcionesVenta(f.it, f.f), agot = !!f.it.agotado, n = nombreVenta(catObj, f.it);
+    const baseQ = alcanza(n, f.f || "", hayV), q = baseQ === null ? null : baseQ - enCarrito(n, f.f || "");
+    return `<button class="vprod${agot ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${agot ? " disabled" : ""}>
+      ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it), catObj.icono, "mini") : ""}
+      <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${!agot && q !== null && q <= 5 ? `<small class="low">Quedan ${Math.max(0, q)}</small>` : ""}
+      <span class="vp">${agot ? "Agotado" : (op.length > 1 ? "desde " : "") + fmt(Math.min(...op.map(o => o.p)))}</span></button>`;
+  };
   let izq;
-  if (!c) izq = `<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`;
-  else {
-    const fs = filasVenta(c), hayV = existencias();
+  if (!c) {
+    const qBusq = norm(ventaQ);
+    const encontrados = qBusq ? cats.flatMap(catObj => filasVenta(catObj).filter(f => norm(`${f.label} ${f.sub || ""} ${catObj.cat}`).includes(qBusq)).map(f => tarjetaProd(catObj, f))) : [];
+    izq = `<input type="search" id="venBuscar" value="${esc(ventaQ)}" placeholder="Buscar producto rápido…" aria-label="Buscar producto" style="margin-bottom:10px">
+      ${qBusq ? (encontrados.length ? `<div class="vprods">${encontrados.join("")}</div>` : `<p class="note">No encontré "${esc(ventaQ)}".</p>`)
+        : `<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`}`;
+  } else {
+    const fs = filasVenta(c);
     const el = venta.elegir && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
     izq = `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
     ${el ? `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
       <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => `<button class="vprod" data-v="addop" data-k="${k}"><b>${esc(o.etiqueta)}</b><span class="vp">${fmt(o.p)}</span></button>`).join("")}</div>
       <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
-    <div class="vprods">${fs.map(f => {
-      const op = opcionesVenta(f.it, f.f), agot = !!f.it.agotado, q = alcanza(nombreVenta(c, f.it), f.f || "", hayV);
-      return `<button class="vprod${agot ? " agot" : ""}" data-v="prod" data-ii="${f.ii}" data-fi="${f.fi}"${agot ? " disabled" : ""}>
-        ${c.fotoPorProducto ? fotoHTML(foto(c, f.it), c.icono, "mini") : ""}
-        <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${!agot && q !== null && q <= 5 ? `<small class="low">Quedan ${Math.max(0, q)}</small>` : ""}
-        <span class="vp">${agot ? "Agotado" : (op.length > 1 ? "desde " : "") + fmt(Math.min(...op.map(o => o.p)))}</span></button>`;
-    }).join("")}</div>`;
+    <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
   }
   return `<div class="vender">
     <section class="vizq">${izq}</section>
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
   </div>
-  ${venta.items.length ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} producto(s)</span><button class="btn brand big" data-v="cobrar">Cobrar</button></div>` : ""}`;
+  ${venta.items.length && (c || ventaQ) ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} producto(s)</span><button class="btn brand big" data-v="cobrar">Cobrar</button></div>` : ""}`;
 }
 function facturaHTML(editable) {
   const tot = totalVenta(), t = tasaHoy();
@@ -1083,7 +1121,10 @@ function vListo() {
   return `<section class="card vlisto">
     <div class="vok">✓</div><h2>Venta lista</h2><p class="hint">${esc(u.id || "")} · ${fmt(u.total || 0)}</p>
     ${u.vuelto > 0.009 ? `<p class="vvuelto">VUELTO <b>${esc(u.vueltoTxt)}</b></p>` : ""}
-    <button class="btn brand big vcobrar" data-v="nueva">Nueva venta</button>
+    <div class="acts" style="width:100%;justify-content:center">
+      ${u.id ? `<button class="btn ghost" data-v="reimprimir" data-id="${esc(u.id)}">🖨️ Imprimir ticket</button>` : ""}
+      <button class="btn brand big vcobrar" data-v="nueva">Nueva venta</button>
+    </div>
   </section>`;
 }
 function confirmarVenta() {
@@ -1114,14 +1155,15 @@ function agregarVenta(n, d, precio) {
 $("#main").addEventListener("click", e => {
   const b = e.target.closest("button[data-v]"); if (!b || tab !== "vender") return;
   const a = b.dataset.v, k = +b.dataset.k;
-  const c = venta.cat !== null ? catsVenta().find(x => x.cat === venta.cat) : null;
+  const cats = catsVenta();
+  const c = cats.find(x => x.cat === (b.dataset.c || venta.cat)) || null;
   if (a === "cat") { venta.cat = b.dataset.c; venta.elegir = null; window.scrollTo(0, 0); }
   if (a === "volver") { venta.cat = null; venta.elegir = null; }
   if (a === "prod" && c) {
     const ii = +b.dataset.ii, fi = +b.dataset.fi, it = c.items[ii], f = it.flavors && it.flavors.length ? it.flavors[fi] : null;
     const op = opcionesVenta(it, f);
     if (op.length === 1) { agregarVenta(nombreVenta(c, it), op[0].d, op[0].p); venta.elegir = null; toast(`+1 ${f || it.name}`); }
-    else { venta.elegir = { ii, fi }; window.scrollTo(0, 0); }
+    else { venta.cat = c.cat; venta.elegir = { ii, fi }; window.scrollTo(0, 0); }
   }
   if (a === "addop" && c && venta.elegir) {
     const it = c.items[venta.elegir.ii], f = it.flavors && it.flavors.length ? it.flavors[venta.elegir.fi] : null, o = opcionesVenta(it, f)[k];
@@ -1145,11 +1187,18 @@ $("#main").addEventListener("click", e => {
     x.monto = b.dataset.n ? b.dataset.n : String(x.forma === "Efectivo $" ? Math.round(resta * 100) / 100 : Math.round(resta * t * 100) / 100).replace(".", ",");
   }
   if (a === "confirmar") return confirmarVenta();
-  if (a === "nueva") venta = { items: [], pagos: [], paso: "agregar", cat: null, elegir: null };
+  if (a === "reimprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
+  if (a === "nueva") { ventaQ = ""; venta = { items: [], pagos: [], paso: "agregar", cat: null, elegir: null }; }
   guardarVenta(); pintar();
 });
 $("#main").addEventListener("input", e => {
-  const el = e.target; if (tab !== "vender" || el.dataset.vp === undefined) return;
+  const el = e.target; if (tab !== "vender") return;
+  if (el.id === "venBuscar") {
+    ventaQ = el.value; const pos = el.selectionStart; pintar();
+    const nb = $("#venBuscar"); if (nb) { nb.focus(); if (pos != null) nb.setSelectionRange(pos, pos); }
+    return;
+  }
+  if (el.dataset.vp === undefined) return;
   const x = venta.pagos[+el.dataset.vp]; if (!x) return;
   const f = el.dataset.f;
   if (f === "visto") x.visto = el.checked;
@@ -1164,8 +1213,10 @@ $("#main").addEventListener("click", e => {
   const a = b.dataset.a;
   if (a === "leer") return leerTexto($("#pegar").value);
   if (a === "mostrador") { tab = "vender"; LS.set("pa.tab", tab); pintar(); return; }
-  if (borrador && ["menos", "mas", "quitar", "add", "pago", "qpago", "descartar", "guardar"].includes(a)) {
+  if (borrador && ["menos", "mas", "quitar", "add", "pago", "qpago", "descartar", "guardar", "verCap", "qCap"].includes(a)) {
     const p = borrador.pedido;
+    if (a === "verCap") { const u = capturas[+b.dataset.k]; if (u) mostrarFoto(u); return; }
+    if (a === "qCap") { const u = capturas.splice(+b.dataset.k, 1)[0]; if (u && u.startsWith("blob:")) URL.revokeObjectURL(u); pintar(); return; }
     if (a === "menos" || a === "mas") { const it = p.items[+b.dataset.k]; it.q += a === "mas" ? 1 : -1; if (it.q <= 0) p.items.splice(+b.dataset.k, 1); }
     if (a === "quitar") p.items.splice(+b.dataset.k, 1);
     if (a === "add") { const x = productos()[+b.dataset.k]; const f = p.items.find(i => norm(i.n) === norm(x.n) && norm(i.d) === norm(x.d || "")); if (f) f.q++; else p.items.push({ q: 1, n: x.n, d: x.d || "", p: x.p }); }
@@ -1175,7 +1226,11 @@ $("#main").addEventListener("click", e => {
       borrador.pagos.push(pagoNuevo(b.dataset.f, b.dataset.f === "Devolución" ? Math.max(0, cub - totalDe(p)) : falta));
     }
     if (a === "qpago") borrador.pagos = borrador.pagos.filter(x => x.id !== b.dataset.id);
-    if (a === "descartar") { borrador = null; capturas = []; guardarBorrador(); limpiarCompartidos(); pintar(); return; }
+    if (a === "descartar") {
+      if (!confirm("¿Descartar este pedido sin guardarlo?")) return;
+      capturas.forEach(u => u.startsWith("blob:") && URL.revokeObjectURL(u));
+      borrador = null; capturas = []; guardarBorrador(); limpiarCompartidos(); pintar(); return;
+    }
     if (a === "guardar") return guardarPedido();
     guardarBorrador(); pintar(); return;
   }
@@ -1244,6 +1299,7 @@ function filtrarBloque(q, lista, itemSel, grupoSel) {
 }
 $("#main").addEventListener("input", e => {
   const id = e.target.id;
+  if (id === "recProdBuscar") { filtrarBloque(e.target.value, $("#recProdLista"), "button[data-nm]"); return; }
   if (id === "recBuscar") { invQ.rec = e.target.value; filtrarBloque(invQ.rec, $(".reclista"), "button[data-nm]", "h3"); }
   if (id === "hayBuscar") {
     invQ.hay = e.target.value;
@@ -1260,6 +1316,11 @@ $("#main").addEventListener("input", e => {
 });
 $("#main").addEventListener("toggle", e => { if (e.target.id === "agregar") verAgregar = e.target.open; }, true);
 $("#main").addEventListener("change", e => {
+  if (e.target.id === "capSubir") {
+    const f = e.target.files[0]; e.target.value = "";
+    if (f && agregarImagen(f)) pintar();
+    return;
+  }
   if (e.target.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = e.target.value || ahoraCaracas().fecha; pintar(); return; }
   if (e.target.id === "e-entrega" || e.target.dataset.f === "cobrado") e.target.dispatchEvent(new Event("input", { bubbles: true }));
   if (e.target.dataset.usrRol) usrCambiar(e.target.dataset.email, e.target.value, null, e.target);
@@ -1300,14 +1361,15 @@ function cambiarEstado(id, f) {
 // ---------- Pedidos (cocina) ----------
 let recienLlego = "";
 function pedidoCard(p) {
-  const pc = porCobrarDe(p);
+  const pc = porCobrarDe(p), hoy = ahoraCaracas().fecha;
   const estado = p.estado === "devuelto" ? `<span class="pill r">Devuelto</span>` : p.estado === "entregado" ? `<span class="pill">Entregado</span>`
     : p.estado === "listo" ? `<span class="pill g">Listo</span>` : `<span class="pill w">Preparando</span>`;
   const pagos = vivos(p).map(x => `${esc(x.forma)}${x.ref ? ` ${esc(x.ref)}` : ""}${x.cobrado ? "" : " (por cobrar)"}`).join(" · ");
+  const mapaUrl = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
   return `<article class="card${p.id === recienLlego ? " new" : ""}">
-    <div class="oh"><span class="id">${esc(p.id)}${p.cambio ? ` <span class="pill w">Cambio ${p.cambio}</span>` : ""}</span>${estado}</div>
-    <div class="oh"><b>${esc(p.cliente)}</b><span class="meta">${esc(h12(p.hora))} · ${esc(p.entrega)}${p.mototaxi ? ` · ${esc(p.mototaxi)}` : ""} · lo mandó ${esc(p.por || "")}</span></div>
-    ${p.direccion ? `<p class="note">${esc(p.direccion)}</p>` : ""}${p.nota ? `<p class="note">Nota: ${esc(p.nota)}</p>` : ""}
+    <div class="oh"><span class="id">${esc(p.id)}${p.fecha && p.fecha !== hoy ? ` <span class="pill w">De ayer</span>` : ""}${p.cambio ? ` <span class="pill w">Cambio ${p.cambio}</span>` : ""}</span>${estado}</div>
+    <div class="oh"><b>${esc(p.cliente)}${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">${esc(p.telefono)}</a>` : ""}</b><span class="meta">${esc(h12(p.hora))} · ${esc(p.entrega)}${p.mototaxi ? ` · ${esc(p.mototaxi)}` : ""} · lo mandó ${esc(p.por || "")}</span></div>
+    ${p.direccion ? `<p class="note">${esc(p.direccion)}</p>` : ""}${mapaUrl ? `<p class="note"><a href="${esc(mapaUrl)}" target="_blank" rel="noopener">📍 Ver mapa ↗</a></p>` : ""}${p.nota ? `<p class="note">Nota: ${esc(p.nota)}</p>` : ""}
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}
     ${p.delivery ? `<div class="ln"><span></span><span class="nm">Delivery</span><span>${fmt(p.delivery)}</span><span></span></div>` : ""}</div>
     <div class="tot"><span>Total</span><span>${fmt(p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0))}</span></div>
@@ -1322,9 +1384,14 @@ function pedidoCard(p) {
       <button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button></div>`}
   </article>`;
 }
+function fechaAnterior(f) {
+  const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10);
+}
 function pCocina() {
-  const lista = pedidosDe(ahoraCaracas().fecha);
-  const activos = lista.filter(p => p.estado === "cocina" || p.estado === "listo"), resto = lista.filter(p => !activos.includes(p)).reverse();
+  const hoy = ahoraCaracas().fecha, ayer = fechaAnterior(hoy);
+  const deAyerActivos = pedidosDe(ayer).filter(p => p.estado === "cocina" || p.estado === "listo");
+  const lista = pedidosDe(hoy);
+  const activos = [...deAyerActivos, ...lista.filter(p => p.estado === "cocina" || p.estado === "listo")], resto = lista.filter(p => p.estado !== "cocina" && p.estado !== "listo").reverse();
   const html = `
     ${activos.length ? `<div class="pedidos">${activos.map(pedidoCard).join("")}</div>` : `<p class="empty">No hay pedidos por preparar. Los pedidos pagados que se compartan desde WhatsApp aparecen aquí.</p>`}
     ${resto.length ? `<details><summary>Entregados y devueltos (${resto.length})</summary><div class="pedidos" style="margin-top:10px">${resto.map(pedidoCard).join("")}</div></details>` : ""}`;
@@ -1373,7 +1440,8 @@ function pReportes() {
       <div class="kpi"><small>Gastos anotados</small><b>${fmt(gastos)}</b></div>
       <div class="kpi"><small>Queda (venta − gastos)</small><b>${fmt(venta - gastos)}</b></div>
     </div>
-    <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaron} de ${conVenta.length} día(s) con ventas llegaron a la meta de ${META_DIA} $. Sin sueldos ni gastos fijos; solo los gastos anotados en Cierre.</p>
+    <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaron} de ${conVenta.length} día(s) con ventas llegaron a la meta de ${META_DIA} $. Incluye gastos y pagos anotados en Cierre.</p>
+    ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
     <section class="card"><div class="oh"><h3>Venta por día</h3><span class="rleyenda"><i class="rd"></i>Día <i class="rn"></i>Noche <i class="rm"></i>Meta</span></div>
       <div class="rbarras" style="--meta:${pct(META_DIA)}">${filas.slice().reverse().map(r => `<div class="rfila"><span class="rf">${esc(diaCorto(r.f))}</span>
         <span class="rbar"><i class="rd" style="width:${pct(r.c.dia)}"></i><i class="rn" style="width:${pct(r.c.noche)}"></i></span>
@@ -1387,18 +1455,20 @@ function pReportes() {
       <div class="kpi"><small>Efectivo $</small><b>${fmt(S("ef"))}</b></div>
       <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(S("efBs"))}</b></div></div></section>`;
 }
-$("#main").addEventListener("click", e => {
+$("#main").addEventListener("click", async e => {
+  if (e.target.closest("[data-rep-hist]")) { await traerHistorialCompleto(e.target.closest("[data-rep-hist]")); return; }
   const b = e.target.closest("[data-rep]"); if (!b) return;
   repRango = b.dataset.rep; LS.set("pa.repRango", repRango); pintar();
 });
 
 // ---------- Banco ----------
 function pBanco() {
-  const filas = [];
-  pedidosDe(ahoraCaracas().fecha).forEach(p => vivos(p).forEach(x => { if (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil")) filas.push({ p, x }); }));
-  return `<p class="hint"><b>Pagos móviles de hoy.</b> Quien comparte el pedido ya vio el pago en el banco. Esto es la segunda revisión, para el cierre.</p>
+  const hoy = ahoraCaracas().fecha, ayer = fechaAnterior(hoy), filas = [];
+  pedidosDe(hoy).forEach(p => vivos(p).forEach(x => { if (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil")) filas.push({ p, x, ayer: false }); }));
+  pedidosDe(ayer).forEach(p => vivos(p).forEach(x => { if (!x.revisado && (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil"))) filas.push({ p, x, ayer: true }); }));
+  return `<p class="hint"><b>Pagos móviles de hoy${filas.some(f => f.ayer) ? " (y sin revisar de ayer)" : ""}.</b> Quien comparte el pedido ya vio el pago en el banco. Esto es la segunda revisión, para el cierre.</p>
   ${filas.length ? `<div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Pedido</th><th>Ref.</th><th>Banco</th><th class="n">Bs</th><th class="n">$</th><th>Lo vio</th><th></th></tr></thead><tbody>
-  ${filas.map(({ p, x }) => `<tr><td data-l="Hora">${esc(h12(x.hora))}</td><td class="tpri">${esc(p.id)}<br><span class="meta">${esc(p.cliente)}</span></td><td data-l="Ref.">${esc(x.ref)}</td><td data-l="Banco">${esc(x.banco || "")}</td>
+  ${filas.map(({ p, x, ayer }) => `<tr><td data-l="Hora">${esc(h12(x.hora))}${ayer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(p.id)}${x.forma === "Devolución" ? ` <span class="pill r">Devolución</span>` : ""}<br><span class="meta">${esc(p.cliente)}</span></td><td data-l="Ref.">${esc(x.ref)}</td><td data-l="Banco">${esc(x.banco || "")}</td>
     <td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : "—"}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Lo vio">${esc(x.quien || "")}</td>
     <td class="tact"><button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`).join("")}
   </tbody></table></div>` : `<p class="empty">Todavía no hay pagos móviles hoy.</p>`}`;
@@ -1959,7 +2029,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v47";
+const APP_VERSION = "v48";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -1995,7 +2065,7 @@ function marcarNuevaVersion(ver) {
   nuevaVersion = ver;
   pintarAvisoVersion();
   pintarTabs();
-  if (tab === "ajustes") pintar();
+  if (tab === "ajustes" && !escribiendo()) pintar();
   if (avisoNatMostrado !== ver) {
     avisoNatMostrado = ver;
     try {
@@ -2097,6 +2167,10 @@ async function usrGuardarForm(btn) {
 }
 async function usrCambiar(email, nuevoRol, nuevoActivo, el) {
   const u = (usrLista || []).find(x => x.email === email); if (!u) return;
+  const msg = nuevoRol ? `¿Cambiar el permiso de ${u.nombre || u.email} a "${ROL_ETIQUETAS[nuevoRol] || nuevoRol}"?`
+    : nuevoActivo === false ? `¿Desactivar el acceso de ${u.nombre || u.email}?`
+    : `¿Activar el acceso de ${u.nombre || u.email}?`;
+  if (!confirm(msg)) { pintar(); return; }
   if (el) el.disabled = true;
   try {
     const d = await usrRpc("usuarios_guardar", {
@@ -2266,9 +2340,38 @@ function siguienteImpresion() {
   imprimiendo = true; $("#ticket").innerHTML = ticketHTML(p);
   setTimeout(() => {
     try { if (window.AndroidApp && AndroidApp.imprimir) AndroidApp.imprimir(); else window.print(); } catch (_) { }
-    if (pedidos[p.id] && !pedidos[p.id].impreso) { pedidos[p.id].impreso = true; guardarTodo(); }
+    if (pedidos[p.id] && !pedidos[p.id].impreso) {
+      pedidos[p.id].impreso = true; pedidos[p.id].rev = (pedidos[p.id].rev || 0) + 1; pedidos[p.id].actualizado = Date.now();
+      cola.push(p.id); guardarTodo(); setTimeout(sincronizar, 400);
+    }
     setTimeout(siguienteImpresion, 400);
   }, 50);
+}
+async function traerHistorialCompleto(btn) {
+  if (!navigator.onLine) { toast("Hace falta internet para traer el historial."); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const ses = await sesionViva().catch(() => null);
+    let H = null;
+    if (modoSync === "v2" && ses?.access_token) H = { apikey: SB_KEY, Authorization: "Bearer " + ses.access_token, "Content-Type": "application/json" };
+    else if (cfg.clave) H = { apikey: SB_KEY, "x-clave": cfg.clave, "Content-Type": "application/json" };
+    if (!H) { toast("Conecta primero tu usuario de la tienda."); return; }
+    const desde35 = new Date(Date.now() - 35 * 864e5).toISOString();
+    let n = 0;
+    for (let off = 0; off < 20000; off += 1000) {
+      const r = await fetch(`${BASE_REG}?select=id,datos,actualizado&actualizado=gt.${encodeURIComponent(desde35)}&order=actualizado.asc&limit=1000&offset=${off}`, { headers: H });
+      if (!r.ok) throw new Error(r.status);
+      const fs = await r.json();
+      fs.forEach(f => {
+        if (!f || typeof f.id !== "string" || !f.datos || typeof f.datos !== "object") return;
+        const id = f.id, d = limpio(f.datos), l = datoLocal(id);
+        if (!cola.includes(id) && masNuevo(d, l)) { ponerLocal(id, d); ponerBase(id, d); n++; }
+      });
+      if (fs.length < 1000) break;
+    }
+    guardarTodo(); guardarBases(); pintar();
+    toast(n ? `Se trajeron ${n} registro(s) del historial.` : "El historial de los últimos 35 días ya está completo.");
+  } catch (e) { toast("No se pudo traer el historial."); if (btn) btn.disabled = false; }
 }
 
 // ---------- sincronización con Supabase ----------
@@ -2456,7 +2559,7 @@ async function traer(H) {
       ponerBase(id, d);
     } else if (masNuevo(d, l)) {
       ponerLocal(id, d); ponerBase(id, d); cambios = true;
-      if (!id.startsWith("mov:") && !id.startsWith("dia:") && id !== "inv" && !extraDe(id) && cfg.imprime && !d.impreso && d.estado !== "devuelto") {
+      if (!id.startsWith("mov:") && !id.startsWith("dia:") && id !== "inv" && !extraDe(id) && cfg.imprime && !d.impreso && (!l || !l.impreso) && d.estado !== "devuelto") {
         porImprimir.push(pedidos[id]); recienLlego = id; if (!borrador && tab === "nuevo") { tab = "cocina"; LS.set("pa.tab", tab); }
       }
     }
@@ -2570,7 +2673,7 @@ async function dlvTraer(forzar) {
   if (tab === "delivery" && !escribiendo()) pintar();
 }
 const dlvNombreDe = (d, email) => { const r = (d.repartidores || []).find(x => x.email === email); return r ? r.nombre : (email || "").split("@")[0]; };
-const escribiendo = () => { const a = document.activeElement; return a && $("#main").contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
+const escribiendo = () => { const a = document.activeElement; return (a && $("#main").contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!$("#main details[open]"); };
 function cambiarEstadoCallado(id, f) {
   const p = pedidos[id]; if (!p) return; f(p); p.rev = (p.rev || 0) + 1; p.actualizado = Date.now(); cola.push(id); guardarTodo();
   if (tab !== "delivery") pintar();
@@ -2727,11 +2830,19 @@ $("#main").addEventListener("click", async e => {
   if (ch) { dlv.rango = ch.dataset.dlvrango; LS.set("pa.dlvRango", dlv.rango); pintar(); return; }
   const b = e.target.closest("button[data-a]"); if (!b || !/^dlv/.test(b.dataset.a)) return;
   const a = b.dataset.a, id = b.dataset.id;
+  const bloqueado = b.disabled; if (bloqueado) return;
+  const asyncBtn = !["dlvEditar", "dlvCancelarEd", "dlvPedir", "dlvAsignar"].includes(a);
+  if (asyncBtn) b.disabled = true;
   try {
     if (a === "dlvRecargar") { await dlvTraer(true); pintar(); }
     if (a === "dlvPedir") await dlvPedir(id, "", b);
     if (a === "dlvAsignar") { const sel = document.querySelector(`[data-dlvsel="${CSS.escape(id)}"]`); if (!sel || !sel.value) { toast("Elige a quién se lo asignas."); return; } await dlvPedir(id, sel.value, b); }
-    if (a === "dlvCancelar") { if (!confirm("¿Cancelar el delivery de este pedido? Al repartidor le llega el aviso.")) return; await dlvRpc("dlv_cancelar", { eid: id }); toast("Delivery cancelado."); await dlvTraer(true); }
+    if (a === "dlvCancelar") {
+      if (!confirm("¿Cancelar el delivery de este pedido? Al repartidor le llega el aviso.")) return;
+      await dlvRpc("dlv_cancelar", { eid: id });
+      if (pedidos[id] && pedidos[id].mototaxi) cambiarEstadoCallado(id, x => { x.mototaxi = ""; });
+      toast("Delivery cancelado."); await dlvTraer(true);
+    }
     if (a === "dlvPagarRetiro") {
       if (!esAdmin()) { toast("Solo Administración puede confirmar retiros."); return; }
       if (!confirm(`¿Ya transferiste ${b.dataset.bs} Bs a ${b.dataset.titular}?`)) return;
@@ -2774,6 +2885,7 @@ $("#main").addEventListener("click", async e => {
       await dlvRpc("dlv_guardar_repartidor", { p: { email: r.email, nombre: r.nombre, telefono: r.telefono, activo: !r.activo } }); await dlvTraer(true);
     }
   } catch (x) { toast(x.message); }
+  finally { if (asyncBtn && b.isConnected) b.disabled = false; }
   pintar();
 });
 $("#main").addEventListener("change", e => {
@@ -2833,15 +2945,17 @@ async function leerCompartidos() {
     const db = await abrirDB();
     const todos = await new Promise(ok => { const q = db.transaction("items").objectStore("items").getAll(); q.onsuccess = () => ok(q.result || []); q.onerror = () => ok([]); });
     const recientes = todos.filter(x => Date.now() - x.t < 30 * 60e3);
-    if (!recientes.length) return;
+    const pendientes = recientes.filter(x => !x.usado);
+    if (!pendientes.length) return;
+    capturas.forEach(u => u.startsWith("blob:") && URL.revokeObjectURL(u));
     capturas = [];
-    recientes.forEach(x => (x.files || []).forEach(agregarImagen));
-    const nuevos = recientes.filter(x => x.text && !x.usado);
-    const texto = nuevos.map(x => x.text).join("\n");
-    if (nuevos.length) await new Promise(ok => { const tx = db.transaction("items", "readwrite"); nuevos.forEach(x => tx.objectStore("items").put({ ...x, usado: true })); tx.oncomplete = ok; tx.onerror = ok; });
+    let fotos = 0;
+    recientes.forEach(x => (x.files || []).forEach(f => { if (agregarImagen(f)) fotos++; }));
+    const texto = pendientes.filter(x => x.text).map(x => x.text).join("\n");
+    await new Promise(ok => { const tx = db.transaction("items", "readwrite"); pendientes.forEach(x => tx.objectStore("items").put({ ...x, usado: true })); tx.oncomplete = ok; tx.onerror = ok; });
     tab = "nuevo"; LS.set("pa.tab", tab);
     if (texto.trim() && !borrador) leerTexto(texto);
-    else { pintar(); if (!texto.trim()) toast(borrador ? "Capture agregado al pedido." : "Llegó el capture. Ahora comparte el mensaje del pedido."); }
+    else { pintar(); if (!texto.trim() && fotos) toast(borrador ? "Capture agregado al pedido." : "Llegó el capture. Ahora comparte el mensaje del pedido."); }
   } catch (_) { }
 }
 async function limpiarCompartidos() {
