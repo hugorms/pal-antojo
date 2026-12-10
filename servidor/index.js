@@ -230,6 +230,7 @@ const ALLOWED_RPCS = {
 const DELIVERY_PUSH_RPCS = new Set(["dlv_pedir", "dlv_cancelar", "dlv_rechazar", "dlv_avance", "dlv_yo", "dlv_tablero"]);
 
 async function manejarAuth(req, res, url) {
+  if (!url.pathname.startsWith("/auth/v1/")) return false;
   if (req.method === "POST" && url.pathname === "/auth/v1/token") {
     const grant = url.searchParams.get("grant_type");
     const body = await readJsonBody(req, 64 * 1024);
@@ -352,6 +353,7 @@ function parseRegistrosOr(rawOr) {
 }
 
 async function manejarRest(req, res, url) {
+  if (!url.pathname.startsWith("/rest/v1/")) return false;
   const user = extraerBearer(req);
   if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
 
