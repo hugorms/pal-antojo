@@ -9,6 +9,7 @@ RUN cd /app/servidor && npm install --omit=dev
 # Código del backend y archivos web estáticos (excluye base-de-datos y android-caja vía .dockerignore)
 COPY servidor/ /app/servidor/
 COPY index.html menu.js /app/web/
+COPY fotos/ /app/web/fotos/
 COPY admin/ /app/web/admin/
 COPY app/ /app/web/app/
 COPY caja/ /app/web/caja/

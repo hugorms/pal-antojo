@@ -53,7 +53,7 @@ const CSP = [
   "form-action 'self'",
 ].join("; ");
 
-const STATIC_ROOTS = new Set(["index.html", "menu.js", "admin", "app", "caja", "delivery", "pantalla"]);
+const STATIC_ROOTS = new Set(["index.html", "menu.js", "admin", "app", "caja", "delivery", "pantalla", "fotos"]);
 const ALLOWED_MIME_MEDIA = new Set(["application/json", "image/jpeg", "image/png", "image/webp"]);
 
 fs.mkdirSync(path.join(DATA_DIR, "menu"), { recursive: true });

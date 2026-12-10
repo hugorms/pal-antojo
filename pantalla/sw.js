@@ -1,8 +1,8 @@
 // Pantalla TV Pa'l Antojo: mantiene la pantalla funcionando aunque falle el internet del local
-const CACHE = "pantalla-v16";
+const CACHE = "pantalla-v17";
 const BASE = [
   "./", "./index.html", "./manifest.webmanifest", "../menu.js", "../caja/inicio-caja-192.png",
-  "./laminas/1_Empanadas.png", "./laminas/2_Tequenos_y_Pastelitos.png", "./laminas/3_Jugo_o_Frape.png",
+  "./laminas/1_Empanadas.png", "./laminas/1b_Empanadas_Real.png", "./laminas/2_Tequenos_y_Pastelitos.png", "./laminas/3_Jugo_o_Frape.png",
   "./laminas/4_Postres_y_Cafe.png", "./laminas/5_Cafe_Calientes.png", "./laminas/6_Cafe_Frios.png",
   "./laminas/7_Cocteles.png", "./laminas/8_Wifi_Invitados.png",
 ];

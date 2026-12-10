@@ -4,7 +4,7 @@
 // fotoPorProducto (cada producto con su foto), prefijo ("Empanada"/"Hamburguesa": arma el nombre en el pedido).
 // Cada producto: price o sizes [[tamaño, precio]], flavors (sabores), extras [{label, price}], agotado.
 const MENU_BASE = [
- {"id":"empanadas","cat":"Empanadas","icono":"🥟","foto":"empanadas","prefijo":"Empanada","turnos":["dia"], "items": [
+ {"id":"empanadas","cat":"Empanadas","icono":"🥟","foto":"empanadas","fotoUrl":"/fotos/empanada-real.jpg","prefijo":"Empanada","turnos":["dia"], "items": [
   {"id":"e-queso","name":"Queso","desc":"Queso blanco","price":1.5},
   {"id":"e-domino","name":"Dominó","desc":"Caraotas y queso","price":1.5},
   {"id":"e-pollo","name":"Pollo","desc":"Pollo mechado","price":1.5},
