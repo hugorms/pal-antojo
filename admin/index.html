@@ -338,18 +338,38 @@ async function entrar() {
     if (r.ok) enLinea = await r.json();
   } catch (_) {}
   publicado = enLinea ? JSON.stringify(enLinea) : "";
-  const borrador = LS.get("pa.admin.borrador", null);
-  menu = borrador || copia(enLinea || MENU_BASE);
+  const refMenu = enLinea || MENU_BASE;
+  const sinFotosLocal = arr => Array.isArray(arr) ? arr.map(c => {
+    const o = { ...c };
+    if (typeof o.fotoUrl === "string" && o.fotoUrl.startsWith("/fotos/")) delete o.fotoUrl;
+    return o;
+  }) : arr;
+  let borrador = LS.get("pa.admin.borrador", null);
+  const borradorEditado = !!LS.get("pa.admin.borrador.v2", false);
+  if (borrador && (!borradorEditado || JSON.stringify(borrador) === publicado) && JSON.stringify(sinFotosLocal(borrador)) === JSON.stringify(sinFotosLocal(refMenu))) {
+    LS.del("pa.admin.borrador");
+    LS.del("pa.admin.borrador.v2");
+    borrador = null;
+  }
+  menu = borrador || copia(refMenu);
   if (!borrador && !enLinea) toast("Todavía no hay menú publicado: empiezas con el menú actual del enlace.");
-  pintar();
+  pintar(false);
 }
 
-function guardarBorrador() {
-  const igual = JSON.stringify(menu) === publicado;
-  if (igual) LS.del("pa.admin.borrador"); else LS.set("pa.admin.borrador", menu);
+function guardarBorrador(editado = true) {
+  const txt = JSON.stringify(menu);
+  const igual = txt === publicado;
+  const igualBase = !publicado && txt === JSON.stringify(MENU_BASE);
+  if (igual || igualBase) {
+    LS.del("pa.admin.borrador");
+    LS.del("pa.admin.borrador.v2");
+  } else if (editado || LS.get("pa.admin.borrador", null)) {
+    LS.set("pa.admin.borrador", menu);
+    if (editado) LS.set("pa.admin.borrador.v2", true);
+  }
   const e = $("#estado");
   e.className = "msg" + (igual ? " ok" : "");
-  e.textContent = igual ? "Todo publicado." : "Hay cambios sin publicar.";
+  e.textContent = igual ? "Todo publicado." : (publicado ? "Hay cambios sin publicar." : "Sin publicar todavía.");
   $("#publicar").disabled = igual;
 }
 
@@ -377,7 +397,9 @@ $("#publicar").addEventListener("click", async () => {
   try {
     await subir("menu.json", JSON.stringify(menu), "application/json");
     publicado = JSON.stringify(menu);
-    guardarBorrador();
+    LS.del("pa.admin.borrador");
+    LS.del("pa.admin.borrador.v2");
+    guardarBorrador(false);
     toast("Listo. El enlace ya muestra el menú nuevo.");
   } catch (err) { $("#estado").className = "msg err"; $("#estado").textContent = err.message; $("#publicar").disabled = false; }
 });
@@ -421,9 +443,9 @@ const precioCorto = it => { if (it.sizes) { const ps = it.sizes.map(s => Number(
 // PC (o tablet acostada): dos paneles. Teléfono: acordeón como antes
 const mqAncho = matchMedia("(min-width: 760px)");
 const esAncho = () => mqAncho.matches;
-mqAncho.addEventListener("change", () => { if ($("#app .cats")) pintar(); });
+mqAncho.addEventListener("change", () => { if ($("#app .cats")) pintar(false); });
 
-function pintar() {
+function pintar(editado = true) {
   const ancho = esAncho();
   document.documentElement.classList.toggle("ancho", ancho);
   if (ancho && (abierta === null || !menu[abierta]) && menu.length) abierta = 0;
@@ -456,7 +478,7 @@ function pintar() {
           : `<div class="cb"><p class="ayuda">Todavía no hay categorías. Agrega la primera.</p></div>`}</section>
       </div>`
     : `${ayuda}<div class="cats">${html}</div>${acciones}`;
-  guardarBorrador();
+  guardarBorrador(editado);
 }
 
 function pintarCat(c, ci) {
@@ -554,7 +576,7 @@ $("#app").addEventListener("input", e => {
   else if (k === "name" || k === "desc") { it[k] = el.value; if (k === "desc" && !el.value) delete it.desc; }
   else if (k === "cat" || k === "icono") c[k] = el.value;
   else return;
-  guardarBorrador();
+  guardarBorrador(true);
 });
 // Casillas y opciones sí vuelven a pintar
 $("#app").addEventListener("change", e => {
@@ -579,8 +601,8 @@ $("#app").addEventListener("click", e => {
   const ab = e.target.closest("[data-abrir]");
   if (ab) {
     const i = +ab.dataset.abrir;
-    if (esAncho()) { abierta = i; pintar(); window.scrollTo({ top: 0 }); return; }
-    abierta = abierta === i ? null : i; pintar(); if (abierta !== null) ab.scrollIntoView({ block: "nearest" }); return;
+    if (esAncho()) { abierta = i; pintar(false); window.scrollTo({ top: 0 }); return; }
+    abierta = abierta === i ? null : i; pintar(false); if (abierta !== null) ab.scrollIntoView({ block: "nearest" }); return;
   }
   const b = e.target.closest("[data-a]");
   if (!b) return;
