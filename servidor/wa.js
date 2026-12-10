@@ -46,6 +46,13 @@ function jidDeTelefono(tel) {
   return d ? `${d}@s.whatsapp.net` : "";
 }
 
+function extraerClienteDeMenu(txt) {
+  const s = String(txt || "");
+  if (!/ID de venta:/i.test(s)) return "";
+  const m = s.match(/Cliente:\s*(.+)/i);
+  return m ? m[1].trim().slice(0, 80) : "";
+}
+
 function textoDeMensaje(msg) {
   if (!msg || typeof msg !== "object") return { tipo: "text", texto: "" };
   const m = msg.ephemeralMessage?.message || msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || msg;
@@ -217,7 +224,8 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         }
 
         const preview = parsed.texto || (parsed.tipo === "image" ? "📷 Imagen" : parsed.tipo === "audio" ? "🎤 Nota de voz" : "Mensaje");
-        const pushName = !fromMe && m.pushName ? String(m.pushName).slice(0, 80) : "";
+        // No usar pushName de WhatsApp ("." o apodos): esperar el mensaje del menú con "Cliente:"
+        const clienteMenu = !fromMe ? extraerClienteDeMenu(parsed.texto) : "";
 
         const client = await pool.connect();
         try {
@@ -232,7 +240,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
                ultimo_at = now(),
                no_leidos = case when $6 then 0 else public.wa_chats.no_leidos + 1 end,
                actualizado = now()`,
-            [jid, tel, pushName, preview.slice(0, 200), fromMe ? 0 : 1, fromMe]
+            [jid, tel, clienteMenu, preview.slice(0, 200), fromMe ? 0 : 1, fromMe]
           );
 
           const ins = await client.query(
@@ -245,7 +253,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           await client.query("commit");
 
           if (ins.rows[0]) {
-            emitir({ tipo: "mensaje", jid, nombre: pushName, mensaje: ins.rows[0], fromMe });
+            emitir({ tipo: "mensaje", jid, nombre: clienteMenu, mensaje: ins.rows[0], fromMe });
           }
         } catch (err) {
           await client.query("rollback").catch(() => {});

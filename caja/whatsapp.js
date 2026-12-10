@@ -212,7 +212,7 @@
         ch = { jid, telefono: jid.split("@")[0], nombre: ev.nombre || "", ultimo_mensaje: m.texto, ultimo_at: m.creado, no_leidos: 0 };
         waChats.unshift(ch);
       } else {
-        if (ev.nombre && !ch.nombre) ch.nombre = ev.nombre;
+        if (ev.nombre) ch.nombre = ev.nombre;
         ch.ultimo_mensaje = m.texto;
         ch.ultimo_at = m.creado;
         waChats = [ch, ...waChats.filter(x => x.jid !== jid)];
@@ -392,7 +392,7 @@
           ${lista.length ? lista.map(c => {
             const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
             const nom = c.nombre || waTelCorto(c.telefono) || "Cliente";
-            const ini = nom.trim().charAt(0).toUpperCase() || "?";
+            const ini = c.nombre ? (c.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤";
             return `<button class="waChatItem${c.jid === waActivoJid ? " on" : ""}" data-wa="abrir" data-jid="${esc(c.jid)}">
               <span class="waAv">${esc(ini)}</span>
               <span class="waChatMid">
@@ -451,7 +451,7 @@
         <header class="waChatHdr">
           <div class="waChatWho">
             ${mov ? `<button class="btn ghost waBack" data-wa="volverLista">← Chats</button>` : ""}
-            <span class="waAv">${esc((nom.trim().charAt(0) || "?").toUpperCase())}</span>
+            <span class="waAv">${esc(activo.nombre ? (activo.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤")}</span>
             <div><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · Pedido #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
           </div>
           <div class="waChatBtns">
