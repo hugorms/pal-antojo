@@ -20,8 +20,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
-    private static final String APP_URL = "https://pal-antojo-taupe.vercel.app/caja/";
-    private static final String APP_HOST = "pal-antojo-taupe.vercel.app";
+    private static final String APP_URL = "https://palantojo.piramide.com.ve/caja/";
+    private static final String APP_HOST = "palantojo.piramide.com.ve";
     private static final int FILE_CHOOSER_REQ = 1001;
 
     private WebView webView;
