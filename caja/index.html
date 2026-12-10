@@ -2042,7 +2042,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v50";
+const APP_VERSION = "v51";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2114,28 +2114,37 @@ async function actualizarApp() {
   if (actualizandoApp) return;
   if (!navigator.onLine) return toast("Conéctate a internet para actualizar la app.");
   actualizandoApp = true;
-  toast("Buscando la versión publicada…");
+  toast("Descargando la versión más reciente…");
   try {
+    if ("caches" in window) {
+      const ks = await caches.keys().catch(() => []);
+      await Promise.all(ks.filter(k => k.startsWith("caja-")).map(k => caches.delete(k)));
+    }
     if ("serviceWorker" in navigator) {
       const registro = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
-      await registro.update();
+      await registro.update().catch(() => {});
       const worker = registro.installing || registro.waiting;
-      if (worker) await new Promise((resolve, reject) => {
-        const limite = setTimeout(() => terminar(false), 30000);
-        function terminar(ok) {
-          clearTimeout(limite);
-          worker.removeEventListener("statechange", revisar);
-          if (ok) resolve(); else reject(new Error("actualización pendiente"));
+      if (worker) {
+        try { worker.postMessage({ tipo: "SALTAR_ESPERA" }); } catch (_) {}
+        if (worker.state !== "activated") {
+          await new Promise(resolve => {
+            const limite = setTimeout(resolve, 4500);
+            function revisar() {
+              if (worker.state === "activated" || worker.state === "redundant") {
+                clearTimeout(limite);
+                worker.removeEventListener("statechange", revisar);
+                resolve();
+              }
+            }
+            worker.addEventListener("statechange", revisar);
+            revisar();
+          });
         }
-        function revisar() {
-          if (worker.state === "activated") terminar(true);
-          else if (worker.state === "redundant") terminar(false);
-        }
-        worker.addEventListener("statechange", revisar);
-        revisar();
-      });
+      }
     }
-    location.reload();
+    const u = new URL(location.href);
+    u.searchParams.set("_act", String(Date.now()));
+    location.replace(u.toString());
   } catch (_) {
     actualizandoApp = false;
     toast("No se pudo actualizar. Revisa la conexión y vuelve a intentar.");
@@ -3005,7 +3014,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) busc
 // Pide al navegador que no borre los datos de este equipo cuando le falte espacio
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) { }
 pintar(); pintarSync();
-if (new URLSearchParams(location.search).has("compartido")) { history.replaceState(null, "", location.pathname); }
+if (new URLSearchParams(location.search).has("compartido") || new URLSearchParams(location.search).has("_act")) { history.replaceState(null, "", location.pathname); }
 leerCompartidos();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { leerCompartidos(); sincronizar(); } });
 sincronizar();

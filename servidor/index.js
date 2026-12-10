@@ -89,7 +89,7 @@ const moduloWa = crearModuloWa({
   MIME,
 });
 
-function headersSeguridad(reqPath) {
+function headersSeguridad(reqPath, ext = "") {
   const h = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
@@ -97,7 +97,9 @@ function headersSeguridad(reqPath) {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()",
   };
-  if (reqPath === "/caja/sw.js" || reqPath === "/delivery/sw.js" || reqPath === "/pantalla/sw.js") {
+  if (reqPath === "/caja/sw.js" || reqPath === "/delivery/sw.js" || reqPath === "/pantalla/sw.js" || ext === ".html") {
+    h["Cache-Control"] = "no-store, must-revalidate";
+  } else if (ext === ".js" || ext === ".json" || ext === ".webmanifest") {
     h["Cache-Control"] = "no-cache";
   }
   return h;
@@ -570,7 +572,7 @@ function servirEstatico(req, res, url) {
   const ext = path.extname(target).toLowerCase();
   res.writeHead(200, {
     "Content-Type": MIME[ext] || "application/octet-stream",
-    ...headersSeguridad(pathname),
+    ...headersSeguridad(pathname, ext),
   });
   if (req.method === "HEAD") { res.end(); return true; }
   fs.createReadStream(target).pipe(res);
