@@ -245,7 +245,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           await client.query("commit");
 
           if (ins.rows[0]) {
-            emitir({ tipo: "mensaje", jid, mensaje: ins.rows[0], fromMe });
+            emitir({ tipo: "mensaje", jid, nombre: pushName, mensaje: ins.rows[0], fromMe });
           }
         } catch (err) {
           await client.query("rollback").catch(() => {});
@@ -266,7 +266,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
     const evoRes = await evoFetch(`/message/sendText/${encodeURIComponent(EVO_INSTANCE)}`, {
       method: "POST",
-      body: JSON.stringify({ number: num, text: msgTxt }),
+      body: JSON.stringify({ number: destJid.endsWith("@lid") ? destJid : num, text: msgTxt }),
     });
     const waMsgId = evoRes?.key?.id ? String(evoRes.key.id) : null;
 
@@ -348,8 +348,8 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     if (req.method === "GET" && url.pathname === "/api/wa/stream") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
       });
       res.write(`event: wa\ndata: ${JSON.stringify({ tipo: "hola" })}\n\n`);
       suscriptores.add(res);

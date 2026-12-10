@@ -180,10 +180,16 @@
 
   function waProcesarEvento(ev) {
     if (!ev || !ev.tipo) return;
+    if (ev.tipo === "hola") {
+      waCargarChats(true);
+      if (waActivoJid) waSeleccionarChat(waActivoJid, true);
+      return;
+    }
     if (ev.tipo === "estado") {
       if (ev.estado) waCfg.estado = ev.estado;
       if (ev.qr_base64 !== undefined) waQrUrl = ev.qr_base64 || "";
       if (ev.numero) waCfg.numero = ev.numero;
+      if (ev.estado === "open") waCargarChats(true);
       if ((tab === "nuevo" && !borrador && !waModoManual) || tab === "ajustes") pintar();
       return;
     }
@@ -203,9 +209,10 @@
       const m = ev.mensaje, jid = ev.jid;
       let ch = waChats.find(x => x.jid === jid);
       if (!ch) {
-        ch = { jid, telefono: jid.split("@")[0], nombre: "", ultimo_mensaje: m.texto, ultimo_at: m.creado, no_leidos: 0 };
+        ch = { jid, telefono: jid.split("@")[0], nombre: ev.nombre || "", ultimo_mensaje: m.texto, ultimo_at: m.creado, no_leidos: 0 };
         waChats.unshift(ch);
       } else {
+        if (ev.nombre && !ch.nombre) ch.nombre = ev.nombre;
         ch.ultimo_mensaje = m.texto;
         ch.ultimo_at = m.creado;
         waChats = [ch, ...waChats.filter(x => x.jid !== jid)];
@@ -370,7 +377,7 @@
     const listaHTML = `
       <aside class="waLista${mov && activo ? " oculta" : ""}">
         <div class="waTopBar">
-          <div class="waTopTit"><b>Chats</b>${waEstadoChip()}</div>
+          <div class="waTopTit"><b>Chats</b><div style="display:flex;align-items:center;gap:6px">${waEstadoChip()}<button class="btn ghost" style="padding:4px 8px;font-size:.8rem" data-wa="refrescar" title="Actualizar chats">↻</button></div></div>
           <div class="waMiniActs">
             <button class="btn ghost" data-wa="modo" data-k="manual" title="Pegar pedido manual">Pegar manual</button>
             <button class="btn ghost" data-a="mostrador">+ Mostrador</button>
@@ -504,6 +511,7 @@
     if (!b) return;
     const a = b.dataset.wa;
     if (a === "modo") { waModoManual = b.dataset.k === "manual"; pintar(); return; }
+    if (a === "refrescar") { waCargarChats(false); if (waActivoJid) waSeleccionarChat(waActivoJid, false); return; }
     if (a === "filtro") { waFiltro = b.dataset.k; pintar(); return; }
     if (a === "abrir") { waSeleccionarChat(b.dataset.jid); return; }
     if (a === "volverLista") { waActivoJid = ""; pintar(); return; }
