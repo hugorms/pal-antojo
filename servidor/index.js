@@ -89,11 +89,14 @@ function headersSeguridad(reqPath) {
 }
 
 function sendJson(res, status, data, extraHeaders = {}) {
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    ...extraHeaders,
-  });
-  res.end(JSON.stringify(data));
+  if (!res.headersSent) {
+    res.writeHead(status, {
+      "Content-Type": "application/json; charset=utf-8",
+      ...extraHeaders,
+    });
+    res.end(JSON.stringify(data));
+  }
+  return true;
 }
 
 function safeJoin(base, rel) {
@@ -571,7 +574,7 @@ const server = http.createServer(async (req, res) => {
     const st = statusPorErrorPg(err);
     const body = { message: err.message || "Error interno." };
     if (err.error_code) body.error_code = err.error_code;
-    sendJson(res, st, body);
+    if (!res.headersSent) sendJson(res, st, body);
   }
 });
 
