@@ -55,13 +55,22 @@ function extraerClienteDeMenu(txt) {
 
 function textoDeMensaje(msg) {
   if (!msg || typeof msg !== "object") return { tipo: "text", texto: "" };
-  const m = msg.ephemeralMessage?.message || msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || msg;
+  const m = msg.ephemeralMessage?.message
+    || msg.viewOnceMessage?.message
+    || msg.viewOnceMessageV2?.message
+    || msg.viewOnceMessageV2Extension?.message
+    || msg.documentWithCaptionMessage?.message
+    || msg;
   if (typeof m.conversation === "string") return { tipo: "text", texto: m.conversation };
   if (m.extendedTextMessage?.text) return { tipo: "text", texto: m.extendedTextMessage.text };
   if (m.imageMessage) return { tipo: "image", texto: m.imageMessage.caption || "", mime: m.imageMessage.mimetype || "image/jpeg" };
   if (m.videoMessage) return { tipo: "video", texto: m.videoMessage.caption || "🎥 Video" };
   if (m.audioMessage) return { tipo: "audio", texto: "🎤 Nota de voz", mime: m.audioMessage.mimetype || "audio/ogg" };
-  if (m.documentMessage) return { tipo: "document", texto: `📄 ${m.documentMessage.fileName || "Documento"}` };
+  if (m.documentMessage) {
+    const dm = m.documentMessage;
+    if (/^image\//i.test(dm.mimetype || "")) return { tipo: "image", texto: dm.caption || "", mime: dm.mimetype };
+    return { tipo: "document", texto: `📄 ${dm.fileName || "Documento"}` };
+  }
   if (m.locationMessage || m.liveLocationMessage) {
     const loc = m.locationMessage || m.liveLocationMessage;
     return {
@@ -210,7 +219,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
         let mediaPath = null;
         if (parsed.tipo === "image" || parsed.tipo === "audio") {
-          let b64 = m.message?.base64 || m.base64 || "";
+          let b64 = m.message?.base64 || m.base64 || ev.base64 || "";
           if (!b64 && EVO_KEY) {
             try {
               const med = await evoFetch(`/chat/getBase64FromMediaMessage/${encodeURIComponent(EVO_INSTANCE)}`, {
@@ -218,7 +227,9 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
                 body: JSON.stringify({ message: { key, message: m.message }, convertToMp4: false }),
               });
               b64 = med?.base64 || "";
-            } catch (_) {}
+            } catch (err) {
+              console.warn("wa media fetch:", err.message);
+            }
           }
           if (b64) mediaPath = await guardarBase64Media(b64, parsed.mime || "image/jpeg");
         }

@@ -70,22 +70,31 @@
     return d;
   }
 
-  async function waCargarMedia(nombre) {
-    if (!nombre || waMediaCache.has(nombre)) return;
+  async function waCargarMedia(nombre, forzar) {
+    if (!nombre) return null;
+    const cur = waMediaCache.get(nombre);
+    if (cur && cur !== "loading" && cur !== "err") return cur;
+    if (cur === "loading" && !forzar) return null;
+    if (cur === "err" && !forzar) return null;
     waMediaCache.set(nombre, "loading");
     try {
       const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
-      if (!s || !s.access_token) { waMediaCache.delete(nombre); return; }
+      if (!s || !s.access_token) { waMediaCache.delete(nombre); return null; }
       const r = await fetch(`${SB_URL}/api/wa/media/${encodeURIComponent(nombre)}`, {
         headers: { authorization: "Bearer " + s.access_token },
       });
-      if (!r.ok) { waMediaCache.set(nombre, "err"); return; }
+      if (!r.ok) throw new Error("http " + r.status);
       const url = URL.createObjectURL(await r.blob());
       waMediaCache.set(nombre, url);
       document.querySelectorAll(`img[data-wa-img="${CSS.escape(nombre)}"]`).forEach(el => { el.src = url; el.hidden = false; });
       document.querySelectorAll(`audio[data-wa-aud="${CSS.escape(nombre)}"]`).forEach(el => { el.src = url; el.hidden = false; });
+      document.querySelectorAll(`[data-wa-wait="${CSS.escape(nombre)}"]`).forEach(el => { el.hidden = true; });
+      return url;
     } catch (_) {
       waMediaCache.set(nombre, "err");
+      setTimeout(() => { if (waMediaCache.get(nombre) === "err") waMediaCache.delete(nombre); }, 4000);
+      if (tab === "nuevo" && !borrador && !waEscribiendo()) pintar();
+      return null;
     }
   }
 
@@ -276,7 +285,8 @@
     // Busca imágenes recientes del cliente en este chat (o la imagen específica tocada) para adjuntar como capture
     const imgs = mediaExtra ? [mediaExtra] : msgs.filter(m => m.direccion === "in" && m.tipo === "image" && m.media_path).slice(-2).map(m => m.media_path);
     for (const img of imgs) {
-      const cached = waMediaCache.get(img);
+      let cached = waMediaCache.get(img);
+      if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
       if (cached && cached !== "loading" && cached !== "err") {
         try {
           const blob = await (await fetch(cached)).blob();
@@ -416,10 +426,14 @@
         const parsed = esPed ? leerPedido(m.texto) : null;
         const ya = parsed?.id && pedidos[parsed.id];
         const mUrl = m.media_path ? waMediaCache.get(m.media_path) : "";
+        if (m.media_path && !mUrl) setTimeout(() => waCargarMedia(m.media_path), 0);
         let mediaHTML = "";
         if (m.tipo === "image" && m.media_path) {
           const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
-          mediaHTML = `<div class="waImgWrap"><img data-wa-img="${esc(m.media_path)}" src="${esc(src)}" alt="Imagen"${src ? "" : " hidden"} data-wa="zoom" data-img="${esc(m.media_path)}">${m.direccion === "in" ? `<button class="waUseBtn" data-wa="usarCap" data-img="${esc(m.media_path)}">📎 Usar como capture</button>` : ""}</div>`;
+          const waitEl = src ? "" : mUrl === "err"
+            ? `<button class="btn ghost" data-wa-wait="${esc(m.media_path)}" data-wa="reintentarImg" data-img="${esc(m.media_path)}">⚠️ No cargó · Toca para reintentar</button>`
+            : `<span class="note" data-wa-wait="${esc(m.media_path)}">⏳ Cargando imagen…</span>`;
+          mediaHTML = `<div class="waImgWrap">${waitEl}<img data-wa-img="${esc(m.media_path)}" src="${esc(src)}" alt="Imagen"${src ? "" : " hidden"} data-wa="zoom" data-img="${esc(m.media_path)}">${m.direccion === "in" ? `<button class="waUseBtn" data-wa="usarCap" data-img="${esc(m.media_path)}">📎 Usar como capture</button>` : ""}</div>`;
         } else if (m.tipo === "audio" && m.media_path) {
           const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
           mediaHTML = `<audio controls data-wa-aud="${esc(m.media_path)}" src="${esc(src)}"${src ? "" : " hidden"}></audio>`;
@@ -528,10 +542,12 @@
       return;
     }
     if (a === "armarPed") { await waCargarPedidoDeChat("", waActivoJid); return; }
+    if (a === "reintentarImg") { await waCargarMedia(b.dataset.img, true); pintar(); return; }
     if (a === "usarCap") {
       const img = b.dataset.img;
       if (borrador) {
-        const cached = waMediaCache.get(img);
+        let cached = waMediaCache.get(img);
+        if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
         if (cached && cached !== "loading" && cached !== "err") {
           capturas.push(URL.createObjectURL(await (await fetch(cached)).blob()));
           pintar();
