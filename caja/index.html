@@ -125,6 +125,9 @@ main.ancho { max-width: 1200px; }
 .vok { width: 72px; height: 72px; border-radius: 50%; background: var(--okbg); color: var(--ok); display: grid; place-items: center; font-size: 2.4rem; font-weight: 800; }
 main.modulo { max-width: none; padding: 0; display: block; }
 main.modulo iframe { display: block; width: 100%; height: calc(100vh - var(--topH, 48px)); height: calc(100dvh - var(--topH, 48px)); border: 0; }
+body.waBodyLock { height: var(--appH, 100dvh); overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
+main.waFull { max-width: 1200px; padding: 10px max(10px, env(safe-area-inset-right, 0px)) 10px max(10px, env(safe-area-inset-left, 0px)); height: calc(var(--appH, 100dvh) - var(--topH, 52px)); display: flex; flex-direction: column; overflow: hidden; }
+@media (max-width: 899px) { main.waFull { max-width: none; padding: 0; } }
 .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--fg); color: var(--surface); font: 800 .72rem var(--body); }
 .badge.red { background: var(--bad); color: #fff; }
 main { max-width: 900px; margin: 0 auto; padding: 14px max(14px, env(safe-area-inset-right, 0px)) 40px max(14px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; }
@@ -663,6 +666,7 @@ function pintar() {
   // Los módulos de administración son páginas aparte dentro de la app; no se recargan con cada sincronización
   const MODULOS = { menu: "../admin/?app=1" };
   $("#main").classList.toggle("modulo", !!MODULOS[tab]);
+  if (MODULOS[tab]) { $("#main").classList.remove("waFull"); document.body.classList.remove("waBodyLock"); }
   if (MODULOS[tab] && matchMedia("(max-width: 759px)").matches) {
     // Teléfono: el módulo se abre en pantalla completa (dentro del cuadro algunos Android no lo cargan); trae "Volver a la app"
     LS.set("pa.tab", ultimoTab);
@@ -690,11 +694,14 @@ function pintar() {
     document.documentElement.style.setProperty("--topH", $("#top").offsetHeight + "px");
     return;
   }
-  $("#main").classList.toggle("ancho", tab === "vender" || tab === "cocina" || tab === "ajustes" || tab === "personal" || tab === "delivery" || tab === "pantallas");
+  const esWa = tab === "nuevo" && !borrador && window.PA_WA && PA_WA.activo() && !(PA_WA.enManual && PA_WA.enManual());
+  $("#main").classList.toggle("waFull", !!esWa);
+  document.body.classList.toggle("waBodyLock", !!esWa);
+  $("#main").classList.toggle("ancho", !esWa && (tab === "vender" || tab === "cocina" || tab === "ajustes" || tab === "personal" || tab === "delivery" || tab === "pantallas"));
   const f = { vender: pVender, nuevo: pNuevo, cocina: pCocina, banco: pBanco, cierre: pCierre, reportes: pReportes, inventario: pInventario, delivery: pDelivery, personal: pPersonal, pantallas: pPantallas, ajustes: pAjustes }[tab];
   $("#main").innerHTML = f();
   if (tab === "nuevo" || tab === "vender") despuesNuevo();
-  document.documentElement.style.setProperty("--topH", $("#top").offsetHeight + "px");
+  medirTop();
 }
 $("#lado").addEventListener("click", e => {
   const b = e.target.closest("button[data-t]"); if (!b || !tabPermitida(b.dataset.t)) return;
@@ -720,8 +727,11 @@ function pintarTasa() {
 function medirTop() {
   const topEl = $("#top");
   if (topEl) document.documentElement.style.setProperty("--topH", topEl.offsetHeight + "px");
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  if (vh > 200) document.documentElement.style.setProperty("--appH", vh + "px");
 }
 window.addEventListener("resize", medirTop);
+window.visualViewport?.addEventListener("resize", medirTop);
 window.addEventListener("orientationchange", () => setTimeout(medirTop, 120));
 function refrescarPorTasa() {
   if (tab === "nuevo") { refrescarRevision(); return; }
@@ -795,7 +805,7 @@ function guardarBorrador() { LS.set("pa.borrador", borrador); }
 
 function pNuevo() {
   if (!borrador && window.PA_WA && PA_WA.activo()) {
-    return `${!tasaHoy() ? `<p class="msg w" style="margin-bottom:10px">Falta la tasa del día arriba. Sin ella no se pueden revisar los pagos en Bs.</p>` : ""}${PA_WA.renderRecibir()}`;
+    return `${PA_WA.enManual && PA_WA.enManual() && !tasaHoy() ? `<p class="msg w" style="margin-bottom:10px">Falta la tasa del día arriba. Sin ella no se pueden revisar los pagos en Bs.</p>` : ""}${PA_WA.renderRecibir()}`;
   }
   if (!borrador) return `
     <section class="drop" id="drop">
@@ -2042,7 +2052,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v54";
+const APP_VERSION = "v55";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

@@ -387,12 +387,16 @@
     const listaHTML = `
       <aside class="waLista${mov && activo ? " oculta" : ""}">
         <div class="waTopBar">
-          <div class="waTopTit"><b>Chats</b><div style="display:flex;align-items:center;gap:6px">${waEstadoChip()}<button class="btn ghost" style="padding:4px 8px;font-size:.8rem" data-wa="refrescar" title="Actualizar chats">↻</button></div></div>
-          <div class="waMiniActs">
-            <button class="btn ghost" data-wa="modo" data-k="manual" title="Pegar pedido manual">Pegar manual</button>
-            <button class="btn ghost" data-a="mostrador">+ Mostrador</button>
+          <div class="waTopTit">
+            <div style="display:flex;align-items:center;gap:8px"><b>WhatsApp</b>${waEstadoChip()}</div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="btn ghost waIcoBtn" data-wa="refrescar" title="Actualizar chats" aria-label="Actualizar chats">↻</button>
+              <button class="btn ghost waPillBtn" data-wa="modo" data-k="manual" title="Pegar pedido manual">Manual</button>
+              <button class="btn brand waPillBtn" data-a="mostrador">+ Mostrador</button>
+            </div>
           </div>
-          <input type="search" id="waBuscar" value="${esc(waBuscar)}" placeholder="Buscar cliente o teléfono…">
+          ${!tasaHoy() ? `<div class="waWarnStrip">⚠️ Falta la tasa del día arriba para revisar Bs.</div>` : ""}
+          <input type="search" id="waBuscar" value="${esc(waBuscar)}" placeholder="🔍 Buscar cliente o teléfono…">
           <div class="waFiltros">
             ${[["todos", "Todos"], ["noleidos", "Sin leer"], ["pedidos", "Con pedido"]].map(([k, l]) =>
               `<button data-wa="filtro" data-k="${k}" aria-pressed="${waFiltro === k}">${l}</button>`).join("")}
@@ -403,15 +407,16 @@
             const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
             const nom = c.nombre || waTelCorto(c.telefono) || "Cliente";
             const ini = c.nombre ? (c.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤";
-            return `<button class="waChatItem${c.jid === waActivoJid ? " on" : ""}" data-wa="abrir" data-jid="${esc(c.jid)}">
+            const sinLeer = +c.no_leidos > 0;
+            return `<button class="waChatItem${c.jid === waActivoJid ? " on" : ""}${sinLeer ? " unread" : ""}" data-wa="abrir" data-jid="${esc(c.jid)}">
               <span class="waAv">${esc(ini)}</span>
               <span class="waChatMid">
                 <b><span>${esc(nom)}</span><small>${esc(waHora(c.ultimo_at))}</small></b>
                 <span class="waPrev">${p ? `<i class="waTag">${esc(p.estado === "entregado" ? "Entregado" : p.estado === "listo" ? "Listo" : "En caja")}</i> ` : ""}${esc(c.ultimo_mensaje || "Sin mensajes")}</span>
               </span>
-              ${+c.no_leidos > 0 ? `<span class="waBadge">${+c.no_leidos}</span>` : ""}
+              ${sinLeer ? `<span class="waBadge">${+c.no_leidos}</span>` : ""}
             </button>`;
-          }).join("") : `<div class="waVacioLista"><p class="note">${waCfg.estado === "open" ? "No hay chats que coincidan todavía. Cuando te escriban por WhatsApp aparecerán aquí en tiempo real." : "Conecta tu WhatsApp Business en <b>Ajustes › WhatsApp Web</b> escaneando el QR para recibir mensajes aquí."}</p>${esAdmin() && waCfg.estado !== "open" ? `<button class="btn brand" data-wa="irQr">Conectar WhatsApp (QR)</button>` : ""}</div>`}
+          }).join("") : `<div class="waVacioLista"><p class="note">${waCfg.estado === "open" ? "No hay chats todavía. Cuando te escriban por WhatsApp aparecerán aquí en tiempo real." : "Conecta tu WhatsApp Business en <b>Ajustes › WhatsApp Web</b> escaneando el QR."}</p>${esAdmin() && waCfg.estado !== "open" ? `<button class="btn brand" data-wa="irQr">Conectar WhatsApp (QR)</button>` : ""}</div>`}
         </div>
       </aside>`;
 
@@ -464,21 +469,21 @@
       chatHTML = `<section class="waChat${mov && !activo ? " oculta" : ""}">
         <header class="waChatHdr">
           <div class="waChatWho">
-            ${mov ? `<button class="btn ghost waBack" data-wa="volverLista">← Chats</button>` : ""}
+            ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">←</button>` : ""}
             <span class="waAv">${esc(activo.nombre ? (activo.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤")}</span>
-            <div><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · Pedido #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
+            <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
           </div>
           <div class="waChatBtns">
-            ${pedActivo ? `<button class="btn ghost" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver pedido</button>` : ""}
-            <button class="btn brand" data-wa="armarPed">+ Pasar a pedido</button>
+            ${pedActivo ? `<button class="btn ghost waPillBtn" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver</button>` : ""}
+            <button class="btn brand waPillBtn" data-wa="armarPed">+ Pedido</button>
           </div>
         </header>
         <div class="waMsgsScroll" id="waMsgsScroll">${burbujas}</div>
         <footer class="waCompose">
           <div class="waRapidos">${waChipsRapidos().map(([tit, txt], idx) => `<button type="button" data-wa="rapido" data-k="${idx}">${esc(tit)}</button>`).join("")}</div>
           <div class="waInputRow">
-            <textarea id="waTxt" rows="1" placeholder="Escribe un mensaje a ${esc(nom)}… (Enter para enviar)"></textarea>
-            <button class="btn brand" data-wa="enviar" id="waBtnEnviar">Enviar ➤</button>
+            <textarea id="waTxt" rows="1" placeholder="Mensaje a ${esc(nom)}…"></textarea>
+            <button class="btn brand waSendBtn" data-wa="enviar" id="waBtnEnviar" aria-label="Enviar">➤</button>
           </div>
         </footer>
       </section>`;
@@ -595,6 +600,14 @@
 
   document.addEventListener("input", e => {
     if (e.target.id === "waBuscar") { waBuscar = e.target.value; pintar(); setTimeout(() => { const el = $("#waBuscar"); if (el) { el.focus(); el.setSelectionRange(waBuscar.length, waBuscar.length); } }, 0); }
+    if (e.target.id === "waTxt") {
+      e.target.style.height = "auto";
+      e.target.style.height = Math.min(92, Math.max(40, e.target.scrollHeight)) + "px";
+    }
+  });
+
+  document.addEventListener("focusin", e => {
+    if (e.target.id === "waTxt") setTimeout(waBajarScroll, 180);
   });
 
   document.addEventListener("change", async e => {
@@ -621,64 +634,72 @@
   // Estilos estilo WhatsApp Web integrados
   document.head.insertAdjacentHTML("beforeend", `<style>
     .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f0f2f5; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e2ded3; --wa-fg:#111b21; --wa-muted:#54656f; --wa-sel:#f0f2f5;
-      display:grid; grid-template-columns:minmax(260px,335px) minmax(0,1fr); height:calc(100dvh - var(--topH,52px) - 24px); min-height:480px;
+      display:grid; grid-template-columns:minmax(270px,340px) minmax(0,1fr); flex:1; height:100%; min-height:0;
       border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); }
     @media (prefers-color-scheme:dark) { .waWrap { --wa-bg:#0b141a; --wa-panel:#111b21; --wa-hdr:#202c33; --wa-in:#202c33; --wa-out:#005c4b; --wa-line:#2a3942; --wa-fg:#e9edef; --wa-muted:#8696a0; --wa-sel:#2a3942; } }
-    @media (max-width:899px) { .waWrap { grid-template-columns:1fr; height:calc(100dvh - var(--topH,52px) - 18px); } .waWrap .oculta { display:none !important; } }
-    .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); min-height:0; }
-    .waTopBar { padding:10px; background:var(--wa-hdr); display:grid; gap:8px; border-bottom:1px solid var(--wa-line); }
-    .waTopTit { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .waMiniActs { display:flex; gap:6px; flex-wrap:wrap; }
-    .waMiniActs .btn { padding:6px 10px; font-size:.8rem; }
-    .waTopBar input { background:var(--wa-panel); color:var(--wa-fg); border:1px solid var(--wa-line); border-radius:8px; padding:7px 10px; font-size:.9rem; }
-    .waFiltros { display:flex; gap:6px; }
-    .waFiltros button { border:0; border-radius:999px; padding:4px 10px; font:700 .78rem var(--body); background:var(--wa-panel); color:var(--wa-muted); cursor:pointer; }
+    @media (max-width:899px) { .waWrap { grid-template-columns:1fr; border:0; border-radius:0; } .waWrap .oculta { display:none !important; } }
+    .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); height:100%; min-height:0; overflow:hidden; }
+    .waTopBar { padding:10px 12px; background:var(--wa-hdr); display:grid; gap:8px; border-bottom:1px solid var(--wa-line); flex:none; }
+    .waTopTit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .waTopTit b { font:700 1.08rem var(--display); }
+    .waIcoBtn { padding:5px 9px !important; font-size:.9rem !important; min-height:32px; border-radius:999px !important; }
+    .waPillBtn { padding:6px 11px !important; font-size:.8rem !important; min-height:32px; border-radius:999px !important; white-space:nowrap; }
+    .waWarnStrip { background:var(--warnbg); color:var(--fg); border-radius:8px; padding:5px 10px; font-size:.78rem; font-weight:700; }
+    .waTopBar input { background:var(--wa-panel); color:var(--wa-fg); border:1px solid var(--wa-line); border-radius:999px; padding:8px 14px; font-size:.9rem; width:100%; }
+    .waFiltros { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
+    .waFiltros::-webkit-scrollbar, .waRapidos::-webkit-scrollbar { display:none; }
+    .waFiltros button { border:0; border-radius:999px; padding:5px 12px; font:700 .8rem var(--body); background:var(--wa-panel); color:var(--wa-muted); cursor:pointer; flex:none; }
     .waFiltros button[aria-pressed="true"] { background:#00a884; color:#fff; }
-    .waChatsScroll { flex:1; overflow-y:auto; min-height:0; }
-    .waChatItem { width:100%; border:0; border-bottom:1px solid var(--wa-line); background:transparent; color:inherit; padding:10px 12px; display:flex; align-items:center; gap:10px; text-align:left; cursor:pointer; }
+    .waChatsScroll { flex:1; overflow-y:auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+    .waChatItem { width:100%; border:0; border-bottom:1px solid var(--wa-line); background:transparent; color:inherit; padding:11px 14px; display:flex; align-items:center; gap:12px; text-align:left; cursor:pointer; }
     .waChatItem:hover, .waChatItem.on { background:var(--wa-sel); }
-    .waAv { width:40px; height:40px; border-radius:50%; background:#00a884; color:#fff; display:grid; place-items:center; font:800 1rem var(--display); flex:none; }
-    .waChatMid { flex:1; min-width:0; display:grid; gap:2px; }
-    .waChatMid b { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:.92rem; }
+    .waChatItem.unread .waChatMid b small { color:#25d366; font-weight:800; }
+    .waAv { width:44px; height:44px; border-radius:50%; background:linear-gradient(135deg,#00a884,#075e54); color:#fff; display:grid; place-items:center; font:800 1.05rem var(--display); flex:none; }
+    .waChatMid { flex:1; min-width:0; display:grid; gap:3px; }
+    .waChatMid b { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:.96rem; }
     .waChatMid b span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .waChatMid b small { color:var(--wa-muted); font-weight:600; font-size:.74rem; flex:none; }
-    .waPrev { color:var(--wa-muted); font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .waTag { font-style:normal; background:#F2B705; color:#1A1A1A; border-radius:6px; padding:1px 5px; font-size:.72rem; font-weight:800; }
-    .waBadge { background:#25d366; color:#111b21; border-radius:999px; padding:2px 7px; font:800 .75rem var(--body); }
-    .waVacioLista { padding:20px 14px; text-align:center; display:grid; gap:10px; justify-items:center; }
+    .waPrev { color:var(--wa-muted); font-size:.83rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waTag { font-style:normal; background:#F2B705; color:#1A1A1A; border-radius:6px; padding:1px 6px; font-size:.72rem; font-weight:800; }
+    .waBadge { background:#25d366; color:#111b21; border-radius:999px; min-width:22px; height:22px; display:grid; place-items:center; padding:0 6px; font:800 .76rem var(--body); flex:none; }
+    .waVacioLista { padding:24px 16px; text-align:center; display:grid; gap:12px; justify-items:center; }
     .waPanelVacio { display:grid; place-items:center; padding:24px; text-align:center; background:var(--wa-bg); }
-    .waChat { display:flex; flex-direction:column; min-height:0; background:var(--wa-bg); }
-    .waChatHdr { padding:10px 14px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-    .waChatWho { display:flex; align-items:center; gap:10px; min-width:0; }
-    .waChatWho b { display:block; font-size:.98rem; }
-    .waChatWho small, .waChatWho small a { color:var(--wa-muted); text-decoration:none; }
-    .waBack { padding:6px 10px; font-size:.85rem; }
-    .waChatBtns { display:flex; gap:6px; flex-wrap:wrap; }
-    .waMsgsScroll { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:8px; min-height:0; }
+    .waChat { display:flex; flex-direction:column; height:100%; min-height:0; overflow:hidden; background:var(--wa-bg); background-image:radial-gradient(rgba(128,128,128,.08) 1px,transparent 0); background-size:18px 18px; }
+    .waChatHdr { padding:8px 10px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:8px; flex:none; }
+    .waChatWho { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+    .waChatWho .waAv { width:36px; height:36px; font-size:.92rem; }
+    .waWhoTxt { min-width:0; }
+    .waWhoTxt b { display:block; font-size:.94rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waWhoTxt small, .waWhoTxt small a { display:block; color:var(--wa-muted); text-decoration:none; font-size:.77rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waBack { padding:6px 10px !important; font-size:1.15rem !important; min-width:36px; border-radius:50% !important; line-height:1; }
+    .waChatBtns { display:flex; gap:6px; flex:none; }
+    .waMsgsScroll { flex:1; overflow-y:auto; padding:12px 10px; display:flex; flex-direction:column; gap:8px; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
     .waRow { display:flex; }
     .waRow.in { justify-content:flex-start; }
     .waRow.out { justify-content:flex-end; }
-    .waBubble { max-width:min(82%, 540px); padding:8px 11px; border-radius:12px; background:var(--wa-in); box-shadow:0 1px 1px rgba(0,0,0,.08); display:grid; gap:5px; }
-    .waRow.out .waBubble { background:var(--wa-out); }
+    .waBubble { max-width:min(86%, 520px); padding:8px 11px; border-radius:14px 14px 14px 4px; background:var(--wa-in); box-shadow:0 1px 2px rgba(0,0,0,.1); display:grid; gap:5px; }
+    .waRow.out .waBubble { background:var(--wa-out); border-radius:14px 14px 4px 14px; }
     .waMsgTxt { white-space:pre-wrap; word-break:break-word; font-size:.93rem; line-height:1.35; }
     .waMeta { display:flex; justify-content:flex-end; align-items:center; gap:4px; font-size:.7rem; color:var(--wa-muted); }
     .waAck.leido { color:#53bdeb; font-weight:800; }
     .waImgWrap { display:grid; gap:6px; }
-    .waImgWrap img { max-width:240px; max-height:240px; border-radius:8px; object-fit:cover; cursor:zoom-in; }
-    .waUseBtn { border:0; border-radius:8px; padding:6px 10px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
-    .waLoc { background:rgba(0,0,0,.08); border-radius:8px; padding:8px; display:grid; gap:3px; font-size:.85rem; }
-    .waPedCard { background:rgba(242,183,5,.18); border:1px solid #F2B705; border-radius:8px; padding:8px; display:grid; gap:6px; font-size:.84rem; }
-    .waCompose { background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:8px 10px; display:grid; gap:6px; }
-    .waRapidos { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
-    .waRapidos button { flex:none; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); border-radius:999px; padding:5px 10px; font:700 .78rem var(--body); cursor:pointer; }
-    .waInputRow { display:flex; gap:8px; align-items:flex-end; }
-    .waInputRow textarea { flex:1; min-height:38px; max-height:110px; resize:vertical; border-radius:10px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:8px 10px; font:600 .95rem/1.3 var(--body); }
+    .waImgWrap img { max-width:230px; max-height:230px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
+    .waUseBtn { border:0; border-radius:10px; padding:7px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
+    .waLoc { background:rgba(0,0,0,.08); border-radius:10px; padding:8px; display:grid; gap:3px; font-size:.84rem; }
+    .waPedCard { background:rgba(242,183,5,.16); border:1.5px solid #F2B705; border-radius:10px; padding:9px; display:grid; gap:7px; font-size:.84rem; }
+    .waCompose { background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px)); display:grid; gap:6px; flex:none; }
+    .waRapidos { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+    .waRapidos button { flex:none; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); border-radius:999px; padding:6px 11px; font:700 .78rem var(--body); cursor:pointer; }
+    .waInputRow { display:flex; gap:7px; align-items:flex-end; }
+    .waInputRow textarea { flex:1; min-height:40px; max-height:92px; resize:none; border-radius:20px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:9px 14px; font:600 .95rem/1.3 var(--body); }
+    .waSendBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; font-size:1.05rem; }
     .waQrBox { margin:10px 0; display:grid; gap:8px; justify-items:center; background:#fff; color:#1a1a1a; padding:14px; border-radius:12px; max-width:280px; }
     .waQrBox img { width:220px; height:220px; object-fit:contain; }
   </style>`);
 
   window.PA_WA = {
     activo: waActivo,
+    enManual: () => waModoManual,
     renderRecibir: waRenderRecibir,
     ajustesHTML: waAjustesHTML,
     noLeidos: waNoLeidos,
