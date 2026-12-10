@@ -96,6 +96,8 @@ function headersSeguridad(reqPath, ext = "") {
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Permitted-Cross-Domain-Policies": "none",
   };
   if (reqPath === "/caja/sw.js" || reqPath === "/delivery/sw.js" || reqPath === "/pantalla/sw.js" || ext === ".html") {
     h["Cache-Control"] = "no-store, must-revalidate";
@@ -146,10 +148,40 @@ async function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
   const buf = await readRawBody(req, maxBytes);
   if (!buf.length) return {};
   try {
-    return JSON.parse(buf.toString("utf8"));
-  } catch {
+    const val = JSON.parse(buf.toString("utf8"));
+    if (!val || typeof val !== "object" || Array.isArray(val)) {
+      throw Object.assign(new Error("Se esperaba un objeto JSON."), { status: 400 });
+    }
+    return val;
+  } catch (e) {
+    if (e?.status === 400) throw e;
     throw Object.assign(new Error("JSON inválido."), { status: 400 });
   }
+}
+
+// Limitador de intentos contra fuerza bruta / abuso en endpoints públicos de auth
+const rateBuckets = new Map();
+function obtenerIpCliente(req) {
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return xff || req.socket?.remoteAddress || "desconocida";
+}
+function verificarRate(clave, maxIntentos, ventanaMs) {
+  const ahora = Date.now();
+  const prev = (rateBuckets.get(clave) || []).filter((t) => ahora - t < ventanaMs);
+  if (prev.length >= maxIntentos) {
+    rateBuckets.set(clave, prev);
+    return false;
+  }
+  return true;
+}
+function registrarRate(clave, ventanaMs) {
+  const ahora = Date.now();
+  const prev = (rateBuckets.get(clave) || []).filter((t) => ahora - t < ventanaMs);
+  prev.push(ahora);
+  rateBuckets.set(clave, prev);
+}
+function limpiarRate(clave) {
+  rateBuckets.delete(clave);
 }
 
 function extraerBearer(req) {
@@ -253,8 +285,14 @@ async function manejarAuth(req, res, url) {
     const body = await readJsonBody(req, 64 * 1024);
 
     if (grant === "password") {
+      const ip = obtenerIpCliente(req);
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const keyIp = `login:ip:${ip}`;
+      const keyMail = `login:mail:${ip}:${email}`;
+      if (!verificarRate(keyIp, 30, 15 * 60e3) || (email && !verificarRate(keyMail, 10, 15 * 60e3))) {
+        return sendJson(res, 429, { error: "too_many_requests", msg: "Demasiados intentos fallidos. Espera 15 minutos." });
+      }
       if (!email || !password) {
         return sendJson(res, 400, { error: "invalid_grant", error_code: "invalid_credentials", msg: "Correo o contraseña incorrectos." });
       }
@@ -262,11 +300,14 @@ async function manejarAuth(req, res, url) {
       const u = rows[0];
       const hashOk = u && await bcrypt.compare(password, u.encrypted_password).catch(() => false);
       if (!u || !hashOk) {
+        registrarRate(keyIp, 15 * 60e3);
+        registrarRate(keyMail, 15 * 60e3);
         return sendJson(res, 400, { error: "invalid_grant", error_code: "invalid_credentials", msg: "Correo o contraseña incorrectos." });
       }
       if (!u.email_confirmed_at || (u.banned_until && new Date(u.banned_until) >= new Date())) {
         return sendJson(res, 403, { error: "access_denied", msg: "Este usuario no está activo." });
       }
+      limpiarRate(keyMail);
       const ses = await conSesionPg(null, (c) => emitirSesion(c, u));
       return sendJson(res, 200, ses);
     }
@@ -295,6 +336,11 @@ async function manejarAuth(req, res, url) {
   }
 
   if (req.method === "POST" && url.pathname === "/auth/v1/signup") {
+    const ip = obtenerIpCliente(req);
+    const keySignup = `signup:ip:${ip}`;
+    if (!verificarRate(keySignup, 6, 60 * 60e3)) {
+      return sendJson(res, 429, { msg: "Demasiados registros desde este equipo. Intenta más tarde." });
+    }
     const body = await readJsonBody(req, 64 * 1024);
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
@@ -304,6 +350,7 @@ async function manejarAuth(req, res, url) {
     if (password.length < 6) {
       return sendJson(res, 422, { error_code: "weak_password", msg: "La contraseña debe tener al menos 6 caracteres." });
     }
+    registrarRate(keySignup, 60 * 60e3);
     const ses = await conSesionPg(null, async (c) => {
       const { rows: equipo } = await c.query(
         "select 1 from public.administradores where lower(email) = $1 union all select 1 from public.personal where lower(email) = $1 limit 1",
@@ -342,6 +389,7 @@ async function manejarAuth(req, res, url) {
       }
       const hash = await bcrypt.hash(nueva, 10);
       await c.query("update auth_local.users set encrypted_password = $1, actualizado = now() where id = $2", [hash, user.uid]);
+      await c.query("delete from auth_local.refresh_tokens where user_id = $1", [user.uid]);
     });
     return sendJson(res, 200, { id: user.uid, email: user.email });
   }
@@ -390,7 +438,11 @@ async function manejarRest(req, res, url) {
       const where = ["public.rol_puede_ver_registro($1, id)"];
 
       if (actGt.startsWith("gt.")) {
-        params.push(actGt.slice(3));
+        const ts = actGt.slice(3);
+        if (!ts || Number.isNaN(Date.parse(ts))) {
+          throw Object.assign(new Error("Fecha de filtro inválida."), { status: 400 });
+        }
+        params.push(ts);
         where.push(`actualizado > $${params.length}::timestamptz`);
       }
       const parsedOr = parseRegistrosOr(orRaw);
@@ -440,7 +492,17 @@ async function manejarRest(req, res, url) {
           } else if (existeAuth.length && claveInicial.length >= 6) {
             const hash = await bcrypt.hash(claveInicial, 10);
             await c.query("update auth_local.users set encrypted_password = $1, actualizado = now() where email = $2", [hash, correo]);
+            await c.query("delete from auth_local.refresh_tokens where user_id = $1", [existeAuth[0].id]);
+          } else if (existeAuth.length && body.p_activo === false) {
+            await c.query("delete from auth_local.refresh_tokens where user_id = $1", [existeAuth[0].id]);
           }
+        }
+      }
+      if (fnName === "usuarios_quitar" && body.p_email) {
+        const correo = String(body.p_email || "").trim().toLowerCase();
+        const { rows: admCheck } = await c.query("select public.es_admin() as ok");
+        if (admCheck[0]?.ok && correo !== user.email) {
+          await c.query("delete from auth_local.refresh_tokens rt using auth_local.users u where rt.user_id = u.id and u.email = $1", [correo]);
         }
       }
 
@@ -486,6 +548,8 @@ async function manejarStorage(req, res, url) {
     res.writeHead(200, {
       "Content-Type": MIME[ext] || "application/octet-stream",
       "Cache-Control": ext === ".json" ? "no-store" : "public, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
     });
     fs.createReadStream(file).pipe(res);
     return true;
@@ -504,7 +568,12 @@ async function manejarStorage(req, res, url) {
       return sendJson(res, 404, { message: "Archivo no encontrado." });
     }
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME[ext] || "image/jpeg", "Cache-Control": "private, max-age=300" });
+    res.writeHead(200, {
+      "Content-Type": MIME[ext] || "image/jpeg",
+      "Cache-Control": "private, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
+    });
     fs.createReadStream(file).pipe(res);
     return true;
   }
@@ -595,8 +664,9 @@ const server = http.createServer(async (req, res) => {
     res.end("No encontrado");
   } catch (err) {
     const st = statusPorErrorPg(err);
-    const body = { message: err.message || "Error interno." };
-    if (err.error_code) body.error_code = err.error_code;
+    if (st >= 500) console.error("[HTTP 500]", err && err.message ? err.message : err);
+    const body = { message: st >= 500 ? "Error interno del servidor." : (err.message || "Error de solicitud.") };
+    if (st < 500 && err.error_code) body.error_code = err.error_code;
     if (!res.headersSent) sendJson(res, st, body);
   }
 });
@@ -650,6 +720,17 @@ async function arrancar() {
       await drenarColaPush(pool);
     } catch (_) {}
   }, 60000);
+
+  // Limpiar tokens expirados y buckets viejos de rate limit cada 15 min
+  setInterval(async () => {
+    try { await pool.query("delete from auth_local.refresh_tokens where expira < now()"); } catch (_) {}
+    const ahora = Date.now();
+    for (const [k, ts] of rateBuckets.entries()) {
+      const activos = ts.filter((t) => ahora - t < 60 * 60e3);
+      if (activos.length) rateBuckets.set(k, activos);
+      else rateBuckets.delete(k);
+    }
+  }, 15 * 60000);
 
   server.listen(PORT, () => console.log(`Pa'l Antojo escuchando en puerto ${PORT}`));
 }

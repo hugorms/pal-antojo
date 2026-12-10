@@ -103,7 +103,12 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         body: JSON.stringify({ number: num }),
       });
       const picUrl = r?.profilePictureUrl;
-      if (!picUrl || !/^https:\/\//i.test(picUrl)) {
+      let picHostOk = false;
+      try {
+        const pu = new URL(String(picUrl || ""));
+        picHostOk = pu.protocol === "https:" && !pu.username && !pu.password && /(^|\.)(whatsapp\.net|fbcdn\.net|whatsapp\.com)$/i.test(pu.hostname);
+      } catch (_) {}
+      if (!picUrl || !picHostOk) {
         const clr = await pool.query("update public.wa_chats set foto_path = null where jid = $1 and foto_path is not null returning jid", [jid]);
         if (clr.rows[0]) emitir({ tipo: "avatar", jid, foto_path: null });
         return;
@@ -114,7 +119,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       const curName = existing.rows[0]?.foto_path || "";
       if (curName.includes(`_${urlHash}.`)) return;
 
-      const ir = await fetch(picUrl, { signal: AbortSignal.timeout(6000) });
+      const ir = await fetch(picUrl, { redirect: "error", signal: AbortSignal.timeout(6000) });
       if (!ir.ok) return;
       const ct = String(ir.headers.get("content-type") || "");
       if (!/^image\//i.test(ct)) return;
@@ -325,6 +330,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     if (!destJid || !num) throw Object.assign(new Error("Teléfono inválido para WhatsApp."), { status: 400 });
     const msgTxt = String(texto || "").trim();
     if (!msgTxt) throw Object.assign(new Error("Escribe un mensaje primero."), { status: 400 });
+    if (msgTxt.length > 4096) throw Object.assign(new Error("El mensaje excede el límite de 4096 caracteres."), { status: 400 });
 
     const evoRes = await evoFetch(`/message/sendText/${encodeURIComponent(EVO_INSTANCE)}`, {
       method: "POST",
@@ -486,7 +492,12 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         return sendJson(res, 404, { message: "Archivo no encontrado." });
       }
       const ext = path.extname(file).toLowerCase();
-      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "private, max-age=3600" });
+      res.writeHead(200, {
+        "Content-Type": MIME[ext] || "application/octet-stream",
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+      });
       fs.createReadStream(file).pipe(res);
       return true;
     }
