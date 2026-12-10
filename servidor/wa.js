@@ -1,0 +1,476 @@
+// Puente WhatsApp Web (Evolution API v2) integrado dentro de Caja › Recibir
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const EVO_URL = (process.env.EVOLUTION_API_URL || "http://evolution-api:8080").replace(/\/+$/, "");
+const EVO_KEY = (process.env.EVOLUTION_API_KEY || "").trim();
+const EVO_INSTANCE = (process.env.EVOLUTION_INSTANCE || "palantojo").trim();
+const MAX_WA_MEDIA = 5 * 1024 * 1024;
+
+function obtenerWebhookSecret(dataDir) {
+  const env = (process.env.EVOLUTION_WEBHOOK_SECRET || "").trim();
+  if (env.length >= 16) return env;
+  const f = path.join(dataDir, ".wa_webhook_secret");
+  try {
+    const s = fs.readFileSync(f, "utf8").trim();
+    if (s.length >= 24) return s;
+  } catch (_) {}
+  const n = crypto.randomBytes(24).toString("hex");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(f, n, { mode: 0o600 });
+  return n;
+}
+
+function igualSeguro(a, b) {
+  const ba = Buffer.from(String(a || ""));
+  const bb = Buffer.from(String(b || ""));
+  if (!ba.length || ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function normalizarTelefono(raw) {
+  let d = String(raw || "").split("@")[0].replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("0") && d.length === 11) d = "58" + d.slice(1);
+  if (d.length === 10 && d.startsWith("4")) d = "58" + d;
+  return d;
+}
+
+function jidDeTelefono(tel) {
+  const s = String(tel || "").trim();
+  if (s.includes("@")) return s;
+  const d = normalizarTelefono(s);
+  return d ? `${d}@s.whatsapp.net` : "";
+}
+
+function textoDeMensaje(msg) {
+  if (!msg || typeof msg !== "object") return { tipo: "text", texto: "" };
+  const m = msg.ephemeralMessage?.message || msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || msg;
+  if (typeof m.conversation === "string") return { tipo: "text", texto: m.conversation };
+  if (m.extendedTextMessage?.text) return { tipo: "text", texto: m.extendedTextMessage.text };
+  if (m.imageMessage) return { tipo: "image", texto: m.imageMessage.caption || "", mime: m.imageMessage.mimetype || "image/jpeg" };
+  if (m.videoMessage) return { tipo: "video", texto: m.videoMessage.caption || "🎥 Video" };
+  if (m.audioMessage) return { tipo: "audio", texto: "🎤 Nota de voz", mime: m.audioMessage.mimetype || "audio/ogg" };
+  if (m.documentMessage) return { tipo: "document", texto: `📄 ${m.documentMessage.fileName || "Documento"}` };
+  if (m.locationMessage || m.liveLocationMessage) {
+    const loc = m.locationMessage || m.liveLocationMessage;
+    return {
+      tipo: "location",
+      texto: loc.name || loc.address || "📍 Ubicación compartida",
+      ubicacion: { lat: Number(loc.degreesLatitude), lng: Number(loc.degreesLongitude), name: loc.name || "", address: loc.address || "" },
+    };
+  }
+  if (m.stickerMessage) return { tipo: "sticker", texto: "🏷️ Sticker" };
+  return { tipo: "text", texto: "" };
+}
+
+function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody, sendJson, safeJoin, MIME }) {
+  const waDir = path.join(dataDir, "wa");
+  fs.mkdirSync(waDir, { recursive: true });
+  const webhookSecret = obtenerWebhookSecret(dataDir);
+  const suscriptores = new Set();
+
+  function emitir(evento) {
+    const data = `event: wa\ndata: ${JSON.stringify(evento)}\n\n`;
+    for (const res of suscriptores) {
+      try { res.write(data); } catch (_) { suscriptores.delete(res); }
+    }
+  }
+
+  async function evoFetch(ruta, opts = {}) {
+    if (!EVO_KEY) throw Object.assign(new Error("Falta configurar EVOLUTION_API_KEY en Dokploy."), { status: 503 });
+    const r = await fetch(`${EVO_URL}${ruta}`, {
+      ...opts,
+      headers: { apikey: EVO_KEY, "content-type": "application/json", ...(opts.headers || {}) },
+    });
+    const txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch {}
+    if (!r.ok) throw Object.assign(new Error((j && (j.message || j.error || JSON.stringify(j.response?.message))) || `Evolution ${r.status}`), { status: r.status });
+    return j;
+  }
+
+  async function guardarBase64Media(b64, mime) {
+    const clean = String(b64 || "").replace(/^data:[^;]+;base64,/, "");
+    if (!clean) return null;
+    const buf = Buffer.from(clean, "base64");
+    if (!buf.length || buf.length > MAX_WA_MEDIA) return null;
+    const ext = /png/i.test(mime) ? ".png" : /webp/i.test(mime) ? ".webp" : /ogg|opus/i.test(mime) ? ".ogg" : /mp3|mpeg/i.test(mime) ? ".mp3" : ".jpg";
+    const nombre = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+    fs.writeFileSync(path.join(waDir, nombre), buf);
+    return nombre;
+  }
+
+  async function asegurarInstancia() {
+    const webhookUrl = `http://app:${process.env.PORT || 3000}/api/wa/webhook?secreto=${encodeURIComponent(webhookSecret)}`;
+    let existe = false;
+    try {
+      const lista = await evoFetch(`/instance/fetchInstances`);
+      existe = Array.isArray(lista) && lista.some((x) => (x.name || x.instance?.instanceName) === EVO_INSTANCE);
+    } catch (_) {}
+
+    if (!existe) {
+      return await evoFetch(`/instance/create`, {
+        method: "POST",
+        body: JSON.stringify({
+          instanceName: EVO_INSTANCE,
+          qrcode: true,
+          integration: "WHATSAPP-BAILEYS",
+          webhook: {
+            enabled: true,
+            url: webhookUrl,
+            byEvents: false,
+            base64: true,
+            events: ["QRCODE_UPDATED", "CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE"],
+          },
+        }),
+      });
+    }
+
+    await evoFetch(`/webhook/set/${encodeURIComponent(EVO_INSTANCE)}`, {
+      method: "POST",
+      body: JSON.stringify({
+        webhook: {
+          enabled: true,
+          url: webhookUrl,
+          webhookByEvents: false,
+          webhookBase64: true,
+          events: ["QRCODE_UPDATED", "CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE"],
+        },
+      }),
+    }).catch(() => {});
+    return null;
+  }
+
+  async function procesarWebhook(ev) {
+    const tipoEv = String(ev.event || "").toUpperCase().replace(/\./g, "_");
+    const data = ev.data || {};
+
+    if (tipoEv === "QRCODE_UPDATED") {
+      const qr = data.qrcode?.base64 || data.base64 || "";
+      if (qr) {
+        await pool.query("update public.wa_config set estado = 'connecting', qr_base64 = $1, actualizado = now() where id = 1", [qr]);
+        emitir({ tipo: "estado", estado: "connecting", qr_base64: qr });
+      }
+      return;
+    }
+
+    if (tipoEv === "CONNECTION_UPDATE") {
+      const st = String(data.state || data.status || "close");
+      const num = normalizarTelefono(data.wuid || data.instance?.ownerJid || "");
+      await pool.query(
+        "update public.wa_config set estado = $1, qr_base64 = case when $1 = 'open' then null else qr_base64 end, numero = coalesce(nullif($2, ''), numero), actualizado = now() where id = 1",
+        [st, num]
+      );
+      emitir({ tipo: "estado", estado: st, numero: num || undefined });
+      return;
+    }
+
+    if (tipoEv === "MESSAGES_UPDATE") {
+      const items = Array.isArray(data) ? data : [data];
+      for (const it of items) {
+        const msgId = it?.key?.id;
+        const stNum = Number(it?.update?.status ?? it?.status);
+        const est = stNum >= 4 ? "read" : stNum === 3 ? "delivered" : stNum === 2 ? "sent" : null;
+        if (msgId && est) {
+          const { rows } = await pool.query(
+            "update public.wa_mensajes set estado = $1 where wa_msg_id = $2 returning chat_jid, id",
+            [est, msgId]
+          );
+          if (rows[0]) emitir({ tipo: "ack", jid: rows[0].chat_jid, wa_msg_id: msgId, estado: est });
+        }
+      }
+      return;
+    }
+
+    if (tipoEv === "MESSAGES_UPSERT") {
+      const items = Array.isArray(data) ? data : [data];
+      for (const m of items) {
+        const key = m?.key || {};
+        let jid = String(key.remoteJidAlt || key.senderPn || key.remoteJid || "");
+        if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) continue;
+        if (jid.endsWith("@lid") && key.remoteJid && !key.remoteJid.endsWith("@lid")) jid = key.remoteJid;
+
+        const tel = normalizarTelefono(jid);
+        if (!jid.includes("@")) jid = `${tel}@s.whatsapp.net`;
+        const fromMe = Boolean(key.fromMe);
+        const waMsgId = key.id ? String(key.id) : null;
+        const parsed = textoDeMensaje(m.message || {});
+        if (!parsed.texto && parsed.tipo === "text" && !parsed.ubicacion) continue;
+
+        let mediaPath = null;
+        if (parsed.tipo === "image" || parsed.tipo === "audio") {
+          let b64 = m.message?.base64 || m.base64 || "";
+          if (!b64 && EVO_KEY) {
+            try {
+              const med = await evoFetch(`/chat/getBase64FromMediaMessage/${encodeURIComponent(EVO_INSTANCE)}`, {
+                method: "POST",
+                body: JSON.stringify({ message: { key, message: m.message }, convertToMp4: false }),
+              });
+              b64 = med?.base64 || "";
+            } catch (_) {}
+          }
+          if (b64) mediaPath = await guardarBase64Media(b64, parsed.mime || "image/jpeg");
+        }
+
+        const preview = parsed.texto || (parsed.tipo === "image" ? "📷 Imagen" : parsed.tipo === "audio" ? "🎤 Nota de voz" : "Mensaje");
+        const pushName = !fromMe && m.pushName ? String(m.pushName).slice(0, 80) : "";
+
+        const client = await pool.connect();
+        try {
+          await client.query("begin");
+          await client.query(
+            `insert into public.wa_chats (jid, telefono, nombre, ultimo_mensaje, ultimo_at, no_leidos, actualizado)
+             values ($1, $2, $3, $4, now(), $5, now())
+             on conflict (jid) do update set
+               telefono = excluded.telefono,
+               nombre = case when excluded.nombre <> '' then excluded.nombre else public.wa_chats.nombre end,
+               ultimo_mensaje = excluded.ultimo_mensaje,
+               ultimo_at = now(),
+               no_leidos = case when $6 then 0 else public.wa_chats.no_leidos + 1 end,
+               actualizado = now()`,
+            [jid, tel, pushName, preview.slice(0, 200), fromMe ? 0 : 1, fromMe]
+          );
+
+          const ins = await client.query(
+            `insert into public.wa_mensajes (chat_jid, wa_msg_id, direccion, tipo, texto, media_path, ubicacion, estado)
+             values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+             on conflict (wa_msg_id) do nothing
+             returning *`,
+            [jid, waMsgId, fromMe ? "out" : "in", parsed.tipo, parsed.texto || preview, mediaPath, parsed.ubicacion ? JSON.stringify(parsed.ubicacion) : null, fromMe ? "sent" : "ok"]
+          );
+          await client.query("commit");
+
+          if (ins.rows[0]) {
+            emitir({ tipo: "mensaje", jid, mensaje: ins.rows[0], fromMe });
+          }
+        } catch (err) {
+          await client.query("rollback").catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+    }
+  }
+
+  async function enviarTextoAChat({ jid, telefono, nombre, texto, creadoPor, pedidoId }) {
+    const destJid = jidDeTelefono(jid || telefono);
+    const num = normalizarTelefono(destJid);
+    if (!destJid || !num) throw Object.assign(new Error("Teléfono inválido para WhatsApp."), { status: 400 });
+    const msgTxt = String(texto || "").trim();
+    if (!msgTxt) throw Object.assign(new Error("Escribe un mensaje primero."), { status: 400 });
+
+    const evoRes = await evoFetch(`/message/sendText/${encodeURIComponent(EVO_INSTANCE)}`, {
+      method: "POST",
+      body: JSON.stringify({ number: num, text: msgTxt }),
+    });
+    const waMsgId = evoRes?.key?.id ? String(evoRes.key.id) : null;
+
+    const client = await pool.connect();
+    let msgRow;
+    try {
+      await client.query("begin");
+      await client.query(
+        `insert into public.wa_chats (jid, telefono, nombre, ultimo_mensaje, ultimo_at, no_leidos, ultimo_pedido_id, actualizado)
+         values ($1, $2, $3, $4, now(), 0, $5, now())
+         on conflict (jid) do update set
+           nombre = case when excluded.nombre <> '' then excluded.nombre else public.wa_chats.nombre end,
+           ultimo_mensaje = excluded.ultimo_mensaje,
+           ultimo_at = now(),
+           no_leidos = 0,
+           ultimo_pedido_id = coalesce($5, public.wa_chats.ultimo_pedido_id),
+           actualizado = now()`,
+        [destJid, num, String(nombre || "").slice(0, 80), msgTxt.slice(0, 200), pedidoId || null]
+      );
+      const { rows } = await client.query(
+        `insert into public.wa_mensajes (chat_jid, wa_msg_id, direccion, tipo, texto, estado, creado_por)
+         values ($1, $2, 'out', 'text', $3, 'sent', $4)
+         on conflict (wa_msg_id) do update set texto = excluded.texto returning *`,
+        [destJid, waMsgId, msgTxt, creadoPor || null]
+      );
+      msgRow = rows[0];
+      await client.query("commit");
+    } catch (err) {
+      await client.query("rollback").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    emitir({ tipo: "mensaje", jid: destJid, mensaje: msgRow, fromMe: true });
+    return { jid: destJid, mensaje: msgRow };
+  }
+
+  async function avisarEstadoSiAuto(eid, estado) {
+    try {
+      const { rows: cfg } = await pool.query("select estado, avisos_auto from public.wa_config where id = 1");
+      if (!cfg[0]?.avisos_auto || cfg[0]?.estado !== "open" || !EVO_KEY) return;
+      const { rows: ents } = await pool.query("select cliente, telefono from public.entregas where id = $1 limit 1", [eid]);
+      const e = ents[0];
+      const tel = normalizarTelefono(e?.telefono || "");
+      if (!tel || tel.length < 10) return;
+      const texto = estado === "en_camino"
+        ? `¡Hola ${e.cliente || ""}! Tu pedido #${eid} de Pa'l Antojo ya salió del local con el repartidor. 🛵`
+        : estado === "entregado"
+          ? `¡Gracias por tu compra! Tu pedido #${eid} fue entregado. ¡Buen provecho! 🥟`
+          : "";
+      if (!texto) return;
+      await enviarTextoAChat({ telefono: tel, nombre: e.cliente || "", texto, creadoPor: "sistema", pedidoId: eid });
+    } catch (_) {}
+  }
+
+  async function manejarWa(req, res, url) {
+    if (!url.pathname.startsWith("/api/wa/")) return false;
+
+    // 1. Webhook entrante desde Evolution API (red interna Docker)
+    if (req.method === "POST" && url.pathname === "/api/wa/webhook") {
+      const sec = req.headers["x-wa-secreto"] || url.searchParams.get("secreto") || "";
+      if (!igualSeguro(sec, webhookSecret)) return sendJson(res, 401, { message: "Secreto inválido." });
+      const ev = await readJsonBody(req, 8 * 1024 * 1024);
+      await procesarWebhook(ev);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 2. Todas las demás rutas exigen usuario autenticado
+    const user = extraerBearer(req);
+    if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
+
+    const { rol, esAdmin } = await conSesionPg(user, async (c) => {
+      const r = await c.query("select public.mi_rol() as rol, public.es_admin() as adm");
+      return { rol: r.rows[0]?.rol || null, esAdmin: Boolean(r.rows[0]?.adm) };
+    });
+    if (!rol) return sendJson(res, 403, { message: "Sin permiso para acceder a WhatsApp." });
+
+    // Stream SSE en tiempo real (usa fetch streaming con Authorization Bearer)
+    if (req.method === "GET" && url.pathname === "/api/wa/stream") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      res.write(`event: wa\ndata: ${JSON.stringify({ tipo: "hola" })}\n\n`);
+      suscriptores.add(res);
+      const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch (_) {} }, 25000);
+      req.on("close", () => { clearInterval(ping); suscriptores.delete(res); });
+      return true;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/wa/chats") {
+      const [{ rows: chats }, { rows: cfg }] = await Promise.all([
+        pool.query("select jid, telefono, nombre, ultimo_mensaje, ultimo_at, no_leidos, ultimo_pedido_id from public.wa_chats order by ultimo_at desc limit 150"),
+        pool.query("select estado, numero, avisos_auto, instancia from public.wa_config where id = 1"),
+      ]);
+      const c = cfg[0] || { estado: "close", numero: null, avisos_auto: false, instancia: EVO_INSTANCE };
+      return sendJson(res, 200, {
+        config: { estado: c.estado, numero: c.numero, avisos_auto: Boolean(c.avisos_auto), instancia: c.instancia, habilitado: Boolean(EVO_KEY) },
+        chats,
+      }, { "Cache-Control": "no-store" });
+    }
+
+    if (req.method === "GET" && url.pathname.startsWith("/api/wa/mensajes")) {
+      const jid = jidDeTelefono(url.searchParams.get("jid") || "");
+      if (!jid) return sendJson(res, 400, { message: "Falta el chat." });
+      if (url.searchParams.get("leer") === "1") {
+        await pool.query("update public.wa_chats set no_leidos = 0 where jid = $1 and no_leidos > 0", [jid]);
+      }
+      const { rows } = await pool.query(
+        "select id, chat_jid, wa_msg_id, direccion, tipo, texto, media_path, ubicacion, estado, creado_por, creado from public.wa_mensajes where chat_jid = $1 order by id desc limit 150",
+        [jid]
+      );
+      return sendJson(res, 200, { jid, mensajes: rows.reverse() }, { "Cache-Control": "no-store" });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/leer") {
+      const body = await readJsonBody(req, 16 * 1024);
+      const jid = jidDeTelefono(body.jid || "");
+      if (jid) await pool.query("update public.wa_chats set no_leidos = 0 where jid = $1", [jid]);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/enviar") {
+      const body = await readJsonBody(req, 128 * 1024);
+      const resEnv = await enviarTextoAChat({
+        jid: body.jid,
+        telefono: body.telefono,
+        nombre: body.nombre,
+        texto: body.texto,
+        creadoPor: user.email,
+        pedidoId: body.pedidoId || null,
+      });
+      return sendJson(res, 200, resEnv);
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/vincular") {
+      const body = await readJsonBody(req, 32 * 1024);
+      const jid = jidDeTelefono(body.jid || body.telefono || "");
+      const pid = String(body.pedidoId || "").trim().slice(0, 80);
+      if (jid && pid) {
+        await pool.query("update public.wa_chats set ultimo_pedido_id = $1, no_leidos = 0, actualizado = now() where jid = $2", [pid, jid]);
+        emitir({ tipo: "vinculado", jid, pedidoId: pid });
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === "GET" && url.pathname.startsWith("/api/wa/media/")) {
+      const nombre = decodeURIComponent(url.pathname.slice("/api/wa/media/".length));
+      const file = safeJoin(waDir, nombre);
+      if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        return sendJson(res, 404, { message: "Archivo no encontrado." });
+      }
+      const ext = path.extname(file).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "private, max-age=3600" });
+      fs.createReadStream(file).pipe(res);
+      return true;
+    }
+
+    if (url.pathname === "/api/wa/instancia") {
+      if (!esAdmin) return sendJson(res, 403, { message: "Solo Administración puede configurar la conexión WhatsApp." });
+      if (req.method === "GET") {
+        let evoInfo = null;
+        if (EVO_KEY) {
+          try { evoInfo = await evoFetch(`/instance/connectionState/${encodeURIComponent(EVO_INSTANCE)}`); } catch (_) {}
+          const st = evoInfo?.instance?.state;
+          if (st) await pool.query("update public.wa_config set estado = $1, qr_base64 = case when $1 = 'open' then null else qr_base64 end, actualizado = now() where id = 1", [st]);
+        }
+        const { rows } = await pool.query("select instancia, estado, qr_base64, numero, avisos_auto from public.wa_config where id = 1");
+        return sendJson(res, 200, { ...rows[0], habilitado: Boolean(EVO_KEY) }, { "Cache-Control": "no-store" });
+      }
+      if (req.method === "POST") {
+        const body = await readJsonBody(req, 32 * 1024);
+        if (body.accion === "avisos_auto") {
+          const on = Boolean(body.valor);
+          await pool.query("update public.wa_config set avisos_auto = $1, actualizado = now() where id = 1", [on]);
+          return sendJson(res, 200, { ok: true, avisos_auto: on });
+        }
+        if (body.accion === "desconectar") {
+          await evoFetch(`/instance/logout/${encodeURIComponent(EVO_INSTANCE)}`, { method: "DELETE" }).catch(() => {});
+          await pool.query("update public.wa_config set estado = 'close', qr_base64 = null, actualizado = now() where id = 1");
+          emitir({ tipo: "estado", estado: "close", qr_base64: null });
+          return sendJson(res, 200, { estado: "close", qr_base64: null });
+        }
+        // conectar / generar QR
+        const creado = await asegurarInstancia();
+        let qr = creado?.qrcode?.base64 || "";
+        let estado = creado?.instance?.state || "connecting";
+        if (!qr) {
+          const con = await evoFetch(`/instance/connect/${encodeURIComponent(EVO_INSTANCE)}`);
+          qr = con?.base64 || con?.code || "";
+          if (con?.instance?.state) estado = con.instance.state;
+        }
+        if (qr && !qr.startsWith("data:")) qr = qr.length > 200 ? "data:image/png;base64," + qr : qr;
+        await pool.query("update public.wa_config set estado = $1, qr_base64 = nullif($2, ''), actualizado = now() where id = 1", [estado, qr]);
+        const { rows } = await pool.query("select instancia, estado, qr_base64, numero, avisos_auto from public.wa_config where id = 1");
+        return sendJson(res, 200, { ...rows[0], habilitado: true });
+      }
+    }
+
+    return sendJson(res, 404, { message: "Ruta de WhatsApp no encontrada." });
+  }
+
+  return { manejarWa, avisarEstadoSiAuto };
+}
+
+module.exports = { crearModuloWa, textoDeMensaje, normalizarTelefono, jidDeTelefono };

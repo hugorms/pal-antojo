@@ -34,6 +34,10 @@ services:
       VAPID_PUBLICA: ${VAPID_PUBLICA:-BAy4t5Pa9p1yOlG-TMs-qkQDVF5nd8nFvvOwSFFMf5yZmszIIIjSu1km2qgfcYwd0YP3Onni4ub0_NWPxNvkWLw}
       VAPID_PRIVADA: ${VAPID_PRIVADA:-}
       VAPID_CONTACTO: ${VAPID_CONTACTO:-mailto:avisos@piramide.com.ve}
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-http://evolution-api:8080}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-palantojo}
+      EVOLUTION_WEBHOOK_SECRET: ${EVOLUTION_WEBHOOK_SECRET:-}
     volumes:
       - pal_antojo_media:/data/media
     networks:
@@ -52,9 +56,62 @@ services:
       - "traefik.http.middlewares.palantojo-https.redirectscheme.scheme=https"
       - "traefik.http.services.palantojo.loadbalancer.server.port=3000"
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - pal_antojo_redis:/data
+    networks:
+      - pal_antojo_int
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SERVER_TYPE: http
+      SERVER_PORT: "8080"
+      SERVER_URL: http://evolution-api:8080
+      AUTHENTICATION_TYPE: apikey
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-cambia_por_clave_evo}
+      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://${POSTGRES_USER:-palantojo}:${POSTGRES_PASSWORD:-palantojo_cambia_esta_clave}@postgres:5432/${POSTGRES_DB:-palantojo}?schema=evolution
+      DATABASE_CONNECTION_CLIENT_NAME: palantojo_evo
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis:6379/1
+      CACHE_REDIS_PREFIX_KEY: evolution
+      CACHE_REDIS_SAVE_INSTANCES: "true"
+      CACHE_LOCAL_ENABLED: "false"
+      DEL_INSTANCE: "false"
+      LANGUAGE: es
+      QRCODE_LIMIT: "30"
+    volumes:
+      - pal_antojo_evo_instances:/evolution/instances
+    networks:
+      - pal_antojo_int
+
 volumes:
   pal_antojo_pgdata:
   pal_antojo_media:
+  pal_antojo_redis:
+  pal_antojo_evo_instances:
 
 networks:
   pal_antojo_int:

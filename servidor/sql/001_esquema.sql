@@ -810,3 +810,43 @@ begin
   update public.entregas set liquidado = now(), actualizado = now() where repartidor = lower(quien) and estado = 'entregado' and liquidado is null;
   get diagnostics n = row_count; return n;
 end $$;
+
+-- WhatsApp integrado en Recibir (Evolution API en Docker + Dokploy)
+create table if not exists public.wa_config (
+  id int primary key default 1 check (id = 1),
+  instancia text not null default 'palantojo',
+  estado text not null default 'close',
+  qr_base64 text,
+  numero text,
+  avisos_auto boolean not null default false,
+  actualizado timestamptz not null default now()
+);
+insert into public.wa_config (id) values (1) on conflict (id) do nothing;
+
+create table if not exists public.wa_chats (
+  jid text primary key,
+  telefono text not null,
+  nombre text not null default '',
+  ultimo_mensaje text not null default '',
+  ultimo_at timestamptz not null default now(),
+  no_leidos int not null default 0,
+  ultimo_pedido_id text,
+  actualizado timestamptz not null default now()
+);
+create index if not exists wa_chats_ultimo on public.wa_chats (ultimo_at desc);
+
+create table if not exists public.wa_mensajes (
+  id bigserial primary key,
+  chat_jid text not null references public.wa_chats (jid) on delete cascade,
+  wa_msg_id text unique,
+  direccion text not null check (direccion in ('in', 'out')),
+  tipo text not null default 'text',
+  texto text not null default '',
+  media_path text,
+  ubicacion jsonb,
+  estado text not null default 'ok',
+  creado_por text,
+  creado timestamptz not null default now()
+);
+create index if not exists wa_mensajes_chat on public.wa_mensajes (chat_jid, id desc);
+

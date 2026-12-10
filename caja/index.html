@@ -406,6 +406,7 @@ main:has(> .invMenu) {padding-top:0}
 
 <script src="personal.js"></script>
 <script src="pantallas.js"></script>
+<script src="whatsapp.js"></script>
 <script src="../menu.js"></script>
 <script>
 "use strict";
@@ -639,7 +640,8 @@ function pintarTabs() {
   const vis = tabsVisibles();
   if (!vis.some(t => t[0] === tab)) { tab = tabPermitida("nuevo") ? "nuevo" : vis[0][0]; LS.set("pa.tab", tab); }
   const hoy = ahoraCaracas().fecha, lista = pedidosDe(hoy);
-  const n = { cocina: lista.filter(p => p.estado === "cocina" || p.estado === "listo").length,
+  const n = { nuevo: (window.PA_WA && PA_WA.activo() ? PA_WA.noLeidos() : 0),
+    cocina: lista.filter(p => p.estado === "cocina" || p.estado === "listo").length,
     banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0), delivery: dlvPendientes(),
     ajustes: nuevaVersion ? 1 : 0 };
   let grupo = "";
@@ -792,6 +794,9 @@ function usdDe(x) {
 function guardarBorrador() { LS.set("pa.borrador", borrador); }
 
 function pNuevo() {
+  if (!borrador && window.PA_WA && PA_WA.activo()) {
+    return `${!tasaHoy() ? `<p class="msg w" style="margin-bottom:10px">Falta la tasa del día arriba. Sin ella no se pueden revisar los pagos en Bs.</p>` : ""}${PA_WA.renderRecibir()}`;
+  }
   if (!borrador) return `
     <section class="drop" id="drop">
       <h2>Recibir un pedido pagado</h2>
@@ -1236,7 +1241,10 @@ $("#main").addEventListener("click", e => {
     if (a === "guardar") return guardarPedido();
     guardarBorrador(); pintar(); return;
   }
-  if (a === "listo") cambiarEstado(b.dataset.id, p => p.estado = "listo");
+  if (a === "listo") {
+    cambiarEstado(b.dataset.id, p => p.estado = "listo");
+    if (window.PA_WA && PA_WA.avisosAuto()) PA_WA.avisarPedido(b.dataset.id, "listo");
+  }
   if (a === "entregar") cambiarEstado(b.dataset.id, p => { vivos(p).forEach(x => x.cobrado = true); p.estado = "entregado"; });
   if (a === "editar" || a === "devolver") { const p = pedidos[b.dataset.id]; if (p) abrirBorrador(p, a); return; }
   if (a === "imprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
@@ -1349,7 +1357,9 @@ function guardarPedido() {
     p.devuelto = true; p.merma = b.merma; p.estado = "devuelto";
   } else if (anterior) { p.cambio = (anterior.cambio || 0) + 1; if (p.estado === "entregado") p.estado = "cocina"; }
   p.impreso = false; p.rev = (anterior ? anterior.rev || 0 : 0) + 1; p.actualizado = Date.now();
+  const waJid = b.waJid;
   if (!registrarPedido(p, { "pa.borrador": null })) return;
+  if (waJid && window.PA_WA) PA_WA.vincular(waJid, p.id);
   borrador = null; capturas = []; limpiarCompartidos();
   toast(b.modo === "devolver" ? `${p.id} devuelto.` : anterior ? `${p.id} cambiado.` : `${p.id} registrado.`);
   if (cfg.imprime && b.modo !== "devolver") imprimir([p]);
@@ -1381,6 +1391,7 @@ function pedidoCard(p) {
     ${p.estado === "devuelto" ? "" : `<div class="acts">
       ${p.estado === "cocina" ? `<button class="btn brand" data-a="listo" data-id="${esc(p.id)}">Listo</button>` : ""}
       ${p.estado === "listo" ? `<button class="btn" data-a="entregar" data-id="${esc(p.id)}">${pc > 0.01 ? (p.entrega === "Delivery" ? "Llegó el mototaxi · cobrado" : "Cobrado y entregado") : "Entregado"}</button>` : ""}
+      ${p.telefono && window.PA_WA && PA_WA.activo() && (p.estado === "cocina" || p.estado === "listo") ? `<button class="btn ghost" data-wa="avisarPed" data-id="${esc(p.id)}" data-est="${esc(p.estado)}">💬 Avisar</button>` : ""}
       <button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button>
       <button class="btn ghost" data-a="editar" data-id="${esc(p.id)}">Cambiar</button>
       <button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button></div>`}
@@ -2031,7 +2042,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v49";
+const APP_VERSION = "v50";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2317,6 +2328,7 @@ function pAjustes() {
     <p class="note" id="cfgMsg"></p>
   </section>
   ${bloqueUsuarios}
+  ${window.PA_WA ? PA_WA.ajustesHTML() : ""}
   ${bloquesAdmin}
   </div>`;
 }
@@ -2927,9 +2939,11 @@ window.addEventListener("pa-sesion", e => {
 function agregarImagen(file) { if (!file || !file.type.startsWith("image/")) return false; capturas.push(URL.createObjectURL(file)); return true; }
 document.addEventListener("paste", e => {
   if (tab !== "nuevo") return;
+  const enWaCampo = !!e.target.closest?.(".waWrap input, .waWrap textarea");
   const items = [...(e.clipboardData?.items || [])];
   const img = items.find(i => i.type.startsWith("image/"));
-  if (img) { e.preventDefault(); agregarImagen(img.getAsFile()); pintar(); toast("Capture agregado."); return; }
+  if (img && !enWaCampo) { e.preventDefault(); agregarImagen(img.getAsFile()); pintar(); toast("Capture agregado."); return; }
+  if (enWaCampo) return;
   const t = e.clipboardData?.getData("text/plain") || "";
   if (!borrador && /ID de venta|PEDIDO/i.test(t) && e.target.id !== "pegar") { e.preventDefault(); leerTexto(t); }
   else if (!borrador && e.target.id === "pegar" && /ID de venta|PEDIDO/i.test(t)) { setTimeout(() => leerTexto($("#pegar").value), 0); }

@@ -11,6 +11,7 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { drenarColaPush } = require("./push");
+const { crearModuloWa } = require("./wa");
 
 const PORT = Number(process.env.PORT || 3000);
 const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, ".."));
@@ -31,6 +32,8 @@ const MIME = {
   ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".ogg": "audio/ogg",
+  ".mp3": "audio/mpeg",
 };
 
 const CSP = [
@@ -39,6 +42,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "connect-src 'self' https://ve.dolarapi.com",
   "frame-src 'self'",
   "frame-ancestors 'self'",
@@ -72,6 +76,17 @@ const JWT_SECRET = obtenerJwtSecret();
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || "postgres://palantojo:palantojo@postgres:5432/palantojo",
   max: 15,
+});
+
+const moduloWa = crearModuloWa({
+  pool,
+  dataDir: DATA_DIR,
+  extraerBearer,
+  conSesionPg,
+  readJsonBody,
+  sendJson,
+  safeJoin,
+  MIME,
 });
 
 function headersSeguridad(reqPath) {
@@ -442,6 +457,9 @@ async function manejarRest(req, res, url) {
     if (DELIVERY_PUSH_RPCS.has(fnName)) {
       drenarColaPush(pool).catch(() => {});
     }
+    if (fnName === "dlv_avance" && resultado === true && (body.paso === "en_camino" || body.paso === "entregado")) {
+      moduloWa.avisarEstadoSiAuto(body.eid, body.paso).catch(() => {});
+    }
     return sendJson(res, 200, resultado);
   }
 
@@ -567,6 +585,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, servidor: "pal-antojo" });
     }
     if (await manejarAuth(req, res, url)) return;
+    if (await moduloWa.manejarWa(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
     if (await manejarStorage(req, res, url)) return;
     if (servirEstatico(req, res, url)) return;
