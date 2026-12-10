@@ -946,7 +946,9 @@ function leerTexto(t) {
 
 // ---------- Vender: venta de mostrador como una factura simple (agregar → cobrar → listo) ----------
 // Los productos salen del mismo menú del enlace: el publicado desde el panel (menu.json) o menu.js
-const MENU_URL = "https://ymzwomnzjfxznmpdouad.supabase.co/storage/v1/object/public/menu/menu.json";
+const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
+const SB_URL = ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co", SB_KEY = "sb_publishable_DMUusZtVlluniqfi0nrVxQ_pljUvIk5";
+const MENU_URL = `${SB_URL}/storage/v1/object/public/menu/menu.json`;
 const menuOk = m => Array.isArray(m) && m.length > 0 && m.every(c => c && c.cat && Array.isArray(c.items));
 const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Array.isArray(v) ? v.map(limpiarMenu)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
@@ -2029,7 +2031,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v48";
+const APP_VERSION = "v49";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2156,10 +2158,14 @@ async function usrGuardarForm(btn) {
   const email = ($("#usr-email")?.value || "").trim().toLowerCase();
   const nombre = ($("#usr-nombre")?.value || "").trim();
   const rol = $("#usr-rol")?.value || "caja";
+  const clave = ($("#usr-clave")?.value || "").trim();
   if (!email) { toast("Escribe el correo del usuario."); return; }
+  if (clave && clave.length < 6) { toast("La contraseña inicial debe tener al menos 6 caracteres."); return; }
   if (btn) btn.disabled = true;
   try {
-    const d = await usrRpc("usuarios_guardar", { p_email: email, p_nombre: nombre, p_rol: rol, p_activo: true });
+    const body = { p_email: email, p_nombre: nombre, p_rol: rol, p_activo: true };
+    if (clave) body.p_clave = clave;
+    const d = await usrRpc("usuarios_guardar", body);
     if (Array.isArray(d)) { usrLista = d; LS.set("pa.usuarios", d); usrError = ""; }
     toast("Usuario y permiso guardados.");
     pintar();
@@ -2244,7 +2250,7 @@ function pAjustes() {
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
     <div class="usrLista">${(usrLista || []).map(u => {
       const est = !u.tiene_cuenta
-        ? (u.pendiente_confirmar ? "⚠️ Falta activar Auto Confirm en Supabase › Users" : "⚠️ Falta crear usuario en Supabase › Add user")
+        ? (ES_LOCAL ? "⚠️ Falta contraseña inicial · ponla abajo al guardar" : u.pendiente_confirmar ? "⚠️ Falta activar Auto Confirm en Supabase › Users" : "⚠️ Falta crear usuario en Supabase › Add user")
         : u.clave_lista === false ? "✓ Usuario listo · pendiente de crear su clave al entrar"
         : "✓ Cuenta activa";
       return `<article class="usrFila">
@@ -2262,9 +2268,12 @@ function pAjustes() {
         <label class="ancho">Correo<input id="usr-email" type="email" autocomplete="off" placeholder="ej. encargado@palantojo.com"></label>
         <label>Nombre<input id="usr-nombre" autocomplete="off" placeholder="Ej. Manuel"></label>
         <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
+        ${ES_LOCAL ? `<label class="ancho">Contraseña inicial (para usuario nuevo o restablecer)<input id="usr-clave" type="text" autocomplete="off" minlength="6" placeholder="Mínimo 6 caracteres (opcional si ya tiene)"></label>` : ""}
       </div>
       <div class="acts" style="margin-top:8px"><button class="btn brand" data-a="usrGuardar">Guardar usuario</button><button class="btn ghost" data-a="usrRecargar">Actualizar lista</button></div>
-      <p class="hint" style="margin-top:8px">Si es un usuario nuevo: crea su correo en <b>Supabase › Authentication › Users › Add user</b> (con clave temporal y <b>Auto Confirm</b>), y guárdalo aquí. Al entrar por primera vez, la app le pedirá crear su contraseña personal.</p>
+      <p class="hint" style="margin-top:8px">${ES_LOCAL
+        ? "Para un usuario nuevo pon su correo, nombre, permiso y una contraseña inicial arriba. Al entrar por primera vez, la app le pedirá crear su contraseña personal."
+        : "Si es un usuario nuevo: crea su correo en <b>Supabase › Authentication › Users › Add user</b> (con clave temporal y <b>Auto Confirm</b>), y guárdalo aquí. Al entrar por primera vez, la app le pedirá crear su contraseña personal."}</p>
     </details>
   </section>` : "";
   const bloquesAdmin = admin ? `<section class="card"><h3>💾 Datos guardados aquí</h3>
@@ -2379,7 +2388,6 @@ async function traerHistorialCompleto(btn) {
 // Con la base de datos blindada (base-de-datos/3-seguridad.sql) se entra con el usuario de la tienda y guardar compara la rev:
 // si otro equipo guardó algo más nuevo, la base de datos lo devuelve y aquí se unen los dos cambios, sin perder ninguno.
 // Mientras no se corra ese SQL, sigue funcionando como antes con la clave de la tienda.
-const SB_URL = "https://ymzwomnzjfxznmpdouad.supabase.co", SB_KEY = "sb_publishable_DMUusZtVlluniqfi0nrVxQ_pljUvIk5";
 const BASE_REG = SB_URL + "/rest/v1/registros";
 // Módulos en archivo aparte (ej. personal.js) registran aquí sus registros: { es(id), fija(id), todos, dato(id), poner(id, d), unir(...), respaldo() }
 const EXTRA = window.PA_EXTRA || [];

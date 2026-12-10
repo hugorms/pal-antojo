@@ -1,0 +1,11 @@
+.git
+.gitignore
+.vercelignore
+.github
+base-de-datos
+android-caja
+servidor/node_modules
+servidor/data
+.env
+*.apk
+README.md

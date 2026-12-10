@@ -180,7 +180,8 @@ details summary { cursor: pointer; font-weight: 800; }
 <script src="./cuenta.js"></script>
 <script>
 // ---------- conexión ----------
-const SB_URL = "https://ymzwomnzjfxznmpdouad.supabase.co", SB_KEY = "sb_publishable_DMUusZtVlluniqfi0nrVxQ_pljUvIk5";
+const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
+const SB_URL = ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co", SB_KEY = "sb_publishable_DMUusZtVlluniqfi0nrVxQ_pljUvIk5";
 // Llave pública de los avisos (Web Push). La privada está solo en Supabase (Edge Functions > Secrets).
 const VAPID_PUBLICA = "BAy4t5Pa9p1yOlG-TMs-qkQDVF5nd8nFvvOwSFFMf5yZmszIIIjSu1km2qgfcYwd0YP3Onni4ub0_NWPxNvkWLw";
 const $ = s => document.querySelector(s);
@@ -594,7 +595,7 @@ document.addEventListener("visibilitychange", async () => {
   if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); pintar(); } catch (_) { }
 });
 window.addEventListener("online", latido);
-const DLV_VERSION = "v13";
+const DLV_VERSION = "v14";
 let nuevaVerDlv = "", avisoOcultoDlv = "", avisoNatDlv = "", actualizandoDlv = false;
 function pintarAvisoVersionDlv() {
   const b = $("#avisoApp"); if (!b) return;

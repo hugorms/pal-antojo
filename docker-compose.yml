@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-palantojo}
+      POSTGRES_USER: ${POSTGRES_USER:-palantojo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-palantojo_cambia_esta_clave}
+    volumes:
+      - pal_antojo_pgdata:/var/lib/postgresql/data
+    networks:
+      - pal_antojo_int
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-palantojo} -d ${POSTGRES_DB:-palantojo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgres://${POSTGRES_USER:-palantojo}:${POSTGRES_PASSWORD:-palantojo_cambia_esta_clave}@postgres:5432/${POSTGRES_DB:-palantojo}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administración}
+      VAPID_PUBLICA: ${VAPID_PUBLICA:-BAy4t5Pa9p1yOlG-TMs-qkQDVF5nd8nFvvOwSFFMf5yZmszIIIjSu1km2qgfcYwd0YP3Onni4ub0_NWPxNvkWLw}
+      VAPID_PRIVADA: ${VAPID_PRIVADA:-}
+      VAPID_CONTACTO: ${VAPID_CONTACTO:-mailto:avisos@piramide.com.ve}
+    volumes:
+      - pal_antojo_media:/data/media
+    networks:
+      - pal_antojo_int
+      - dokploy-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.palantojo.rule=Host(`${APP_DOMAIN:-palantojo.piramide.com.ve}`)"
+      - "traefik.http.routers.palantojo.entrypoints=websecure"
+      - "traefik.http.routers.palantojo.tls=true"
+      - "traefik.http.routers.palantojo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.palantojo-http.rule=Host(`${APP_DOMAIN:-palantojo.piramide.com.ve}`)"
+      - "traefik.http.routers.palantojo-http.entrypoints=web"
+      - "traefik.http.routers.palantojo-http.middlewares=palantojo-https"
+      - "traefik.http.middlewares.palantojo-https.redirectscheme.scheme=https"
+      - "traefik.http.services.palantojo.loadbalancer.server.port=3000"
+
+volumes:
+  pal_antojo_pgdata:
+  pal_antojo_media:
+
+networks:
+  pal_antojo_int:
+  dokploy-network:
+    external: true

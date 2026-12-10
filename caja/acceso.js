@@ -10,7 +10,8 @@
   const TEXTO = DS.texto || "Solo para el equipo de la tienda. Entra con tu correo y contraseña.";
   // data-registro="1": la pantalla trae "Crear mi cuenta" (la usa la app de repartidores; la cuenta nueva queda esperando que el dueño la apruebe)
   const REGISTRO = DS.registro === "1";
-  const SB_URL = "https://ymzwomnzjfxznmpdouad.supabase.co";
+  const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
+  const SB_URL = ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co";
   const CLAVE = "sb_publishable_DMUusZtVlluniqfi0nrVxQ_pljUvIk5";
   const KEY = "pa.admin.ses";
   const leer = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } };

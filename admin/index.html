@@ -186,7 +186,8 @@ if (window.top === window.self) addEventListener("DOMContentLoaded", () => {
   const v = document.createElement("a"); v.className = "btn peq"; v.href = "../caja/"; v.textContent = "← Volver a la app";
   document.querySelector("header .wrap").prepend(v);
 });
-const SB_URL = "https://ymzwomnzjfxznmpdouad.supabase.co";
+const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
+const SB_URL = ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co";
 const SB_PUBLICA = "sb_publishable_DMUusZtVlluniqfi0nrVxQ_pljUvIk5";
 const BUCKET = "menu";
 const $ = s => document.querySelector(s);

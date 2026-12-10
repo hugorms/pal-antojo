@@ -319,7 +319,8 @@ const DELIVERY = { base: 1, kmBase: 3, porKm: 0.25, kmMax: 10, calles: 1.3 };
 
 // El menú se edita en el panel (/admin/) y se publica como menu.json en Supabase.
 // Mientras no carga (o si falla) se usa el último que vio este teléfono, o el menú base de menu.js.
-const MENU_URL = "https://ymzwomnzjfxznmpdouad.supabase.co/storage/v1/object/public/menu/menu.json";
+const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
+const MENU_URL = (ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co") + "/storage/v1/object/public/menu/menu.json";
 let MENU = { dia: [], noche: [] };
 // Lo que se vende de día y de noche (bebidas, café, postres) se puede pedir a cualquier hora
 const siempre = g => g.turnos.includes("dia") && g.turnos.includes("noche");

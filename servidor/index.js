@@ -1,0 +1,638 @@
+// Servidor HTTP/API completo de Pa'l Antojo para Docker / Dokploy
+// Implementa /auth/v1/*, /rest/v1/*, /storage/v1/object/*, Web Push y archivos estáticos
+// manteniendo compatibilidad total con caja/, delivery/, admin/, pantalla/ y la carta pública.
+"use strict";
+
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { Pool } = require("pg");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const { drenarColaPush } = require("./push");
+
+const PORT = Number(process.env.PORT || 3000);
+const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, ".."));
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "data"));
+const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
+const TOKEN_TTL_SEC = 3600;
+const REFRESH_TTL_MS = 30 * 864e5;
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://ve.dolarapi.com",
+  "frame-src 'self'",
+  "frame-ancestors 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+const STATIC_ROOTS = new Set(["index.html", "menu.js", "admin", "app", "caja", "delivery", "pantalla"]);
+const ALLOWED_MIME_MEDIA = new Set(["application/json", "image/jpeg", "image/png", "image/webp"]);
+
+fs.mkdirSync(path.join(DATA_DIR, "menu"), { recursive: true });
+fs.mkdirSync(path.join(DATA_DIR, "facturas"), { recursive: true });
+
+function obtenerJwtSecret() {
+  const env = (process.env.JWT_SECRET || "").trim();
+  if (env.length >= 16) return env;
+  const archivo = path.join(DATA_DIR, ".jwt_secret");
+  try {
+    const guardado = fs.readFileSync(archivo, "utf8").trim();
+    if (guardado.length >= 32) return guardado;
+  } catch (_) {}
+  const nuevo = crypto.randomBytes(48).toString("hex");
+  fs.writeFileSync(archivo, nuevo, { mode: 0o600 });
+  return nuevo;
+}
+const JWT_SECRET = obtenerJwtSecret();
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL || "postgres://palantojo:palantojo@postgres:5432/palantojo",
+  max: 15,
+});
+
+function headersSeguridad(reqPath) {
+  const h = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()",
+  };
+  if (reqPath === "/caja/sw.js" || reqPath === "/delivery/sw.js" || reqPath === "/pantalla/sw.js") {
+    h["Cache-Control"] = "no-cache";
+  }
+  return h;
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(data));
+}
+
+function safeJoin(base, rel) {
+  const clean = String(rel || "").replace(/^\/+/, "");
+  if (!clean || clean.includes("\0") || clean.includes("\\")) return null;
+  const full = path.resolve(base, clean);
+  if (full !== base && !full.startsWith(base + path.sep)) return null;
+  return full;
+}
+
+function readRawBody(req, maxBytes = MAX_MEDIA_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(Object.assign(new Error("Archivo o petición demasiado grande."), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+async function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
+  const buf = await readRawBody(req, maxBytes);
+  if (!buf.length) return {};
+  try {
+    return JSON.parse(buf.toString("utf8"));
+  } catch {
+    throw Object.assign(new Error("JSON inválido."), { status: 400 });
+  }
+}
+
+function extraerBearer(req) {
+  const auth = req.headers.authorization || "";
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (!m) return null;
+  try {
+    const dec = jwt.verify(m[1], JWT_SECRET);
+    if (!dec || !dec.sub || !dec.email) return null;
+    return { uid: String(dec.sub), email: String(dec.email).toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+async function conSesionPg(user, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    if (user) {
+      await client.query("select set_config('app.uid', $1, true), set_config('app.email', $2, true)", [user.uid, user.email]);
+    } else {
+      await client.query("select set_config('app.uid', '', true), set_config('app.email', '', true)");
+    }
+    const res = await fn(client);
+    await client.query("commit");
+    return res;
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function emitirSesion(client, userRow) {
+  const access_token = jwt.sign(
+    { sub: userRow.id, email: userRow.email, role: "authenticated" },
+    JWT_SECRET,
+    { expiresIn: TOKEN_TTL_SEC }
+  );
+  const refresh_token = crypto.randomBytes(36).toString("base64url");
+  await client.query(
+    "insert into auth_local.refresh_tokens (token, user_id, expira) values ($1, $2, now() + $3 * interval '1 millisecond')",
+    [refresh_token, userRow.id, REFRESH_TTL_MS]
+  );
+  return {
+    access_token,
+    token_type: "bearer",
+    expires_in: TOKEN_TTL_SEC,
+    refresh_token,
+    user: { id: userRow.id, email: userRow.email },
+  };
+}
+
+function statusPorErrorPg(err) {
+  if (err && err.code === "42501") return 403;
+  if (err && (err.code === "22023" || err.code === "P0001" || err.code === "23514")) return 400;
+  return err?.status || 500;
+}
+
+// Listado estricto de funciones RPC permitidas y firma de argumentos esperada
+const ALLOWED_RPCS = {
+  mi_rol: { args: [] },
+  rol_actual: { sql: "mi_rol", args: [] },
+  puede_entrar: { args: [] },
+  es_admin: { args: [] },
+  es_encargado_o_admin: { args: [] },
+  dlv_puedo_entrar: { args: [] },
+  estado_clave: { args: [] },
+  registrar_cambio_clave: { args: [] },
+  guardar_registros: { args: ["filas"], cast: ["jsonb"] },
+  personal_turnos: { args: [] },
+  usuarios_lista: { args: [] },
+  usuarios_guardar: { args: ["p_email", "p_nombre", "p_rol", "p_activo"], cast: ["text", "text", "text", "boolean"] },
+  usuarios_quitar: { args: ["p_email"], cast: ["text"] },
+  dlv_pedir: { args: ["p"], cast: ["jsonb"] },
+  dlv_cancelar: { args: ["eid"], cast: ["text"] },
+  dlv_tablero: { args: ["dias"], cast: ["int"], defaults: { dias: 35 } },
+  dlv_liquidar: { args: ["quien"], cast: ["text"] },
+  dlv_guardar_repartidor: { args: ["p"], cast: ["jsonb"] },
+  dlv_borrar_repartidor: { args: ["quien"], cast: ["text"] },
+  dlv_quien_soy: { args: [] },
+  dlv_registrarme: { args: ["p"], cast: ["jsonb"] },
+  dlv_yo: { args: ["p"], cast: ["jsonb"], defaults: { p: {} } },
+  dlv_aceptar: { args: ["eid"], cast: ["text"] },
+  dlv_rechazar: { args: ["eid"], cast: ["text"] },
+  dlv_avance: { args: ["eid", "paso", "efectivo"], cast: ["text", "text", "numeric"], defaults: { efectivo: null } },
+  dlv_push: { args: ["sub"], cast: ["jsonb"] },
+  dlv_billetera: { args: ["accion", "p"], cast: ["text", "jsonb"], defaults: { accion: "ver", p: {} } },
+  dlv_retiros_caja: { args: [] },
+  dlv_pagar_retiro: { args: ["solicitud"], cast: ["uuid"] },
+};
+
+const DELIVERY_PUSH_RPCS = new Set(["dlv_pedir", "dlv_cancelar", "dlv_rechazar", "dlv_avance", "dlv_yo", "dlv_tablero"]);
+
+async function manejarAuth(req, res, url) {
+  if (req.method === "POST" && url.pathname === "/auth/v1/token") {
+    const grant = url.searchParams.get("grant_type");
+    const body = await readJsonBody(req, 64 * 1024);
+
+    if (grant === "password") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      if (!email || !password) {
+        return sendJson(res, 400, { error: "invalid_grant", error_code: "invalid_credentials", msg: "Correo o contraseña incorrectos." });
+      }
+      const { rows } = await pool.query("select * from auth_local.users where email = $1 limit 1", [email]);
+      const u = rows[0];
+      const hashOk = u && await bcrypt.compare(password, u.encrypted_password).catch(() => false);
+      if (!u || !hashOk) {
+        return sendJson(res, 400, { error: "invalid_grant", error_code: "invalid_credentials", msg: "Correo o contraseña incorrectos." });
+      }
+      if (!u.email_confirmed_at || (u.banned_until && new Date(u.banned_until) >= new Date())) {
+        return sendJson(res, 403, { error: "access_denied", msg: "Este usuario no está activo." });
+      }
+      const ses = await conSesionPg(null, (c) => emitirSesion(c, u));
+      return sendJson(res, 200, ses);
+    }
+
+    if (grant === "refresh_token") {
+      const rt = String(body.refresh_token || "").trim();
+      if (!rt) return sendJson(res, 400, { error: "invalid_grant", msg: "Sesión expirada." });
+      const ses = await conSesionPg(null, async (c) => {
+        const { rows } = await c.query(
+          "delete from auth_local.refresh_tokens where token = $1 and expira > now() returning user_id",
+          [rt]
+        );
+        if (!rows.length) return null;
+        const { rows: ur } = await c.query(
+          "select * from auth_local.users where id = $1 and email_confirmed_at is not null and (banned_until is null or banned_until < now())",
+          [rows[0].user_id]
+        );
+        if (!ur.length) return null;
+        return emitirSesion(c, ur[0]);
+      });
+      if (!ses) return sendJson(res, 400, { error: "invalid_grant", msg: "Sesión expirada. Vuelve a entrar." });
+      return sendJson(res, 200, ses);
+    }
+
+    return sendJson(res, 400, { error: "unsupported_grant_type", msg: "Tipo de acceso no soportado." });
+  }
+
+  if (req.method === "POST" && url.pathname === "/auth/v1/signup") {
+    const body = await readJsonBody(req, 64 * 1024);
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return sendJson(res, 400, { msg: "Escribe un correo válido." });
+    }
+    if (password.length < 6) {
+      return sendJson(res, 422, { error_code: "weak_password", msg: "La contraseña debe tener al menos 6 caracteres." });
+    }
+    const ses = await conSesionPg(null, async (c) => {
+      const { rows: equipo } = await c.query(
+        "select 1 from public.administradores where lower(email) = $1 union all select 1 from public.personal where lower(email) = $1 limit 1",
+        [email]
+      );
+      if (equipo.length) {
+        throw Object.assign(new Error("Ese correo es del equipo de la tienda. Pide tu clave al dueño."), { status: 403 });
+      }
+      const { rows: prev } = await c.query("select 1 from auth_local.users where email = $1 limit 1", [email]);
+      if (prev.length) {
+        throw Object.assign(new Error("User already registered"), { status: 400 });
+      }
+      const hash = await bcrypt.hash(password, 10);
+      const { rows: ins } = await c.query(
+        "insert into auth_local.users (email, encrypted_password, email_confirmed_at) values ($1, $2, now()) returning *",
+        [email, hash]
+      );
+      return emitirSesion(c, ins[0]);
+    });
+    return sendJson(res, 200, ses);
+  }
+
+  if (req.method === "PUT" && url.pathname === "/auth/v1/user") {
+    const user = extraerBearer(req);
+    if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
+    const body = await readJsonBody(req, 32 * 1024);
+    const nueva = String(body.password || "");
+    if (nueva.length < 6) {
+      return sendJson(res, 422, { error_code: "weak_password", msg: "Usa al menos 6 caracteres." });
+    }
+    await conSesionPg(user, async (c) => {
+      const { rows } = await c.query("select encrypted_password from auth_local.users where id = $1 and email = $2", [user.uid, user.email]);
+      if (!rows.length) throw Object.assign(new Error("Sesión no válida."), { status: 401 });
+      if (await bcrypt.compare(nueva, rows[0].encrypted_password).catch(() => false)) {
+        throw Object.assign(new Error("La nueva es igual a la actual."), { status: 422, error_code: "same_password" });
+      }
+      const hash = await bcrypt.hash(nueva, 10);
+      await c.query("update auth_local.users set encrypted_password = $1, actualizado = now() where id = $2", [hash, user.uid]);
+    });
+    return sendJson(res, 200, { id: user.uid, email: user.email });
+  }
+
+  return false;
+}
+
+function parseRegistrosOr(rawOr) {
+  if (!rawOr) return null;
+  const inner = rawOr.trim().replace(/^\(/, "").replace(/\)$/, "");
+  if (!inner) return null;
+  const conds = [];
+  const params = [];
+  for (const part of inner.split(",")) {
+    const p = part.trim();
+    if (p.startsWith("id.eq.")) {
+      params.push(p.slice(6));
+      conds.push(`id = $${params.length}`);
+    } else if (p.startsWith("id.like.")) {
+      const pat = p.slice(8).replace(/\*/g, "%");
+      params.push(pat);
+      conds.push(`id like $${params.length}`);
+    }
+  }
+  return conds.length ? { sql: `(${conds.join(" or ")})`, params } : null;
+}
+
+async function manejarRest(req, res, url) {
+  const user = extraerBearer(req);
+  if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
+
+  if (req.method === "GET" && url.pathname === "/rest/v1/registros") {
+    const actGt = url.searchParams.get("actualizado") || "";
+    const orRaw = url.searchParams.get("or") || "";
+    const orderRaw = url.searchParams.get("order") || "actualizado.asc";
+    const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 1000) || 1000, 1), 1000);
+    const offset = Math.max(Number(url.searchParams.get("offset") || 0) || 0, 0);
+
+    const rows = await conSesionPg(user, async (c) => {
+      const { rows: authRows } = await c.query("select public.mi_rol() as rol");
+      const rol = authRows[0] && authRows[0].rol;
+      if (!rol) throw Object.assign(new Error("Sin permiso."), { status: 403 });
+
+      const params = [rol];
+      const where = ["public.rol_puede_ver_registro($1, id)"];
+
+      if (actGt.startsWith("gt.")) {
+        params.push(actGt.slice(3));
+        where.push(`actualizado > $${params.length}::timestamptz`);
+      }
+      const parsedOr = parseRegistrosOr(orRaw);
+      if (parsedOr) {
+        const offsetParams = parsedOr.params.map((_, i) => `$${params.length + i + 1}`);
+        let idx = 0;
+        const sqlReindexed = parsedOr.sql.replace(/\$\d+/g, () => offsetParams[idx++]);
+        params.push(...parsedOr.params);
+        where.push(sqlReindexed);
+      }
+
+      const orderCol = orderRaw.startsWith("id.") ? "id" : "actualizado";
+      const orderDir = orderRaw.endsWith(".desc") ? "desc" : "asc";
+      params.push(limit, offset);
+
+      const q = `select id, datos, actualizado from public.registros
+                 where ${where.join(" and ")}
+                 order by ${orderCol} ${orderDir}
+                 limit $${params.length - 1} offset $${params.length}`;
+      const r = await c.query(q, params);
+      return r.rows;
+    });
+    return sendJson(res, 200, rows, { "Cache-Control": "no-store" });
+  }
+
+  if (req.method === "POST" && url.pathname.startsWith("/rest/v1/rpc/")) {
+    const fnName = url.pathname.slice("/rest/v1/rpc/".length);
+    const spec = ALLOWED_RPCS[fnName];
+    if (!spec) return sendJson(res, 404, { message: `Función desconocida: ${fnName}` });
+
+    const body = await readJsonBody(req, 4 * 1024 * 1024);
+
+    // Al guardar un usuario nuevo desde Ajustes en modo propio, crear su acceso inicial si se pasó p_clave (o clave temporal)
+    let resultado = await conSesionPg(user, async (c) => {
+      if (fnName === "usuarios_guardar" && body.p_email) {
+        const correo = String(body.p_email || "").trim().toLowerCase();
+        const { rows: admCheck } = await c.query("select public.es_admin() as ok");
+        if (admCheck[0]?.ok) {
+          const claveInicial = String(body.p_clave || "").trim();
+          const { rows: existeAuth } = await c.query("select id from auth_local.users where email = $1 limit 1", [correo]);
+          if (!existeAuth.length && claveInicial.length >= 6) {
+            const hash = await bcrypt.hash(claveInicial, 10);
+            await c.query(
+              "insert into auth_local.users (email, encrypted_password, email_confirmed_at) values ($1, $2, now()) on conflict (email) do nothing",
+              [correo, hash]
+            );
+          } else if (existeAuth.length && claveInicial.length >= 6) {
+            const hash = await bcrypt.hash(claveInicial, 10);
+            await c.query("update auth_local.users set encrypted_password = $1, actualizado = now() where email = $2", [hash, correo]);
+          }
+        }
+      }
+
+      const sqlName = spec.sql || fnName;
+      const placeholders = spec.args.map((k, i) => `$${i + 1}::${spec.cast[i]}`);
+      const values = spec.args.map((k) => {
+        if (body[k] !== undefined) return spec.cast[spec.args.indexOf(k)] === "jsonb" ? JSON.stringify(body[k]) : body[k];
+        if (spec.defaults && k in spec.defaults) return spec.cast[spec.args.indexOf(k)] === "jsonb" ? JSON.stringify(spec.defaults[k]) : spec.defaults[k];
+        return null;
+      });
+      const sql = `select public.${sqlName}(${placeholders.join(", ")}) as res`;
+      const { rows } = await c.query(sql, values);
+      return rows[0] ? rows[0].res : null;
+    });
+
+    if (DELIVERY_PUSH_RPCS.has(fnName)) {
+      drenarColaPush(pool).catch(() => {});
+    }
+    return sendJson(res, 200, resultado);
+  }
+
+  return false;
+}
+
+async function manejarStorage(req, res, url) {
+  const p = url.pathname;
+  if (!p.startsWith("/storage/v1/object/")) return false;
+  const sub = p.slice("/storage/v1/object/".length);
+
+  // Lectura pública de bucket menu (sin login)
+  if (req.method === "GET" && sub.startsWith("public/menu/")) {
+    const ruta = decodeURIComponent(sub.slice("public/menu/".length));
+    const file = safeJoin(path.join(DATA_DIR, "menu"), ruta);
+    if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return true;
+    }
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": ext === ".json" ? "no-store" : "public, max-age=300",
+    });
+    fs.createReadStream(file).pipe(res);
+    return true;
+  }
+
+  // Todo lo demás en Storage exige sesión válida
+  const user = extraerBearer(req);
+  if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
+
+  if (req.method === "GET" && sub.startsWith("authenticated/facturas/")) {
+    const ok = await conSesionPg(user, async (c) => (await c.query("select public.es_encargado_o_admin() as ok")).rows[0]?.ok);
+    if (!ok) return sendJson(res, 403, { message: "Solo Encargado o Administración puede ver facturas." });
+    const ruta = decodeURIComponent(sub.slice("authenticated/facturas/".length));
+    const file = safeJoin(path.join(DATA_DIR, "facturas"), ruta);
+    if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      return sendJson(res, 404, { message: "Archivo no encontrado." });
+    }
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, { "Content-Type": MIME[ext] || "image/jpeg", "Cache-Control": "private, max-age=300" });
+    fs.createReadStream(file).pipe(res);
+    return true;
+  }
+
+  if ((req.method === "POST" || req.method === "PUT" || req.method === "DELETE") && sub.startsWith("menu/")) {
+    const ruta = decodeURIComponent(sub.slice("menu/".length));
+    const file = safeJoin(path.join(DATA_DIR, "menu"), ruta);
+    if (!file) return sendJson(res, 400, { message: "Ruta inválida." });
+
+    const { esAdmin, esEnc } = await conSesionPg(user, async (c) => {
+      const r = await c.query("select public.es_admin() as a, public.es_encargado_o_admin() as e");
+      return { esAdmin: Boolean(r.rows[0]?.a), esEnc: Boolean(r.rows[0]?.e) };
+    });
+    const esPantalla = ruta === "pantalla.json" || ruta.startsWith("pantallas/");
+    if (!esAdmin && !(esEnc && esPantalla)) {
+      return sendJson(res, 403, { message: "Este usuario no tiene permiso para cambiar el menú." });
+    }
+    if (req.method === "DELETE") {
+      try { fs.unlinkSync(file); } catch (_) {}
+      return sendJson(res, 200, { ok: true });
+    }
+    const ctype = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    if (!ALLOWED_MIME_MEDIA.has(ctype)) {
+      return sendJson(res, 400, { message: "Solo se permiten archivos JSON o imágenes JPG/PNG/WebP." });
+    }
+    const body = await readRawBody(req, MAX_MEDIA_BYTES);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+    return sendJson(res, 200, { Key: `menu/${ruta}` });
+  }
+
+  if ((req.method === "POST" || req.method === "PUT") && sub.startsWith("facturas/")) {
+    const ok = await conSesionPg(user, async (c) => (await c.query("select public.es_encargado_o_admin() as ok")).rows[0]?.ok);
+    if (!ok) return sendJson(res, 403, { message: "Solo Encargado o Administración puede subir facturas." });
+    const ruta = decodeURIComponent(sub.slice("facturas/".length));
+    const file = safeJoin(path.join(DATA_DIR, "facturas"), ruta);
+    if (!file) return sendJson(res, 400, { message: "Ruta inválida." });
+    const ctype = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(ctype)) {
+      return sendJson(res, 400, { message: "Solo se permiten imágenes JPG/PNG/WebP." });
+    }
+    const body = await readRawBody(req, MAX_MEDIA_BYTES);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+    return sendJson(res, 200, { Key: `facturas/${ruta}` });
+  }
+
+  return sendJson(res, 404, { message: "Ruta de almacenamiento no soportada." });
+}
+
+function servirEstatico(req, res, url) {
+  if (req.method !== "GET" && req.method !== "HEAD") return false;
+  let pathname = "/";
+  try { pathname = decodeURIComponent(url.pathname); } catch { return false; }
+
+  const seg = pathname.replace(/^\/+/, "").split("/")[0];
+  if (pathname !== "/" && !STATIC_ROOTS.has(seg)) return false;
+
+  let rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  let target = safeJoin(WEB_DIR, rel);
+  if (!target || !fs.existsSync(target)) return false;
+  if (fs.statSync(target).isDirectory()) target = path.join(target, "index.html");
+  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) return false;
+
+  const ext = path.extname(target).toLowerCase();
+  res.writeHead(200, {
+    "Content-Type": MIME[ext] || "application/octet-stream",
+    ...headersSeguridad(pathname),
+  });
+  if (req.method === "HEAD") { res.end(); return true; }
+  fs.createReadStream(target).pipe(res);
+  return true;
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    if (url.pathname === "/health") {
+      await pool.query("select 1");
+      return sendJson(res, 200, { ok: true, servidor: "pal-antojo" });
+    }
+    if (await manejarAuth(req, res, url)) return;
+    if (await manejarRest(req, res, url)) return;
+    if (await manejarStorage(req, res, url)) return;
+    if (servirEstatico(req, res, url)) return;
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...headersSeguridad(url.pathname) });
+    res.end("No encontrado");
+  } catch (err) {
+    const st = statusPorErrorPg(err);
+    const body = { message: err.message || "Error interno." };
+    if (err.error_code) body.error_code = err.error_code;
+    sendJson(res, st, body);
+  }
+});
+
+async function inicializarBD() {
+  const esquema = fs.readFileSync(path.join(__dirname, "sql", "001_esquema.sql"), "utf8");
+  await pool.query(esquema);
+
+  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminClave = (process.env.ADMIN_PASSWORD || "").trim();
+  if (adminEmail && adminClave.length >= 6) {
+    const { rows } = await pool.query("select count(*)::int as n from public.administradores");
+    if ((rows[0]?.n || 0) === 0) {
+      const hash = await bcrypt.hash(adminClave, 10);
+      await pool.query(
+        "insert into auth_local.users (email, encrypted_password, email_confirmed_at) values ($1, $2, now()) on conflict (email) do nothing",
+        [adminEmail, hash]
+      );
+      await pool.query(
+        "insert into public.administradores (email, nombre, clave_cambiada_en) values ($1, $2, now()) on conflict (email) do nothing",
+        [adminEmail, process.env.ADMIN_NOMBRE || "Administración"]
+      );
+      console.log(`Administrador inicial creado: ${adminEmail}`);
+    }
+  }
+}
+
+async function arrancar() {
+  for (let i = 1; i <= 15; i++) {
+    try {
+      await inicializarBD();
+      break;
+    } catch (e) {
+      if (i === 15) throw e;
+      console.log(`Esperando PostgreSQL (${i}/15): ${e.message}`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+
+  // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
+  setInterval(async () => {
+    try {
+      await pool.query("select public.dlv_revisar()");
+      await drenarColaPush(pool);
+    } catch (_) {}
+  }, 15000);
+
+  setInterval(async () => {
+    try {
+      await pool.query("select public.dlv_recordar_turnos()");
+      await drenarColaPush(pool);
+    } catch (_) {}
+  }, 60000);
+
+  server.listen(PORT, () => console.log(`Pa'l Antojo escuchando en puerto ${PORT}`));
+}
+
+if (require.main === module) {
+  arrancar().catch((err) => {
+    console.error("Error fatal al iniciar servidor:", err);
+    process.exit(1);
+  });
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad };

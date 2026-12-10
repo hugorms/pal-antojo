@@ -2,3 +2,8 @@ base-de-datos
 android-caja
 .github
 README.md
+servidor
+Dockerfile
+docker-compose.yml
+.dockerignore
+.env*

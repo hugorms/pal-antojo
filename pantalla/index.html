@@ -186,7 +186,8 @@ html, body {
 <script src="../menu.js"></script>
 <script>
 "use strict";
-const SB_URL = "https://ymzwomnzjfxznmpdouad.supabase.co";
+const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
+const SB_URL = ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co";
 const PANTALLA_URL = `${SB_URL}/storage/v1/object/public/menu/pantalla.json`;
 const MENU_URL = `${SB_URL}/storage/v1/object/public/menu/menu.json`;
 const TASA_API = "https://ve.dolarapi.com/v1/dolares/oficial";
@@ -234,7 +235,7 @@ function urlSegura(u) {
   if (typeof u !== "string") return "";
   const t = u.trim();
   if (/^\.\/laminas\/[A-Za-z0-9._-]+$/.test(t)) return t;
-  if (t.startsWith(SB_URL + "/storage/v1/object/public/")) return t;
+  if (t.startsWith("/storage/v1/object/public/") || t.startsWith(SB_URL + "/storage/v1/object/public/")) return t;
   return "";
 }
 function limpiar(v) {
