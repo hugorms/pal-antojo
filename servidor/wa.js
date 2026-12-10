@@ -88,6 +88,48 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
   fs.mkdirSync(waDir, { recursive: true });
   const webhookSecret = obtenerWebhookSecret(dataDir);
   const suscriptores = new Set();
+  const pfpChecked = new Map();
+
+  async function actualizarFotoPerfil(jid, tel) {
+    if (!EVO_KEY || !jid) return;
+    const prevCheck = pfpChecked.get(jid) || 0;
+    if (Date.now() - prevCheck < 6 * 3600 * 1000) return;
+    pfpChecked.set(jid, Date.now());
+    try {
+      const num = jid.endsWith("@lid") ? jid : normalizarTelefono(tel || jid);
+      if (!num) return;
+      const r = await evoFetch(`/chat/fetchProfilePictureUrl/${encodeURIComponent(EVO_INSTANCE)}`, {
+        method: "POST",
+        body: JSON.stringify({ number: num }),
+      });
+      const picUrl = r?.profilePictureUrl;
+      if (!picUrl || !/^https:\/\//i.test(picUrl)) {
+        const clr = await pool.query("update public.wa_chats set foto_path = null where jid = $1 and foto_path is not null returning jid", [jid]);
+        if (clr.rows[0]) emitir({ tipo: "avatar", jid, foto_path: null });
+        return;
+      }
+      const jidHash = crypto.createHash("sha1").update(jid).digest("hex").slice(0, 10);
+      const urlHash = crypto.createHash("sha1").update(picUrl).digest("hex").slice(0, 8);
+      const existing = await pool.query("select foto_path from public.wa_chats where jid = $1", [jid]);
+      const curName = existing.rows[0]?.foto_path || "";
+      if (curName.includes(`_${urlHash}.`)) return;
+
+      const ir = await fetch(picUrl, { signal: AbortSignal.timeout(6000) });
+      if (!ir.ok) return;
+      const ct = String(ir.headers.get("content-type") || "");
+      if (!/^image\//i.test(ct)) return;
+      const buf = Buffer.from(await ir.arrayBuffer());
+      if (!buf.length || buf.length > 1500 * 1024) return;
+      const ext = /png/i.test(ct) ? ".png" : /webp/i.test(ct) ? ".webp" : ".jpg";
+      const nombre = `pfp_${jidHash}_${urlHash}${ext}`;
+      fs.writeFileSync(path.join(waDir, nombre), buf);
+      if (curName && curName !== nombre) {
+        try { fs.unlinkSync(path.join(waDir, curName)); } catch (_) {}
+      }
+      await pool.query("update public.wa_chats set foto_path = $1 where jid = $2", [nombre, jid]);
+      emitir({ tipo: "avatar", jid, foto_path: nombre });
+    } catch (_) {}
+  }
 
   function emitir(evento) {
     const data = `event: wa\ndata: ${JSON.stringify(evento)}\n\n`;
@@ -266,6 +308,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           if (ins.rows[0]) {
             emitir({ tipo: "mensaje", jid, nombre: clienteMenu, mensaje: ins.rows[0], fromMe });
           }
+          void actualizarFotoPerfil(jid, tel);
         } catch (err) {
           await client.query("rollback").catch(() => {});
           throw err;
@@ -379,10 +422,13 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
     if (req.method === "GET" && url.pathname === "/api/wa/chats") {
       const [{ rows: chats }, { rows: cfg }] = await Promise.all([
-        pool.query("select jid, telefono, nombre, ultimo_mensaje, ultimo_at, no_leidos, ultimo_pedido_id from public.wa_chats order by ultimo_at desc limit 150"),
+        pool.query("select jid, telefono, nombre, foto_path, ultimo_mensaje, ultimo_at, no_leidos, ultimo_pedido_id from public.wa_chats order by ultimo_at desc limit 150"),
         pool.query("select estado, numero, avisos_auto, instancia from public.wa_config where id = 1"),
       ]);
       const c = cfg[0] || { estado: "close", numero: null, avisos_auto: false, instancia: EVO_INSTANCE };
+      if (EVO_KEY && c.estado === "open") {
+        chats.slice(0, 15).forEach(ch => { void actualizarFotoPerfil(ch.jid, ch.telefono); });
+      }
       return sendJson(res, 200, {
         config: { estado: c.estado, numero: c.numero, avisos_auto: Boolean(c.avisos_auto), instancia: c.instancia, habilitado: Boolean(EVO_KEY) },
         chats,

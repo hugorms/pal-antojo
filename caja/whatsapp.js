@@ -104,7 +104,10 @@
     try {
       const d = await waFetch("/api/wa/chats");
       if (d?.config) waCfg = d.config;
-      if (Array.isArray(d?.chats)) waChats = d.chats;
+      if (Array.isArray(d?.chats)) {
+        waChats = d.chats;
+        waChats.forEach(c => { if (c.foto_path) waCargarMedia(c.foto_path); });
+      }
       waCargado = true;
       if (!waActivoJid && waChats.length && matchMedia("(min-width: 900px)").matches) {
         waSeleccionarChat(waChats[0].jid, true);
@@ -206,6 +209,15 @@
       const lista = waMsgs.get(ev.jid);
       const m = lista.find(x => x.wa_msg_id === ev.wa_msg_id);
       if (m) { m.estado = ev.estado; if (tab === "nuevo" && waActivoJid === ev.jid && !borrador && !waEscribiendo()) pintar(); }
+      return;
+    }
+    if (ev.tipo === "avatar" && ev.jid) {
+      const ch = waChats.find(x => x.jid === ev.jid);
+      if (ch) {
+        ch.foto_path = ev.foto_path || null;
+        if (ch.foto_path) waCargarMedia(ch.foto_path);
+        if (tab === "nuevo" && !borrador && !waModoManual && !waEscribiendo()) pintar();
+      }
       return;
     }
     if (ev.tipo === "vinculado" && ev.jid) {
@@ -354,6 +366,15 @@
     return `<span class="pill r">Desconectado</span>`;
   }
 
+  function waAvatarHTML(c) {
+    const ini = c?.nombre ? (c.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤";
+    const fp = c?.foto_path || "";
+    const url = fp ? waMediaCache.get(fp) : "";
+    if (fp && !url) setTimeout(() => waCargarMedia(fp), 0);
+    const src = url && url !== "loading" && url !== "err" ? url : "";
+    return `<span class="waAv">${esc(ini)}${fp ? `<img data-wa-img="${esc(fp)}" src="${esc(src)}"${src ? "" : " hidden"} alt="" onerror="this.hidden=true">` : ""}</span>`;
+  }
+
   function waRenderRecibir() {
     if (!waCargado && !waCargando) setTimeout(() => { waCargarChats(true); waConectarStream(); }, 0);
     if (waModoManual) {
@@ -406,10 +427,9 @@
           ${lista.length ? lista.map(c => {
             const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
             const nom = c.nombre || waTelCorto(c.telefono) || "Cliente";
-            const ini = c.nombre ? (c.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤";
             const sinLeer = +c.no_leidos > 0;
             return `<button class="waChatItem${c.jid === waActivoJid ? " on" : ""}${sinLeer ? " unread" : ""}" data-wa="abrir" data-jid="${esc(c.jid)}">
-              <span class="waAv">${esc(ini)}</span>
+              ${waAvatarHTML(c)}
               <span class="waChatMid">
                 <b><span>${esc(nom)}</span><small>${esc(waHora(c.ultimo_at))}</small></b>
                 <span class="waPrev">${p ? `<i class="waTag">${esc(p.estado === "entregado" ? "Entregado" : p.estado === "listo" ? "Listo" : "En caja")}</i> ` : ""}${esc(c.ultimo_mensaje || "Sin mensajes")}</span>
@@ -470,7 +490,7 @@
         <header class="waChatHdr">
           <div class="waChatWho">
             ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">←</button>` : ""}
-            <span class="waAv">${esc(activo.nombre ? (activo.nombre.trim().charAt(0).toUpperCase() || "👤") : "👤")}</span>
+            ${waAvatarHTML(activo)}
             <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
           </div>
           <div class="waChatBtns">
@@ -654,7 +674,8 @@
     .waChatItem { width:100%; border:0; border-bottom:1px solid var(--wa-line); background:transparent; color:inherit; padding:11px 14px; display:flex; align-items:center; gap:12px; text-align:left; cursor:pointer; }
     .waChatItem:hover, .waChatItem.on { background:var(--wa-sel); }
     .waChatItem.unread .waChatMid b small { color:#25d366; font-weight:800; }
-    .waAv { width:44px; height:44px; border-radius:50%; background:linear-gradient(135deg,#00a884,#075e54); color:#fff; display:grid; place-items:center; font:800 1.05rem var(--display); flex:none; }
+    .waAv { position:relative; overflow:hidden; width:44px; height:44px; border-radius:50%; background:linear-gradient(135deg,#00a884,#075e54); color:#fff; display:grid; place-items:center; font:800 1.05rem var(--display); flex:none; }
+    .waAv img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:50%; }
     .waChatMid { flex:1; min-width:0; display:grid; gap:3px; }
     .waChatMid b { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:.96rem; }
     .waChatMid b span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

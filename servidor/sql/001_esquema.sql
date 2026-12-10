@@ -827,12 +827,14 @@ create table if not exists public.wa_chats (
   jid text primary key,
   telefono text not null,
   nombre text not null default '',
+  foto_path text,
   ultimo_mensaje text not null default '',
   ultimo_at timestamptz not null default now(),
   no_leidos int not null default 0,
   ultimo_pedido_id text,
   actualizado timestamptz not null default now()
 );
+alter table public.wa_chats add column if not exists foto_path text;
 create index if not exists wa_chats_ultimo on public.wa_chats (ultimo_at desc);
 
 create table if not exists public.wa_mensajes (
