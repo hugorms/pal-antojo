@@ -33,7 +33,9 @@ const MENU_BASE = [
   {"id":"h-clasica","name":"Clásica","desc":"175 g de carne, pan de batata, queso y salsa especial","price":5.5},
   {"id":"h-antojo","name":"Pa'l Antojo","desc":"La Clásica con 2 tocinetas y cebolla dorada","price":7},
   {"id":"h-doble","name":"Doble","desc":"2 carnes, doble queso y tocineta","price":8.5},
-  {"id":"h-pollo","name":"De pollo","desc":"Pechuga a la plancha, queso y salsa","price":5.5}
+  {"id":"h-pollo","name":"De pollo","desc":"Pechuga a la plancha, queso y salsa","price":5.5},
+  {"id":"h-crispy","name":"Crispy","desc":"Pollo crispy empanizado, tocineta, salsa de queso amarillo y salsa especial","price":6.5},
+  {"id":"h-mixta","name":"Mixta","desc":"Carne de res, pollo a la plancha, jamón, tocineta, queso amarillo y salsa de queso","price":8.5}
  ]},
  {"id":"papas-fritas","cat":"Papas fritas","icono":"🍟","foto":"papas-fritas","turnos":["noche"], "items": [
   {"id":"papas","name":"Papas fritas","desc":"200 g","price":1.5},
