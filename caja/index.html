@@ -1571,6 +1571,20 @@ function pintarCierreNumeros() { const el = $("#cierreNum"); if (el) el.innerHTM
 const UNIDADES = ["g", "kg", "ml", "L", "unidad"];
 let inv = Object.assign({ insumos: [], preps: [], recetas: {}, rev: 0 }, LS.get("pa.inv", {}));
 let movs = LS.get("pa.movs", {}); // id → { id, ins, tipo: entrada|conteo|merma, c, t, nota, quien, anulado }
+function aplicarLimpiezaMovs() {
+  const corte = +(inv && inv.limpiadoMovsT) || 0;
+  if (!corte) return;
+  let borro = false;
+  for (const [k, m] of Object.entries(movs)) {
+    if (!m || (+m.t || 0) <= corte) { delete movs[k]; borro = true; }
+  }
+  if (borro) {
+    LS.set("pa.movs", movs);
+    cola = cola.filter(id => !id.startsWith("mov:") || movs[id.slice(4)]);
+    LS.set("pa.cola", cola);
+  }
+}
+aplicarLimpiezaMovs();
 let invVista = LS.get("pa.invVista", "hay"), invSel = "", mvIns = "", invQ = { hay: "", ing: "", rec: "" };
 const cant = n => (Math.round(n * 100) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 });
 const insumoDe = id => inv.insumos.find(x => x.id === id);
@@ -2052,7 +2066,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v58";
+const APP_VERSION = "v59";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2491,6 +2505,7 @@ function unir(id, l, r) {
     u.insumos = unirLista(l.insumos, r.insumos, o.insumos, u.quitados, ganaL);
     u.preps = unirLista(l.preps, r.preps, o.preps, u.quitados, ganaL);
     u.recetas = unir3(o.recetas, l.recetas, r.recetas, ganaL);
+    if (l.limpiadoMovsT || r.limpiadoMovsT) u.limpiadoMovsT = Math.max(+l.limpiadoMovsT || 0, +r.limpiadoMovsT || 0);
   } else if (id.startsWith("dia:")) {
     u.quitados = { ...(r.quitados || {}), ...(l.quitados || {}) };
     u.abrir = unir3(o.abrir, l.abrir, r.abrir, ganaL); u.contado = unir3(o.contado, l.contado, r.contado, ganaL);
@@ -2512,8 +2527,12 @@ function unir(id, l, r) {
 const datoLocal = id => extraDe(id) ? extraDe(id).dato(id) : id === "inv" ? inv : id.startsWith("mov:") ? movs[id.slice(4)] : id.startsWith("dia:") ? dias[id.slice(4)] : pedidos[id];
 function ponerLocal(id, d) {
   if (extraDe(id)) extraDe(id).poner(id, d);
-  else if (id === "inv") { inv = Object.assign({ insumos: [], preps: [], recetas: {} }, d); LS.set("pa.inv", inv); }
-  else if (id.startsWith("mov:")) { movs[id.slice(4)] = d; LS.set("pa.movs", movs); }
+  else if (id === "inv") { inv = Object.assign({ insumos: [], preps: [], recetas: {} }, d); LS.set("pa.inv", inv); aplicarLimpiezaMovs(); }
+  else if (id.startsWith("mov:")) {
+    const corte = +(inv && inv.limpiadoMovsT) || 0;
+    if (corte && (+(d && d.t) || 0) <= corte) return;
+    movs[id.slice(4)] = d; LS.set("pa.movs", movs);
+  }
   else if (id.startsWith("dia:")) dias[id.slice(4)] = Object.assign({ abrir: {}, contado: {}, gastos: [], fondo: "" }, d);
   else pedidos[id] = d;
 }
