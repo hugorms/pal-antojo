@@ -52,12 +52,15 @@ const MENU_BASE = [
  ]},
  {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","turnos":["dia","noche"], "items": [
   {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Mango, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Mango","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1],["16 oz",1.5]],"extras":[{"label":"Frapé","price":0.5}]},
-  {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja","flavors":["Fresa","Mora","Guanábana","Naranja"],"sizes":[["12 oz",1.5],["16 oz",2]],"extras":[{"label":"Frapé","price":0.5}]},
+  {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.5],["16 oz",2]],"extras":[{"label":"Frapé","price":0.5}]},
   {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Verde","Fresa-naranja","Mango-parchita","Lechosa-naranja","Patilla-limón con hierbabuena","Mora-fresa"],"sizes":[["12 oz",1.75],["16 oz",2.25]],"extras":[{"label":"Frapé","price":0.5}]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","turnos":["dia","noche"], "items": [
-  {"id":"refresco","name":"Refresco personal","price":1.5},
-  {"id":"malta","name":"Malta","price":1.25},
+  {"id":"refresco","name":"Refresco personal","desc":"Pepsi Light lata 355 ml o Retornable 350 ml","flavors":["Pepsi Light lata 355 ml","Refresco retornable 350 ml (surtido)"],"price":1.5},
+  {"id":"malta","name":"Malta","desc":"Maltín Polar bien fría","sizes":[["Lata 250 ml",1.25],["Lata Sleek 355 ml",1.5]]},
+  {"id":"yukery-durazno","name":"Yukery Durazno 250 ml","desc":"Botella 250 ml bien fría","price":1},
+  {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2},
+  {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.75},
   {"id":"agua","name":"Agua mineral","price":1}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","turnos":["dia","noche"], "items": [
