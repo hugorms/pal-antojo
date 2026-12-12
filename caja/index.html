@@ -995,11 +995,18 @@ const menuOk = m => Array.isArray(m) && m.length > 0 && m.every(c => c && c.cat 
 const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Array.isArray(v) ? v.map(limpiarMenu)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
 let menuVenta = (() => { const m = LS.get("pa.menu", null); return limpiarMenu(menuOk(m) ? m : (typeof MENU_BASE !== "undefined" ? MENU_BASE : [])); })();
+const FOTO_VER = "2";
+const fotoUrlVer = src => {
+  const s = String(src || "").trim();
+  if (!s) return "";
+  if (s.startsWith("/fotos/") && !s.includes("?")) return s + "?v=" + FOTO_VER;
+  return s;
+};
 const imgRamCaja = new Map();
 function precargarFotosCaja(cats) {
   if (typeof Image === "undefined") return;
   const meter = src => {
-    const s = String(src || "").trim();
+    const s = fotoUrlVer(src);
     if (!s || sinFotoCaja.has(s) || imgRamCaja.has(s)) return;
     const im = new Image();
     im.decoding = "async";
@@ -1070,7 +1077,7 @@ function opcionesVenta(it, f) {
 }
 const sinFotoCaja = new Set();
 precargarFotosCaja(menuVenta);
-const foto = (c, it) => (c.fotoPorProducto && it ? it.fotoUrl || "" : c.fotoUrl || "");
+const foto = (c, it) => fotoUrlVer(c.fotoPorProducto && it ? it.fotoUrl || "" : c.fotoUrl || "");
 const fotoHTML = (url, icono, cls) => {
   if (!url || sinFotoCaja.has(url)) return `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}</span>`;
   return `<span class="vph ${cls || ""} con-foto" aria-hidden="true"><img src="${esc(url)}" data-fb="${esc(url)}" data-ico="${esc(icono || "🍽️")}" alt="" decoding="sync" onerror="sinFotoCaja.add(this.dataset.fb); const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'🍽️';} else this.remove()"></span>`;
@@ -2144,7 +2151,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v66";
+const APP_VERSION = "v67";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

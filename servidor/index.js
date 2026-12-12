@@ -102,7 +102,7 @@ function headersSeguridad(reqPath, ext = "") {
   if (reqPath === "/caja/sw.js" || reqPath === "/delivery/sw.js" || reqPath === "/pantalla/sw.js" || ext === ".html") {
     h["Cache-Control"] = "no-store, must-revalidate";
   } else if ([".jpg", ".jpeg", ".png", ".webp", ".svg", ".ico"].includes(ext)) {
-    h["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=2592000";
+    h["Cache-Control"] = "public, no-cache";
   } else if (ext === ".js" || ext === ".json" || ext === ".webmanifest") {
     h["Cache-Control"] = "no-cache";
   }
@@ -716,7 +716,7 @@ async function manejarStorage(req, res, url) {
     const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
     const baseHeaders = {
       "Content-Type": MIME[ext] || "application/octet-stream",
-      "Cache-Control": ext === ".json" ? "no-store" : "public, max-age=604800, stale-while-revalidate=2592000",
+      "Cache-Control": ext === ".json" ? "no-store" : "public, no-cache",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'",
       "ETag": etag,

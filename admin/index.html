@@ -442,7 +442,15 @@ async function subirFoto(obj, nombre) {
   inp.click();
 }
 
-const urlSegura = u => { try { const x = new URL(String(u || ""), location.href); return (x.protocol === "https:" || x.origin === location.origin) ? x.href : ""; } catch (_) { return ""; } };
+const FOTO_VER = "2";
+const urlSegura = u => {
+  try {
+    const x = new URL(String(u || ""), location.href);
+    if (x.protocol !== "https:" && x.origin !== location.origin) return "";
+    if (x.origin === location.origin && x.pathname.startsWith("/fotos/") && !x.searchParams.has("v")) x.searchParams.set("v", FOTO_VER);
+    return x.href;
+  } catch (_) { return ""; }
+};
 const fotoHtml = (url, icono, cls = "") => {
   const s = urlSegura(url);
   if (!s) return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}</span>`;
