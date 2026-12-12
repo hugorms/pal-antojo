@@ -56,12 +56,20 @@ const MENU_BASE = [
   {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Verde","Fresa-naranja","Mango-parchita","Lechosa-naranja","Patilla-limón con hierbabuena","Mora-fresa"],"sizes":[["12 oz",1.75],["16 oz",2.25]],"extras":[{"label":"Frapé","price":0.5}]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","turnos":["dia","noche"], "items": [
-  {"id":"refresco","name":"Refresco personal","desc":"Pepsi Light lata 355 ml o Retornable 350 ml","flavors":["Pepsi Light lata 355 ml","Refresco retornable 350 ml (surtido)"],"price":1.5},
-  {"id":"malta","name":"Malta","desc":"Maltín Polar bien fría","sizes":[["Lata 250 ml",1.25],["Lata Sleek 355 ml",1.5]]},
+  {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.25},
+  {"id":"malta-355","name":"Malta mediana lata 355 ml","desc":"Maltín Polar Sleek 355 ml bien fría","price":1.5},
+  {"id":"cocacola-lata","name":"Coca-Cola lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5},
+  {"id":"pepsi-lata","name":"Pepsi lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5},
+  {"id":"golden-kolita-lata","name":"Golden Kolita lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5},
+  {"id":"refresco-botella","name":"Refresco botella 350 ml","desc":"Sabores surtidos bien fríos","price":1.5},
+  {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1},
+  {"id":"glup-400","name":"Glup pequeño 400 ml","desc":"Refresco 400 ml bien frío","price":1},
+  {"id":"yusty-peq","name":"Yusty pequeño","desc":"Refresco personal bien frío","price":1},
   {"id":"yukery-durazno","name":"Yukery Durazno 250 ml","desc":"Botella 250 ml bien fría","price":1},
-  {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2},
+  {"id":"agua","name":"Agua mineral Bonao","desc":"Botella personal bien fría","price":1},
   {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.75},
-  {"id":"agua","name":"Agua mineral","price":1}
+  {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2},
+  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Bebida hidratante bien fría","price":2}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","turnos":["dia","noche"], "items": [
   {"id":"c-negrito","name":"Negrito o guayoyo","flavors":["Negrito","Guayoyo"],"sizes":[["4 oz",0.75],["8 oz",1.25]]},
