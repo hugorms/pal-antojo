@@ -324,6 +324,11 @@ function precioTexto(it, tasa, conBs) {
     }
     return d;
   }
+  if (Number(it.priceBs) > 0) {
+    d = fbs(it.priceBs);
+    if (tasa > 0) d += `<span>${fmt(it.priceBs / tasa)}</span>`;
+    return d;
+  }
   const p = +it.price || 0;
   d = fmt(p);
   if (conBs && tasa > 0 && p > 0) d += `<span>${fbs(p * tasa)}</span>`;

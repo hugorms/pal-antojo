@@ -417,6 +417,7 @@ main:has(> .invMenu) {padding-top:0}
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = s => { const t = String(s ?? "").trim(); if (!t) return 0; const n = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t; return parseFloat(n) || 0; };
+const numBs = s => { const x = String(s ?? "").trim(); if (!x) return 0; return x.includes(",") ? num(x) : (Number(x.replace(/\./g, "")) || 0); };
 const fmt = n => (Math.round(n * 100) / 100).toFixed(2).replace(".", ",") + " $";
 const fbs = n => Math.round(n).toLocaleString("es-VE") + " Bs";
 const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
@@ -500,7 +501,7 @@ function registrarPedido(p, cambios) {
 const productos = () => catsVenta().flatMap(c => filasVenta(c).filter(r => !r.it.agotado).flatMap(r => {
   const n = nombreVenta(c, r.it);
   const base = r.f ? `${r.it.name} ${r.f}` : n;
-  return opcionesVenta(r.it, r.f).map(o => ({ n, d: o.d, p: o.p, label: o.etiqueta !== "Normal" ? `${base} (${o.etiqueta})` : base }));
+  return opcionesVenta(r.it, r.f).map(o => ({ n, d: o.d, p: o.p, bsFijo: o.bsFijo || 0, label: o.etiqueta !== "Normal" ? `${base} (${o.etiqueta})` : base }));
 }));
 
 // La conexión ya no se configura a mano ni por enlace (#cfg): era una puerta para mandar un equipo a otra base de datos.
@@ -525,12 +526,19 @@ function leerPedido(t) {
   const g = re => ((t.match(re) || [])[1] || "").trim();
   const items = [];
   t.split(/\r?\n/).forEach(l => {
-    const m = l.match(/^\s*[•\-*]\s*(\d+)\s*[×x]\s*(.+?)\s*·\s*([\d.,]+)\s*\$\s*$/);
+    const m = l.match(/^\s*[•\-*]\s*(\d+)\s*[×x]\s*(.+?)\s*·\s*(?:([\d.,]+)\s*Bs\s*\/\s*)?([\d.,]+)\s*\$\s*$/i);
     if (!m) return;
     let n = m[2], d = "";
     const dm = n.match(/^(.*?)\s*\((.*)\)$/); if (dm) { n = dm[1]; d = dm[2]; }
     const q = +m[1]; if (!(q > 0)) return;
-    items.push({ q, n, d, p: Math.round(num(m[3]) / q * 100) / 100 });
+    const bsTot = m[3] ? numBs(m[3]) : 0;
+    if (bsTot > 0) {
+      const bsUnit = Math.round((bsTot / q) * 100) / 100;
+      const p = tasaHoy() > 0 ? Math.round((bsUnit / tasaHoy()) * 1e6) / 1e6 : Math.round(num(m[4]) / q * 100) / 100;
+      items.push({ q, n, d, p, bsFijo: bsUnit });
+    } else {
+      items.push({ q, n, d, p: Math.round(num(m[4]) / q * 100) / 100 });
+    }
   });
   const entrega = g(/Forma de entrega:\s*(.+)/i);
   return {
@@ -734,6 +742,19 @@ window.addEventListener("resize", medirTop);
 window.visualViewport?.addEventListener("resize", medirTop);
 window.addEventListener("orientationchange", () => setTimeout(medirTop, 120));
 function refrescarPorTasa() {
+  if (borrador && borrador.pedido && borrador.pedido.items && tasaHoy() > 0) {
+    let cambio = false;
+    borrador.pedido.items.forEach(i => {
+      if (i.bsFijo > 0) {
+        i.p = Math.round((i.bsFijo / tasaHoy()) * 1e6) / 1e6;
+        cambio = true;
+      }
+    });
+    if (cambio) {
+      guardarBorrador();
+      if (tab === "nuevo") { pintar(); return; }
+    }
+  }
   if (tab === "nuevo") { refrescarRevision(); return; }
   if (tab === "vender" && venta.paso === "cobrar") { pintar(); return; }
   if ((tab === "delivery" && dlvVista === "retiros") || (tab === "personal" && perPagar) || tab === "cierre" || tab === "reportes") pintar();
@@ -849,7 +870,7 @@ function editorHTML() {
         <button class="x" data-a="quitar" data-k="${k}" aria-label="Quitar ${esc(i.n)}">×</button></div>`).join("") || `<p class="note">Sin productos todavía.</p>`}</div>
     <details id="agregar"${verAgregar ? " open" : ""}><summary>Agregar producto</summary>
       <input type="search" id="recProdBuscar" placeholder="Buscar producto…" aria-label="Buscar producto" style="margin-top:8px">
-      <div class="chips" id="recProdLista" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${fmt(x.p)}</button>`).join("")}</div></details>
+      <div class="chips" id="recProdLista" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${x.bsFijo ? `${fbs(x.bsFijo)} · ` : ""}${fmt(x.p)}</button>`).join("")}</div></details>
     ${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}. Revisa antes de cobrar.</p>` : ""}
     ${p.entrega === "Delivery" ? `<label style="max-width:180px">Delivery ($)<input id="e-delivery" inputmode="decimal" value="${p.delivery ? String(p.delivery).replace(".", ",") : ""}"></label>` : ""}
     <div class="tot"><span>Total</span><span>${fmt(tot)}${tasaHoy() ? ` · ${fbs(tot * tasaHoy())}` : ""}</span></div>` : `
@@ -1000,11 +1021,20 @@ function filasVenta(c) {
 function opcionesVenta(it, f) {
   const tams = it.sizes && it.sizes.length ? it.sizes : [[null, it.price]];
   const ex = it.extras || [], out = [];
-  tams.forEach(([t, p]) => {
+  const esBs = !(it.sizes && it.sizes.length) && Number(it.priceBs) > 0;
+  const t = tasaHoy() || 939.3233;
+  tams.forEach(([tam, p]) => {
     for (let m = 0; m < (1 << ex.length); m++) {
       const parts = [], usados = ex.filter((_, i) => m & (1 << i));
-      if (f) parts.push(f); if (t) parts.push(t); usados.forEach(e => parts.push(e.label.toLowerCase()));
-      out.push({ d: parts.join(" · "), p: (p || 0) + usados.reduce((a, e) => a + e.price, 0), etiqueta: [t, ...usados.map(e => e.label)].filter(Boolean).join(" + ") || "Normal" });
+      if (f) parts.push(f); if (tam) parts.push(tam); usados.forEach(e => parts.push(e.label.toLowerCase()));
+      let precioUsd = Number(p) || 0, bsFijo = 0;
+      if (esBs && usados.every(e => Number(e.priceBs) > 0)) {
+        bsFijo = Number(it.priceBs) + usados.reduce((a, e) => a + Number(e.priceBs), 0);
+        precioUsd = bsFijo / t;
+      } else {
+        precioUsd = (esBs ? Number(it.priceBs) / t : precioUsd) + usados.reduce((a, e) => a + (Number(e.priceBs) > 0 ? Number(e.priceBs) / t : (Number(e.price) || 0)), 0);
+      }
+      out.push({ d: parts.join(" · "), p: precioUsd, bsFijo, etiqueta: [tam, ...usados.map(e => e.label)].filter(Boolean).join(" + ") || "Normal" });
     }
   });
   return out;
@@ -1012,7 +1042,8 @@ function opcionesVenta(it, f) {
 const sinFotoCaja = new Set();
 const foto = (c, it) => (c.fotoPorProducto && it ? it.fotoUrl || "" : c.fotoUrl || "");
 const fotoHTML = (url, icono, cls) => `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}${!url || sinFotoCaja.has(url) ? "" : `<img src="${esc(url)}" data-fb="${esc(url)}" alt="" loading="lazy" onerror="sinFotoCaja.add(this.dataset.fb); this.remove()">`}</span>`;
-const totalVenta = () => venta.items.reduce((a, i) => a + i.q * i.p, 0);
+const precioItemVenta = i => (i.bsFijo > 0 && tasaHoy() > 0) ? (i.bsFijo / tasaHoy()) : i.p;
+const totalVenta = () => venta.items.reduce((a, i) => a + i.q * precioItemVenta(i), 0);
 
 // Cuánto vale cada pago en $ y el vuelto: el efectivo puede ser más de lo que falta
 function cuentaVenta() {
@@ -1053,10 +1084,14 @@ function pVender() {
   const tarjetaProd = (catObj, f) => {
     const op = opcionesVenta(f.it, f.f), agot = !!f.it.agotado, n = nombreVenta(catObj, f.it);
     const baseQ = alcanza(n, f.f || "", hayV), q = baseQ === null ? null : baseQ - enCarrito(n, f.f || "");
+    const precioTxt = agot ? "Agotado"
+      : op.every(o => o.bsFijo > 0)
+        ? `${op.length > 1 ? "desde " : ""}${fbs(Math.min(...op.map(o => o.bsFijo)))} · ${fmt(Math.min(...op.map(o => o.p)))}`
+        : `${op.length > 1 ? "desde " : ""}${fmt(Math.min(...op.map(o => o.p)))}`;
     return `<button class="vprod${agot ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${agot ? " disabled" : ""}>
       ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it), catObj.icono, "mini") : ""}
       <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${!agot && q !== null && q <= 5 ? `<small class="low">Quedan ${Math.max(0, q)}</small>` : ""}
-      <span class="vp">${agot ? "Agotado" : (op.length > 1 ? "desde " : "") + fmt(Math.min(...op.map(o => o.p)))}</span></button>`;
+      <span class="vp">${precioTxt}</span></button>`;
   };
   let izq;
   if (!c) {
@@ -1070,7 +1105,7 @@ function pVender() {
     const el = venta.elegir && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
     izq = `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
     ${el ? `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
-      <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => `<button class="vprod" data-v="addop" data-k="${k}"><b>${esc(o.etiqueta)}</b><span class="vp">${fmt(o.p)}</span></button>`).join("")}</div>
+      <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => `<button class="vprod" data-v="addop" data-k="${k}"><b>${esc(o.etiqueta)}</b><span class="vp">${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}</span></button>`).join("")}</div>
       <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
     <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
   }
@@ -1085,7 +1120,7 @@ function facturaHTML(editable) {
   return `<h2>Factura</h2>
     <div class="vlin">${venta.items.map((i, k) => `<div class="vl">
       ${editable ? `<span class="vq"><button data-v="menos" data-k="${k}" aria-label="Quitar uno">−</button><b>${i.q}</b><button data-v="mas" data-k="${k}" aria-label="Agregar uno">+</button></span>` : `<b>${i.q} ×</b>`}
-      <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span></div>`).join("") || `<p class="hint">Toca los productos para agregarlos aquí.</p>`}</div>
+      <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${i.bsFijo ? `${fbs(i.q * i.bsFijo)} · ` : ""}${fmt(i.q * precioItemVenta(i))}</span></div>`).join("") || `<p class="hint">Toca los productos para agregarlos aquí.</p>`}</div>
     <div class="vtot"><span>Total</span><span>${fmt(tot)}${t ? `<small>${fbs(tot * t)}</small>` : ""}</span></div>
     ${editable && venta.items.length ? `<button class="btn brand big vcobrar" data-v="cobrar">Cobrar ${fmt(tot)}</button><button class="btn link" data-v="vaciar">Vaciar factura</button>` : ""}`;
 }
@@ -1151,7 +1186,7 @@ function confirmarVenta() {
   if (pedidos[p.id]) p.id += uid().slice(0, 3).toUpperCase();
   if (venta.idPendiente && !pedidos[venta.idPendiente]) p.id = venta.idPendiente;
   venta.idPendiente = p.id;
-  p.items = venta.items.map(i => ({ q: i.q, n: i.n, d: i.d, p: i.p }));
+  p.items = venta.items.map(i => ({ q: i.q, n: i.n, d: i.d, p: Math.round(precioItemVenta(i) * 1e6) / 1e6 }));
   // Se guarda lo que queda en la caja: lo recibido menos el vuelto
   p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => ({ id: uid(), forma: x.forma, ref: x.ref || "", banco: x.banco || "",
     bs: x.forma === "Efectivo $" ? 0 : Math.round(aplica * t * 100) / 100, tasa: t, usd: Math.round(aplica * 100) / 100, cobrado: true, quien, hora: ah.hora, fecha: ah.fecha }));
@@ -1165,9 +1200,10 @@ function confirmarVenta() {
   sincronizar();
   pintar(); window.scrollTo(0, 0);
 }
-function agregarVenta(n, d, precio) {
+function agregarVenta(n, d, precio, bsFijo = 0) {
   const f = venta.items.find(i => i.n === n && i.d === d);
-  if (f) f.q++; else venta.items.push({ n, d, p: precio, q: 1 });
+  if (f) { f.q++; if (bsFijo > 0) f.bsFijo = bsFijo; }
+  else venta.items.push({ n, d, p: precio, ...(bsFijo > 0 ? { bsFijo } : {}), q: 1 });
 }
 $("#main").addEventListener("click", e => {
   const b = e.target.closest("button[data-v]"); if (!b || tab !== "vender") return;
@@ -1179,12 +1215,12 @@ $("#main").addEventListener("click", e => {
   if (a === "prod" && c) {
     const ii = +b.dataset.ii, fi = +b.dataset.fi, it = c.items[ii], f = it.flavors && it.flavors.length ? it.flavors[fi] : null;
     const op = opcionesVenta(it, f);
-    if (op.length === 1) { agregarVenta(nombreVenta(c, it), op[0].d, op[0].p); venta.elegir = null; toast(`+1 ${f || it.name}`); }
+    if (op.length === 1) { agregarVenta(nombreVenta(c, it), op[0].d, op[0].p, op[0].bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`); }
     else { venta.cat = c.cat; venta.elegir = { ii, fi }; window.scrollTo(0, 0); }
   }
   if (a === "addop" && c && venta.elegir) {
     const it = c.items[venta.elegir.ii], f = it.flavors && it.flavors.length ? it.flavors[venta.elegir.fi] : null, o = opcionesVenta(it, f)[k];
-    agregarVenta(nombreVenta(c, it), o.d, o.p); venta.elegir = null; toast(`+1 ${f || it.name}`);
+    agregarVenta(nombreVenta(c, it), o.d, o.p, o.bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`);
   }
   if (a === "cancelar") venta.elegir = null;
   if (a === "mas") venta.items[k].q++;
@@ -1236,7 +1272,7 @@ $("#main").addEventListener("click", e => {
     if (a === "qCap") { const u = capturas.splice(+b.dataset.k, 1)[0]; if (u && u.startsWith("blob:")) URL.revokeObjectURL(u); pintar(); return; }
     if (a === "menos" || a === "mas") { const it = p.items[+b.dataset.k]; it.q += a === "mas" ? 1 : -1; if (it.q <= 0) p.items.splice(+b.dataset.k, 1); }
     if (a === "quitar") p.items.splice(+b.dataset.k, 1);
-    if (a === "add") { const x = productos()[+b.dataset.k]; const f = p.items.find(i => norm(i.n) === norm(x.n) && norm(i.d) === norm(x.d || "")); if (f) f.q++; else p.items.push({ q: 1, n: x.n, d: x.d || "", p: x.p }); }
+    if (a === "add") { const x = productos()[+b.dataset.k]; const f = p.items.find(i => norm(i.n) === norm(x.n) && norm(i.d) === norm(x.d || "")); if (f) f.q++; else p.items.push({ q: 1, n: x.n, d: x.d || "", p: x.p, ...(x.bsFijo ? { bsFijo: x.bsFijo } : {}) }); }
     if (a === "pago") {
       const cub = cubiertoDe(p, borrador.pagos.map(x => ({ usd: usdDe(x) })));
       const falta = Math.max(0, totalDe(p) - cub);
@@ -2066,7 +2102,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v59";
+const APP_VERSION = "v60";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

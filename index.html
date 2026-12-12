@@ -302,7 +302,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
     <pre class="msg" id="preview" hidden></pre>
   </section>
 
-  <footer>Precios en dólares en efectivo. Pago móvil y bolívares a la tasa del día.</footer>
+  <footer>Precios en bolívares o dólares según el producto. Conversión automática a la tasa BCV del día.</footer>
 </main>
 
 <div class="bar" id="bar" hidden>
@@ -341,6 +341,11 @@ let borrador = null;
 if (location.hash === "#borrador") try { borrador = JSON.parse(localStorage.getItem("pa.admin.borrador")); } catch (_) {}
 if (menuValido(borrador)) usarMenu(borrador); else borrador = null;
 
+const TASA_API = "https://ve.dolarapi.com/v1/dolares/oficial";
+let tasaBcv = Number(localStorage.getItem("pa.bcv")) || 939.3233;
+const fbs = n => Math.round(Number(n) || 0).toLocaleString("es-VE") + " Bs";
+const usdDeBs = bs => (Number(bs) || 0) / (tasaBcv > 0 ? tasaBcv : 939.3233);
+const esFijoBs = it => !(it.sizes && it.sizes.length) && Number(it.priceBs) > 0;
 const fmt = n => (Number(n) || 0).toFixed(2).replace(".", ",") + " $";
 const $ = s => document.querySelector(s);
 const cart = [];
@@ -446,7 +451,7 @@ function cambiar(g, f, d) {
   if (d > 0) {
     if (!pedidoId) pedidoId = crearPedidoId();
     if (found) found.qty++;
-    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), qty: 1, turno: siempre(g) ? null : turno });
+    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), unitBs: itemBsFijo(f.it, sel), itRef: f.it, selSnap: { size: sel.size, extras: [...(sel.extras || [])] }, qty: 1, turno: siempre(g) ? null : turno });
   } else if (found) {
     found.qty--;
     if (found.qty <= 0) cart.splice(cart.indexOf(found), 1);
@@ -473,10 +478,12 @@ function renderMenu() {
       const fs = filas(g), n = qtyCat(g);
       const activos = g.items.filter(it => !it.agotado);
       const agotadaCat = activos.length === 0;
-      const desde = Math.min(...(activos.length ? activos : g.items).map(minPrice));
+      const conPrecio = activos.length ? activos : g.items;
+      const minIt = conPrecio.reduce((a, b) => minPrice(a) <= minPrice(b) ? a : b);
+      const precioCatTxt = esFijoBs(minIt) ? `desde ${fbs(minIt.priceBs)} (${fmt(minPrice(minIt))})` : `desde ${fmt(minPrice(minIt))}`;
       return `<button type="button" class="card${bloqueada(g) || agotadaCat ? " off" : ""}" data-cat="${gi}" data-f="cat${gi}">
         ${foto(fotoDe(g), g.icono, "")}
-        <span class="cn"><b>${esc(g.cat)}</b><small>${agotadaCat ? "Agotado" : `${fs.length > 1 ? fs.length + " opciones · " : ""}<span class="nw">desde ${fmt(desde)}</span>`}</small></span>
+        <span class="cn"><b>${esc(g.cat)}</b><small>${agotadaCat ? "Agotado" : `${fs.length > 1 ? fs.length + " opciones · " : ""}<span class="nw">${precioCatTxt}</span>`}</small></span>
         ${n ? `<span class="badge" aria-label="${n} en tu pedido">${n}</span>` : ""}
       </button>`;
     }).join("")}</div>` : `<p class="empty">No hay productos disponibles en este turno por ahora.</p>`;
@@ -498,7 +505,9 @@ function renderMenu() {
       const agotado = !!f.it.agotado;
       const abre = abierta === f.key && !off && !agotado;
       const n = qtyFila(f);
-      const precio = agotado ? `<span class="price">Agotado</span>` : f.sub ? "" : `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
+      const precio = agotado ? `<span class="price">Agotado</span>` : f.sub ? "" : esFijoBs(f.it)
+        ? `<span class="price">${fbs(f.it.priceBs)} <small style="opacity:.75;font-weight:600">(${fmt(minPrice(f.it))})</small></span>`
+        : `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
       html += `<div class="row${abre ? " open" : ""}">
         <button type="button" class="rh" data-k="${esc(f.key)}" data-f="r${esc(f.key)}" aria-expanded="${abre}" ${off || agotado ? "disabled" : ""}>
           ${g.fotoPorProducto ? foto(fotoDe(g, f.it), g.icono, "rt") : ""}
@@ -508,11 +517,12 @@ function renderMenu() {
       if (abre) {
         let opts = "";
         if (f.it.sizes && f.it.sizes.length) opts += `<div class="seg" data-size="${esc(f.key)}">${f.it.sizes.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === sel.size}">${esc(s[0])} · ${fmt(s[1])}</button>`).join("")}</div>`;
-        (f.it.extras || []).forEach((e, i) => { opts += `<label class="check"><input type="checkbox" data-extra="${esc(f.key)}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${esc(e.label)} +${fmt(e.price)}</label>`; });
-        const q = qtyKey(claveCarrito(f, sel).key), unit = itemPrice(f.it, sel);
+        (f.it.extras || []).forEach((e, i) => { opts += `<label class="check"><input type="checkbox" data-extra="${esc(f.key)}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${esc(e.label)} +${Number(e.priceBs) > 0 ? `${fbs(e.priceBs)} (${fmt(usdDeBs(e.priceBs))})` : fmt(e.price)}</label>`; });
+        const q = qtyKey(claveCarrito(f, sel).key), unit = itemPrice(f.it, sel), uBs = itemBsFijo(f.it, sel);
+        const ttTxt = uBs > 0 ? (q ? `${q} × ${fbs(uBs)} = ${fbs(q * uBs)} (${fmt(q * unit)})` : `${fbs(uBs)} c/u (${fmt(unit)})`) : (q ? `${q} × ${fmt(unit)} = ${fmt(q * unit)}` : fmt(unit) + " c/u");
         html += `<div class="rb${recien ? " nueva" : ""}">
           ${opts ? `<div class="opts">${opts}</div>` : ""}
-          <div class="step"><span class="tt">${q ? `${q} × ${fmt(unit)} = ${fmt(q * unit)}` : fmt(unit) + " c/u"}</span>
+          <div class="step"><span class="tt">${ttTxt}</span>
             <span class="stepper"><button type="button" data-menos="${esc(f.key)}" data-f="m${esc(f.key)}" aria-label="Quitar uno" ${q ? "" : "disabled"}>−</button><span aria-live="polite">${q}</span><button type="button" data-mas="${esc(f.key)}" data-f="p${esc(f.key)}" aria-label="Agregar uno">+</button></span>
           </div>
         </div>`;
@@ -560,11 +570,25 @@ window.addEventListener("popstate", e => {
   renderMenu(); subirAlMenu();
 });
 function itemPrice(it, sel) {
-  let p = Number(it.sizes && it.sizes.length ? (it.sizes[sel.size] || it.sizes[0])[1] : it.price) || 0;
-  (it.extras || []).forEach((e, i) => { if (sel.extras[i]) p += Number(e.price) || 0; });
+  let p = esFijoBs(it) ? usdDeBs(it.priceBs) : (Number(it.sizes && it.sizes.length ? (it.sizes[sel.size] || it.sizes[0])[1] : it.price) || 0);
+  (it.extras || []).forEach((e, i) => { if (sel.extras[i]) p += Number(e.priceBs) > 0 ? usdDeBs(e.priceBs) : (Number(e.price) || 0); });
   return p;
 }
-function minPrice(it) { return it.sizes && it.sizes.length ? Math.min(...it.sizes.map(s => Number(s[1]) || 0)) : (Number(it.price) || 0); }
+function itemBsFijo(it, sel) {
+  if (!esFijoBs(it)) return 0;
+  let bs = Number(it.priceBs);
+  const exs = it.extras || [];
+  for (let i = 0; i < exs.length; i++) {
+    if (!sel.extras[i]) continue;
+    if (!(Number(exs[i].priceBs) > 0)) return 0;
+    bs += Number(exs[i].priceBs);
+  }
+  return bs;
+}
+function minPrice(it) {
+  if (esFijoBs(it)) return usdDeBs(it.priceBs);
+  return it.sizes && it.sizes.length ? Math.min(...it.sizes.map(s => Number(s[1]) || 0)) : (Number(it.price) || 0);
+}
 
 function renderCart(bump) {
   if (cart.length === 0) pedidoId = "";
@@ -574,7 +598,7 @@ function renderCart(bump) {
   $("#lines").innerHTML = cart.length ? cart.map((l, i) => `
     <div class="line">
       <span class="th" aria-hidden="true">${esc(l.icono)}${!l.foto || sinFoto.has(l.foto) ? "" : `<img src="${esc(l.foto)}" data-fb="${esc(l.foto)}" alt="" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>
-      <span class="nm">${esc(l.name)} · ${fmt(l.unit * l.qty)}</span>
+      <span class="nm">${esc(l.name)} · ${l.unitBs > 0 ? `${fbs(l.unitBs * l.qty)} (${fmt(l.unit * l.qty)})` : fmt(l.unit * l.qty)}</span>
       <span class="qty"><button type="button" aria-label="Quitar uno" data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button type="button" aria-label="Agregar uno" data-i="${i}" data-d="1">+</button></span>
       ${l.detail ? `<span class="sub">${esc(l.detail)}</span>` : ""}
       ${l.turno && !puedePedir(l.turno) ? `<span class="sub off">Ya no está disponible: se pide ${HORARIO[l.turno]}</span>` : (l.turno === "noche" && enEsperaNoche() ? `<span class="sub">En espera: sale desde las 3:00 pm</span>` : "")}
@@ -605,7 +629,7 @@ function buildMessage() {
   const nombre = $("#nombre").value.trim();
   const telefono = $("#telefono").value.trim();
   const nota = $("#nota").value.trim();
-  const lines = cart.map(l => `• ${l.qty} × ${l.name}${l.detail ? " (" + l.detail + ")" : ""} · ${fmt(l.unit * l.qty)}`);
+  const lines = cart.map(l => `• ${l.qty} × ${l.name}${l.detail ? " (" + l.detail + ")" : ""} · ${l.unitBs > 0 ? `${fbs(l.unitBs * l.qty)} / ` : ""}${fmt(l.unit * l.qty)}`);
   const dv = costoDelivery();
   const totalPagar = total + (dv || 0);
   const out = [
@@ -729,14 +753,24 @@ renderMenu();
 renderCart();
 // Trae el menú publicado desde el panel y, si cambió, lo muestra
 if (borrador) $("#status").textContent = "Vista previa del panel: así queda el menú sin publicar.";
-else fetch(MENU_URL + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
-  if (!menuValido(m) || JSON.stringify(m) === JSON.stringify(menuGuardado)) return;
-  try { localStorage.setItem("pa.menu", JSON.stringify(m)); } catch (_) {}
-  const actual = vista === null ? null : MENU[turno][vista];
-  usarMenu(m);
-  if (actual) { vista = MENU[turno].findIndex(c => c.cat === actual.cat); if (vista < 0) { vista = null; abierta = null; } }
-  renderMenu();
-}).catch(() => {});
+else {
+  fetch(MENU_URL + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
+    if (!menuValido(m) || JSON.stringify(m) === JSON.stringify(menuGuardado)) return;
+    try { localStorage.setItem("pa.menu", JSON.stringify(m)); } catch (_) {}
+    const actual = vista === null ? null : MENU[turno][vista];
+    usarMenu(m);
+    if (actual) { vista = MENU[turno].findIndex(c => c.cat === actual.cat); if (vista < 0) { vista = null; abierta = null; } }
+    renderMenu();
+  }).catch(() => {});
+  fetch(TASA_API, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => {
+    const t = Number(d && (d.promedio ?? d.venta ?? d.compra));
+    if (!(t > 0) || Math.abs(t - tasaBcv) < 1e-6) return;
+    tasaBcv = t;
+    try { localStorage.setItem("pa.bcv", String(tasaBcv)); } catch (_) {}
+    cart.forEach(l => { if (l.itRef) l.unit = itemPrice(l.itRef, l.selSnap); });
+    renderMenu(); renderCart();
+  }).catch(() => {});
+}
 // Si la página queda abierta y cambia el turno (3 pm, 12 am, 6 am), se actualiza sola
 const clave = () => estado().abierto + "|" + caracasNow().day;
 let ultimo = clave();

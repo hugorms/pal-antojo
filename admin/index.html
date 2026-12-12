@@ -383,8 +383,8 @@ function problemas() {
       const n = `${c.cat} › ${it.name || "producto sin nombre"}`;
       if (!it.name.trim()) out.push(`${c.cat}: hay un producto sin nombre.`);
       if (it.sizes) { if (!it.sizes.length || it.sizes.some(s => !s[0].trim() || typeof s[1] !== "number" || !isFinite(s[1]) || s[1] <= 0)) out.push(`${n}: revisa los tamaños y precios.`); }
-      else if (typeof it.price !== "number" || !isFinite(it.price) || it.price <= 0) out.push(`${n}: falta el precio.`);
-      (it.extras || []).forEach(x => { if (!x.label.trim() || typeof x.price !== "number" || !isFinite(x.price) || x.price < 0) out.push(`${n}: revisa los extras.`); });
+      else if (!(Number(it.priceBs) > 0) && (typeof it.price !== "number" || !isFinite(it.price) || it.price <= 0)) out.push(`${n}: falta el precio.`);
+      (it.extras || []).forEach(x => { if (!x.label.trim() || (!(Number(x.priceBs) >= 0 && x.priceBs !== undefined) && (typeof x.price !== "number" || !isFinite(x.price) || x.price < 0))) out.push(`${n}: revisa los extras.`); });
     });
   });
   return [...new Set(out)];
@@ -438,7 +438,7 @@ const urlSegura = u => { try { const x = new URL(String(u || ""), location.href)
 const fotoHtml = (url, icono, cls = "") => { const s = urlSegura(url); return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${s ? `<img src="${esc(s)}" alt="" onerror="this.remove()">` : ""}</span>`; };
 const fotoCat = c => c.fotoUrl || "";
 const fotoProd = it => it.fotoUrl || "";
-const precioCorto = it => { if (it.sizes) { const ps = it.sizes.map(s => Number(s[1])).filter(n => n > 0); return ps.length ? "desde " + fmt(Math.min(...ps)) : "sin precio"; } return it.price > 0 ? fmt(it.price) : "sin precio"; };
+const precioCorto = it => { if (it.sizes) { const ps = it.sizes.map(s => Number(s[1])).filter(n => n > 0); return ps.length ? "desde " + fmt(Math.min(...ps)) : "sin precio"; } if (Number(it.priceBs) > 0) return Math.round(it.priceBs).toLocaleString("es-VE") + " Bs"; return it.price > 0 ? fmt(it.price) : "sin precio"; };
 
 // PC (o tablet acostada): dos paneles. Teléfono: acordeón como antes
 const mqAncho = matchMedia("(min-width: 760px)");
@@ -525,9 +525,10 @@ function pintarCat(c, ci) {
 
 function pintarProd(c, ci, it, ii) {
   const d = `data-c="${ci}" data-i="${ii}"`;
+  const esBs = !it.sizes && Number(it.priceBs) > 0;
   const lista = (arr, tipo, ph) => `<div class="lista">${arr.map((x, xi) => `<div class="li">
       <input ${d} data-${tipo}="${xi}" data-p="0" value="${esc(tipo === "size" ? x[0] : x.label)}" placeholder="${ph}">
-      <input ${d} data-${tipo}="${xi}" data-p="1" value="${esc(precioTxt(tipo === "size" ? x[1] : x.price))}" placeholder="Precio $" inputmode="decimal">
+      <input ${d} data-${tipo}="${xi}" data-p="1" value="${esc(precioTxt(tipo === "size" ? x[1] : (esBs && tipo === "extra" ? (x.priceBs ?? x.price) : x.price)))}" placeholder="${esBs && tipo === "extra" ? "Precio Bs" : "Precio $"}" inputmode="decimal">
       <button class="x" data-a="quitar-${tipo}" ${d} data-x="${xi}" aria-label="Quitar">✕</button></div>`).join("")}</div>`;
   return `<div class="prod${it.agotado ? " agotado" : ""}">
     <div class="tit">
@@ -539,12 +540,15 @@ function pintarProd(c, ci, it, ii) {
       <label>Descripción<input ${d} data-k="desc" value="${esc(it.desc || "")}" placeholder="Opcional"></label>
     </div>
     <div class="fila">
-      <label class="chk"><input type="radio" name="tp${ci}-${ii}" ${d} data-tipo="uno" ${it.sizes ? "" : "checked"}> Un solo precio</label>
+      <label class="chk"><input type="radio" name="tp${ci}-${ii}" ${d} data-tipo="uno" ${!it.sizes && !esBs ? "checked" : ""}> Un solo precio ($)</label>
+      <label class="chk"><input type="radio" name="tp${ci}-${ii}" ${d} data-tipo="bs" ${esBs ? "checked" : ""}> Fijo en Bs</label>
       <label class="chk"><input type="radio" name="tp${ci}-${ii}" ${d} data-tipo="tam" ${it.sizes ? "checked" : ""}> Por tamaño</label>
     </div>
     ${it.sizes
       ? `${lista(it.sizes, "size", "Tamaño (ej. 12 oz)")}<div><button class="btn peq" data-a="nuevo-size" ${d}>+ Tamaño</button></div>`
-      : `<label style="max-width:160px">Precio ($)<input ${d} data-k="price" value="${esc(precioTxt(it.price))}" inputmode="decimal" placeholder="0,00"></label>`}
+      : esBs
+        ? `<label style="max-width:220px">Precio fijo (Bs)<input ${d} data-k="priceBs" value="${esc(precioTxt(it.priceBs))}" inputmode="decimal" placeholder="1500"><small class="nota">El Bs queda fijo y el $ baja si sube el BCV</small></label>`
+        : `<label style="max-width:160px">Precio ($)<input ${d} data-k="price" value="${esc(precioTxt(it.price))}" inputmode="decimal" placeholder="0,00"></label>`}
     <label>Sabores o variedades
       <textarea ${d} data-k="flavors" rows="${Math.min(8, Math.max(2, (it.flavors || []).length + 1))}">${esc((it.flavors || []).join("\n"))}</textarea>
       <small class="nota">Uno por línea; cada uno sale aparte con el mismo precio. Vacío = no tiene.</small></label>
@@ -570,8 +574,16 @@ $("#app").addEventListener("input", e => {
   const it = el.dataset.i !== undefined ? c.items[el.dataset.i] : null;
   const k = el.dataset.k;
   if (el.dataset.size !== undefined) it.sizes[el.dataset.size][el.dataset.p] = el.dataset.p === "1" ? num(el.value) : el.value;
-  else if (el.dataset.extra !== undefined) it.extras[el.dataset.extra][el.dataset.p === "1" ? "price" : "label"] = el.dataset.p === "1" ? num(el.value) : el.value;
+  else if (el.dataset.extra !== undefined) {
+    const ex = it.extras[el.dataset.extra];
+    if (el.dataset.p === "1") {
+      const v = num(el.value);
+      if (!it.sizes && Number(it.priceBs) > 0) { ex.priceBs = v; ex.price = isFinite(v) ? Math.round((v / 939.3233) * 100) / 100 : NaN; }
+      else ex.price = v;
+    } else ex.label = el.value;
+  }
   else if (k === "flavors") { const f = el.value.split("\n").map(x => x.trim()).filter(Boolean); if (f.length) it.flavors = f; else delete it.flavors; }
+  else if (k === "priceBs") { const v = num(el.value); it.priceBs = v; it.price = isFinite(v) ? Math.round((v / 939.3233) * 100) / 100 : NaN; }
   else if (k === "price") it.price = num(el.value);
   else if (k === "name" || k === "desc") { it[k] = el.value; if (k === "desc" && !el.value) delete it.desc; }
   else if (k === "cat" || k === "icono") c[k] = el.value;
@@ -586,10 +598,18 @@ $("#app").addEventListener("change", e => {
   if (el.dataset.turno) {
     c.turnos = ["dia", "noche"].filter(t => t === el.dataset.turno ? el.checked : c.turnos.includes(t));
   } else if (el.dataset.tipo) {
-    if (el.dataset.tipo === "tam") { it.sizes = [["", isFinite(it.price) ? it.price : NaN]]; delete it.price; }
-    else {
+    if (el.dataset.tipo === "tam") { it.sizes = [["", isFinite(it.price) ? it.price : NaN]]; delete it.price; delete it.priceBs; }
+    else if (el.dataset.tipo === "bs") {
+      if (it.sizes && it.sizes.length > 1 && !confirm("Se quitarán los tamaños adicionales y quedará un precio fijo en Bs. ¿Continuar?")) { pintar(); return; }
+      const pRef = it.sizes && it.sizes[0] ? it.sizes[0][1] : it.price;
+      delete it.sizes;
+      it.priceBs = Number(it.priceBs) > 0 ? it.priceBs : (isFinite(pRef) && pRef > 0 ? Math.round(pRef * 939.3233) : 1500);
+      it.price = Math.round((it.priceBs / 939.3233) * 100) / 100;
+    } else {
       if (it.sizes && it.sizes.length > 1 && !confirm("Se quitarán los tamaños adicionales y quedará un solo precio. ¿Continuar?")) { pintar(); return; }
-      it.price = it.sizes && it.sizes[0] ? it.sizes[0][1] : NaN; delete it.sizes;
+      it.price = it.sizes && it.sizes[0] ? it.sizes[0][1] : (Number(it.priceBs) > 0 ? Math.round((it.priceBs / 939.3233) * 100) / 100 : it.price);
+      delete it.sizes; delete it.priceBs;
+      if (it.extras) it.extras.forEach(x => delete x.priceBs);
     }
   } else {
     const obj = it || c, k = el.dataset.k;
