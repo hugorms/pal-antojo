@@ -87,6 +87,7 @@ label.chk input { width: auto; accent-color: var(--brand); width: 20px; height: 
   position: relative; overflow: hidden; width: 56px; height: 56px; border-radius: 12px; flex: none;
   background: radial-gradient(circle at 30% 25%, #FFD54A, var(--brand) 70%); display: grid; place-items: center; font-size: 1.8rem;
 }
+.ph.con-foto { background: #171717; }
 .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ph.grande { width: 120px; height: 90px; font-size: 2.6rem; }
 .cb { padding: 4px 14px 16px; display: grid; gap: 12px; border-top: 1px solid var(--line); }
@@ -342,6 +343,13 @@ async function entrar() {
   const sinFotosLocal = arr => Array.isArray(arr) ? arr.map(c => {
     const o = { ...c };
     if (typeof o.fotoUrl === "string" && o.fotoUrl.startsWith("/fotos/")) delete o.fotoUrl;
+    if (o.fotoPorProducto) delete o.fotoPorProducto;
+    if (Array.isArray(o.items)) o.items = o.items.map(it => {
+      if (!it || typeof it !== "object") return it;
+      const oi = { ...it };
+      if (typeof oi.fotoUrl === "string" && oi.fotoUrl.startsWith("/fotos/")) delete oi.fotoUrl;
+      return oi;
+    });
     return o;
   }) : arr;
   let borrador = LS.get("pa.admin.borrador", null);
@@ -435,7 +443,11 @@ async function subirFoto(obj, nombre) {
 }
 
 const urlSegura = u => { try { const x = new URL(String(u || ""), location.href); return (x.protocol === "https:" || x.origin === location.origin) ? x.href : ""; } catch (_) { return ""; } };
-const fotoHtml = (url, icono, cls = "") => { const s = urlSegura(url); return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${s ? `<img src="${esc(s)}" alt="" onerror="this.remove()">` : ""}</span>`; };
+const fotoHtml = (url, icono, cls = "") => {
+  const s = urlSegura(url);
+  if (!s) return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}</span>`;
+  return `<span class="ph ${cls} con-foto" aria-hidden="true"><img src="${esc(s)}" data-ico="${esc(icono)}" alt="" decoding="async" onerror="const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'';} else this.remove()"></span>`;
+};
 const fotoCat = c => c.fotoUrl || "";
 const fotoProd = it => it.fotoUrl || "";
 const precioCorto = it => { if (it.sizes) { const ps = it.sizes.map(s => Number(s[1])).filter(n => n > 0); return ps.length ? "desde " + fmt(Math.min(...ps)) : "sin precio"; } if (Number(it.priceBs) > 0) return Math.round(it.priceBs).toLocaleString("es-VE") + " Bs"; return it.price > 0 ? fmt(it.price) : "sin precio"; };

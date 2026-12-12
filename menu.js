@@ -26,7 +26,7 @@ const MENU_BASE = [
   {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.66,"priceBs":2500},
   {"id":"e-gigante","name":"Pa'l Antojo gigante","desc":"4 ingredientes","price":3.73,"priceBs":3500,"extras":[{"label":"Con camarón o pulpo","price":1.06,"priceBs":1000}]}
  ]},
- {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","turnos":["dia"], "items": [
+ {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","fotoUrl":"/fotos/pastelitos.jpg","turnos":["dia"], "items": [
   {"id":"pastelito","name":"Pastelito","flavors":["Carne","Queso","Pollo","Pizza","Jamón-queso","Tocineta-queso","Mechada"],"price":1}
  ]},
  {"id":"hamburguesas","cat":"Hamburguesas","icono":"🍔","foto":"hamburguesas","prefijo":"Hamburguesa","fotoPorProducto":true,"turnos":["noche"], "items": [
@@ -42,7 +42,7 @@ const MENU_BASE = [
   {"id":"papas-parm","name":"Papas al ajillo con parmesano","desc":"Ajo, perejil y parmesano","price":2.5},
   {"id":"papas-toc","name":"Papas con queso amarillo y tocineta","desc":"250 g","price":4}
  ]},
- {"id":"tequenos","cat":"Tequeños","icono":"🧀","foto":"tequenos","turnos":["noche"], "items": [
+ {"id":"tequenos","cat":"Tequeños","icono":"🧀","foto":"tequenos","fotoUrl":"/fotos/tequenos.jpg","turnos":["noche"], "items": [
   {"id":"tequenos","name":"Tequeños de queso (6)","desc":"Con salsa","price":4}
  ]},
  {"id":"ensaladas","cat":"Ensaladas","icono":"🥗","foto":"ensaladas","turnos":["noche"], "items": [
@@ -50,40 +50,40 @@ const MENU_BASE = [
   {"id":"cesar-pollo","name":"Ensalada César con pollo","desc":"La César con pollo a la plancha","price":5},
   {"id":"cesar-camarones","name":"Ensalada César con camarones","desc":"La César con camarones rebozados","price":6}
  ]},
- {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","turnos":["dia","noche"], "items": [
+ {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos.jpg","turnos":["dia","noche"], "items": [
   {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Mango, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Mango","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1],["16 oz",1.5]],"extras":[{"label":"Frapé","price":0.5}]},
   {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.5],["16 oz",2]],"extras":[{"label":"Frapé","price":0.5}]},
   {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Verde","Fresa-naranja","Mango-parchita","Lechosa-naranja","Patilla-limón con hierbabuena","Mora-fresa"],"sizes":[["12 oz",1.75],["16 oz",2.25]],"extras":[{"label":"Frapé","price":0.5}]}
  ]},
- {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","turnos":["dia","noche"], "items": [
-  {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.25},
-  {"id":"malta-355","name":"Malta mediana lata 355 ml","desc":"Maltín Polar Sleek 355 ml bien fría","price":1.5},
-  {"id":"cocacola-lata","name":"Coca-Cola lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5},
-  {"id":"pepsi-lata","name":"Pepsi lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5},
-  {"id":"golden-kolita-lata","name":"Golden Kolita lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5},
-  {"id":"refresco-botella","name":"Refresco botella 350 ml","desc":"Sabores surtidos bien fríos","price":1.5},
-  {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1},
-  {"id":"glup-400","name":"Glup pequeño 400 ml","desc":"Refresco 400 ml bien frío","price":1},
-  {"id":"yusty-peq","name":"Yusty pequeño","desc":"Refresco personal bien frío","price":1},
-  {"id":"yukery-durazno","name":"Yukery Durazno 250 ml","desc":"Botella 250 ml bien fría","price":1},
-  {"id":"agua","name":"Agua mineral Bonao","desc":"Botella personal bien fría","price":1},
-  {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.75},
-  {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2},
-  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Bebida hidratante bien fría","price":2}
+ {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
+  {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.25,"fotoUrl":"/fotos/bebidas/malta-250.jpg"},
+  {"id":"malta-355","name":"Malta mediana lata 355 ml","desc":"Maltín Polar Sleek 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/malta-355.jpg"},
+  {"id":"cocacola-lata","name":"Coca-Cola lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/cocacola-lata.jpg"},
+  {"id":"pepsi-lata","name":"Pepsi lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/pepsi-lata.jpg"},
+  {"id":"golden-kolita-lata","name":"Golden Kolita lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/golden-kolita-lata.jpg"},
+  {"id":"refresco-botella","name":"Refresco botella 350 ml","desc":"Sabores surtidos bien fríos","price":1.5,"fotoUrl":"/fotos/bebidas/refresco-botella.jpg"},
+  {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/cocacola-peq.jpg"},
+  {"id":"glup-400","name":"Glup pequeño 400 ml","desc":"Refresco 400 ml bien frío","price":1,"fotoUrl":"/fotos/bebidas/glup-400.jpg"},
+  {"id":"yusty-peq","name":"Yusty pequeño","desc":"Refresco personal bien frío","price":1,"fotoUrl":"/fotos/bebidas/yusty-peq.jpg"},
+  {"id":"yukery-durazno","name":"Yukery Durazno 250 ml","desc":"Botella 250 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/yukery-durazno.jpg"},
+  {"id":"agua","name":"Agua mineral Bonao","desc":"Botella personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/agua.jpg"},
+  {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.75,"fotoUrl":"/fotos/bebidas/rockstar.jpg"},
+  {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2,"fotoUrl":"/fotos/bebidas/minalba-spark.jpg"},
+  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Bebida hidratante bien fría","price":2,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
  ]},
- {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","turnos":["dia","noche"], "items": [
+ {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","fotoUrl":"/fotos/cafe.jpg","turnos":["dia","noche"], "items": [
   {"id":"c-negrito","name":"Negrito o guayoyo","flavors":["Negrito","Guayoyo"],"sizes":[["4 oz",0.75],["8 oz",1.25]]},
   {"id":"c-marron","name":"Marrón","sizes":[["4 oz",1],["8 oz",1.5]]},
   {"id":"c-marronc","name":"Marrón claro","sizes":[["4 oz",1],["8 oz",1.75]]},
   {"id":"c-leche","name":"Café con leche o capuchino","flavors":["Café con leche","Capuchino"],"sizes":[["4 oz",1.25],["8 oz",2]]},
   {"id":"c-moka","name":"Moka o Café Pa'l Antojo","flavors":["Moka","Café Pa'l Antojo"],"sizes":[["4 oz",1.5],["8 oz",2.25]]}
  ]},
- {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","turnos":["dia","noche"], "items": [
+ {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","fotoUrl":"/fotos/cafe-frio.jpg","turnos":["dia","noche"], "items": [
   {"id":"cf-frio","name":"Café frío","sizes":[["12 oz",2],["16 oz",3]]},
   {"id":"cf-frappe","name":"Frappé de café","sizes":[["12 oz",2.75],["16 oz",3.5]]},
   {"id":"cf-moka","name":"Moka frappé","desc":"Con Savoy","sizes":[["12 oz",3.25],["16 oz",4.25]]}
  ]},
- {"id":"postres","cat":"Postres","icono":"🍫","foto":"postres","turnos":["dia","noche"], "items": [
+ {"id":"postres","cat":"Postres","icono":"🍫","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"], "items": [
   {"id":"teq-guayaba","name":"Tequeño de guayaba","desc":"Por unidad","price":0.5},
   {"id":"teq-guayaba-queso","name":"Tequeño de guayaba con queso","desc":"Por unidad","price":0.6},
   {"id":"teq-nutella","name":"Tequeño de Nutella","desc":"Por unidad","price":0.75},

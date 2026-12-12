@@ -101,6 +101,8 @@ function headersSeguridad(reqPath, ext = "") {
   };
   if (reqPath === "/caja/sw.js" || reqPath === "/delivery/sw.js" || reqPath === "/pantalla/sw.js" || ext === ".html") {
     h["Cache-Control"] = "no-store, must-revalidate";
+  } else if ([".jpg", ".jpeg", ".png", ".webp", ".svg", ".ico"].includes(ext)) {
+    h["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=2592000";
   } else if (ext === ".js" || ext === ".json" || ext === ".webmanifest") {
     h["Cache-Control"] = "no-cache";
   }
@@ -545,12 +547,22 @@ async function manejarStorage(req, res, url) {
       return true;
     }
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, {
+    const st = fs.statSync(file);
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const baseHeaders = {
       "Content-Type": MIME[ext] || "application/octet-stream",
-      "Cache-Control": ext === ".json" ? "no-store" : "public, max-age=300",
+      "Cache-Control": ext === ".json" ? "no-store" : "public, max-age=604800, stale-while-revalidate=2592000",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'",
-    });
+      "ETag": etag,
+      "Content-Length": st.size,
+    };
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, baseHeaders);
+      res.end();
+      return true;
+    }
+    res.writeHead(200, baseHeaders);
     fs.createReadStream(file).pipe(res);
     return true;
   }
@@ -638,11 +650,21 @@ function servirEstatico(req, res, url) {
   if (fs.statSync(target).isDirectory()) target = path.join(target, "index.html");
   if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) return false;
 
+  const st = fs.statSync(target);
   const ext = path.extname(target).toLowerCase();
-  res.writeHead(200, {
+  const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+  const respHeaders = {
     "Content-Type": MIME[ext] || "application/octet-stream",
+    "ETag": etag,
+    "Content-Length": st.size,
     ...headersSeguridad(pathname, ext),
-  });
+  };
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304, respHeaders);
+    res.end();
+    return true;
+  }
+  res.writeHead(200, respHeaders);
   if (req.method === "HEAD") { res.end(); return true; }
   fs.createReadStream(target).pipe(res);
   return true;

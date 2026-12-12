@@ -8,6 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="preload" as="image" href="/fotos/empanada-real.jpg" fetchpriority="high">
+<link rel="preload" as="image" href="/fotos/bebidas.jpg" fetchpriority="high">
+<link rel="preload" as="image" href="/fotos/pastelitos.jpg">
+<link rel="preload" as="image" href="/fotos/tequenos.jpg">
+<link rel="preload" as="image" href="/fotos/jugos.jpg">
+<link rel="preload" as="image" href="/fotos/cafe.jpg">
+<link rel="preload" as="image" href="/fotos/cafe-frio.jpg">
+<link rel="preload" as="image" href="/fotos/postres.jpg">
 <style>
 /* Layout: en teléfono una columna (menú arriba, barra fija del pedido abajo); en PC menú a la izquierda y pedido fijo a la derecha */
 :root {
@@ -85,6 +93,7 @@ label.check { display: inline-flex; gap: 6px; align-items: center; font-weight: 
 
 /* Menú: primero las categorías, al tocar una salen sus sabores */
 .ph { position: relative; overflow: hidden; background: radial-gradient(circle at 30% 25%, #FFD54A, var(--brand) 70%); display: grid; place-items: center; }
+.ph.con-foto, .th.con-foto { background: #171717; }
 .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
 .card {
@@ -328,10 +337,28 @@ const menuValido = m => Array.isArray(m) && m.length > 0 && m.every(c => c && c.
 // El menú se limpia antes de mostrarlo: sin < > " en los textos (por si alguien llegara a meter código en el panel)
 const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Array.isArray(v) ? v.map(limpiarMenu)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
+// Las fotos que todavía no existen se recuerdan para no volver a pedirlas en cada toque
+const sinFoto = new Set();
+const urlSegura = u => { try { const x = new URL(String(u || ""), location.href); return (x.protocol === "https:" || x.origin === location.origin) ? x.href : ""; } catch (_) { return ""; } };
+const imgRam = new Map();
+function precargarFotos(cats) {
+  if (typeof Image === "undefined") return;
+  const meter = src => {
+    const s = urlSegura(src);
+    if (!s || sinFoto.has(s) || imgRam.has(s)) return;
+    const im = new Image();
+    im.decoding = "async";
+    im.src = s;
+    imgRam.set(s, im);
+  };
+  (cats || []).forEach(c => { if (c && c.fotoUrl) meter(c.fotoUrl); });
+  setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => { if (it && it.fotoUrl) meter(it.fotoUrl); })), 120);
+}
 function usarMenu(cats) {
   cats = limpiarMenu(cats);
   const visibles = cats.filter(c => !c.oculta && c.items.length);
   MENU = { dia: visibles.filter(c => c.turnos.includes("dia")), noche: visibles.filter(c => c.turnos.includes("noche")) };
+  precargarFotos(visibles);
 }
 let menuGuardado = null;
 try { menuGuardado = JSON.parse(localStorage.getItem("pa.menu")); } catch (_) {}
@@ -413,10 +440,11 @@ let abierta = null; // fila abierta (sabor que se está pidiendo)
 let recien = false; // la fila se acaba de abrir: solo entonces se anima
 const selFila = {}; // tamaño y extras escogidos en cada fila
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-// Las fotos que todavía no existen se recuerdan para no volver a pedirlas en cada toque
-const sinFoto = new Set();
-const urlSegura = u => { try { const x = new URL(String(u || ""), location.href); return (x.protocol === "https:" || x.origin === location.origin) ? x.href : ""; } catch (_) { return ""; } };
-const foto = (src, icono, cls) => { const s = urlSegura(src); return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}${!s || sinFoto.has(s) ? "" : `<img src="${esc(s)}" data-fb="${esc(s)}" alt="" loading="lazy" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>`; };
+const foto = (src, icono, cls, eager = false) => {
+  const s = urlSegura(src);
+  if (!s || sinFoto.has(s)) return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}</span>`;
+  return `<span class="ph ${cls} con-foto" aria-hidden="true"><img src="${esc(s)}" data-fb="${esc(s)}" data-ico="${esc(icono)}" alt="" ${eager ? 'fetchpriority="high" decoding="sync"' : 'decoding="async"'} onerror="sinFoto.add(this.dataset.fb); const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'';} else this.remove()"></span>`;
+};
 const fotoDe = (g, it) => g.fotoPorProducto && it ? (it.fotoUrl || "") : (g.fotoUrl || "");
 const bloqueada = g => !siempre(g) && !puedePedir(turno);
 // Cada sabor es una fila: los productos con sabores (jugos, pastelitos, café) se abren en una fila por sabor
@@ -482,7 +510,7 @@ function renderMenu() {
       const minIt = conPrecio.reduce((a, b) => minPrice(a) <= minPrice(b) ? a : b);
       const precioCatTxt = esFijoBs(minIt) ? `desde ${fbs(minIt.priceBs)} (${fmt(minPrice(minIt))})` : `desde ${fmt(minPrice(minIt))}`;
       return `<button type="button" class="card${bloqueada(g) || agotadaCat ? " off" : ""}" data-cat="${gi}" data-f="cat${gi}">
-        ${foto(fotoDe(g), g.icono, "")}
+        ${foto(fotoDe(g), g.icono, "", true)}
         <span class="cn"><b>${esc(g.cat)}</b><small>${agotadaCat ? "Agotado" : `${fs.length > 1 ? fs.length + " opciones · " : ""}<span class="nw">${precioCatTxt}</span>`}</small></span>
         ${n ? `<span class="badge" aria-label="${n} en tu pedido">${n}</span>` : ""}
       </button>`;
@@ -492,7 +520,7 @@ function renderMenu() {
     const off = bloqueada(g);
     const fs = filas(g);
     const todosAgotados = fs.length > 0 && fs.every(f => f.it.agotado);
-    let html = `${g.fotoPorProducto ? "" : foto(fotoDe(g), g.icono, "banner")}
+    let html = `${g.fotoPorProducto ? "" : foto(fotoDe(g), g.icono, "banner", true)}
       <div class="cathead"><h2>${esc(g.cat)}</h2><p>${off ? "Ahora solo puedes ver esta categoría." : todosAgotados ? "Todos los productos de esta categoría están agotados por ahora." : "Toca lo que quieras y escoge cuántos."}</p></div>
       <div class="rows">`;
     let ultimoSub = null;
@@ -595,14 +623,20 @@ function renderCart(bump) {
   const count = cart.reduce((a, l) => a + l.qty, 0);
   const total = cart.reduce((a, l) => a + l.qty * l.unit, 0);
   const fuera = cart.filter(l => l.turno && !puedePedir(l.turno));
-  $("#lines").innerHTML = cart.length ? cart.map((l, i) => `
+  $("#lines").innerHTML = cart.length ? cart.map((l, i) => {
+    const thUrl = l.foto ? urlSegura(l.foto) : "";
+    const thHtml = (!thUrl || sinFoto.has(thUrl))
+      ? `<span class="th" aria-hidden="true">${esc(l.icono)}</span>`
+      : `<span class="th con-foto" aria-hidden="true"><img src="${esc(thUrl)}" data-fb="${esc(thUrl)}" data-ico="${esc(l.icono)}" alt="" decoding="async" onerror="sinFoto.add(this.dataset.fb); const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'';} else this.remove()"></span>`;
+    return `
     <div class="line">
-      <span class="th" aria-hidden="true">${esc(l.icono)}${!l.foto || sinFoto.has(l.foto) ? "" : `<img src="${esc(l.foto)}" data-fb="${esc(l.foto)}" alt="" onerror="sinFoto.add(this.dataset.fb); this.remove()">`}</span>
+      ${thHtml}
       <span class="nm">${esc(l.name)} · ${l.unitBs > 0 ? `${fbs(l.unitBs * l.qty)} (${fmt(l.unit * l.qty)})` : fmt(l.unit * l.qty)}</span>
       <span class="qty"><button type="button" aria-label="Quitar uno" data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button type="button" aria-label="Agregar uno" data-i="${i}" data-d="1">+</button></span>
       ${l.detail ? `<span class="sub">${esc(l.detail)}</span>` : ""}
       ${l.turno && !puedePedir(l.turno) ? `<span class="sub off">Ya no está disponible: se pide ${HORARIO[l.turno]}</span>` : (l.turno === "noche" && enEsperaNoche() ? `<span class="sub">En espera: sale desde las 3:00 pm</span>` : "")}
-    </div>`).join("") + (fuera.length ? `<button type="button" class="ghost" id="quitarFuera">Quitar lo que ya no está disponible</button>` : "") : `<p class="empty">Todavía no has agregado nada. Toca una categoría del menú y escoge lo que quieras.</p>`;
+    </div>`;
+  }).join("") + (fuera.length ? `<button type="button" class="ghost" id="quitarFuera">Quitar lo que ya no está disponible</button>` : "") : `<p class="empty">Todavía no has agregado nada. Toca una categoría del menú y escoge lo que quieras.</p>`;
   const qf = $("#quitarFuera");
   if (qf) qf.addEventListener("click", () => { for (let i = cart.length - 1; i >= 0; i--) if (cart[i].turno && !puedePedir(cart[i].turno)) cart.splice(i, 1); renderCart(); });
   $("#lines").querySelectorAll(".qty button").forEach(b => b.addEventListener("click", () => {

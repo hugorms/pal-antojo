@@ -1,6 +1,11 @@
 // Caja Pa'l Antojo: funciona sin internet y recibe lo que se comparte desde WhatsApp (Android)
-const CACHE = "caja-v61";
-const ARCHIVOS = ["./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "./whatsapp.js", "../menu.js", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png"];
+const CACHE = "caja-v62";
+const ARCHIVOS = [
+  "./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "./whatsapp.js", "../menu.js",
+  "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png",
+  "../fotos/empanada-real.jpg", "../fotos/pastelitos.jpg", "../fotos/tequenos.jpg", "../fotos/jugos.jpg",
+  "../fotos/bebidas.jpg", "../fotos/cafe.jpg", "../fotos/cafe-frio.jpg", "../fotos/postres.jpg",
+];
 
 self.addEventListener("install", e => {
   e.waitUntil(
@@ -45,6 +50,15 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (/^\/(api|auth|rest|storage)\//.test(url.pathname) || url.pathname === "/health") return;
   if (url.pathname.endsWith("/sw.js")) { e.respondWith(fetch(e.request, { cache: "no-store" })); return; }
+  if (url.pathname.startsWith("/fotos/")) {
+    e.respondWith(
+      caches.open(CACHE).then(cache => cache.match(e.request, { ignoreSearch: true }).then(cached => {
+        const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => cached || Response.error());
+        return cached || net;
+      }))
+    );
+    return;
+  }
   // Primero internet; si no hay, lo guardado
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }

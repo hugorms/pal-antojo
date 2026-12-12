@@ -83,6 +83,7 @@ main.ancho { max-width: 1200px; }
 .vcard { display: grid; gap: 0; padding: 0; overflow: hidden; border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / .08), 0 4px 12px rgb(0 0 0 / .05); border-radius: 16px; background: var(--surface); color: var(--fg); cursor: pointer; text-align: left; }
 .vcard b { font: 600 1.05rem var(--display); padding: 8px 10px 10px; }
 .vph { position: relative; overflow: hidden; display: grid; place-items: center; aspect-ratio: 4 / 3; font-size: 2.6rem; background: radial-gradient(circle at 30% 25%, #FFD54A, var(--brand) 70%); }
+.vph.con-foto { background: #171717; }
 .vph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vph.mini { width: 56px; aspect-ratio: 1; border-radius: 10px; font-size: 1.6rem; grid-row: span 3; }
 .vprods, .vopts, .vformas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
@@ -989,10 +990,25 @@ const menuOk = m => Array.isArray(m) && m.length > 0 && m.every(c => c && c.cat 
 const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Array.isArray(v) ? v.map(limpiarMenu)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
 let menuVenta = (() => { const m = LS.get("pa.menu", null); return limpiarMenu(menuOk(m) ? m : (typeof MENU_BASE !== "undefined" ? MENU_BASE : [])); })();
+const imgRamCaja = new Map();
+function precargarFotosCaja(cats) {
+  if (typeof Image === "undefined") return;
+  const meter = src => {
+    const s = String(src || "").trim();
+    if (!s || sinFotoCaja.has(s) || imgRamCaja.has(s)) return;
+    const im = new Image();
+    im.decoding = "async";
+    im.src = s;
+    imgRamCaja.set(s, im);
+  };
+  (cats || []).forEach(c => { if (c && c.fotoUrl) meter(c.fotoUrl); });
+  setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => { if (it && it.fotoUrl) meter(it.fotoUrl); })), 120);
+}
 function traerMenu() {
   fetch(MENU_URL + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
     if (!menuOk(m)) return;
     LS.set("pa.menu", m); menuVenta = limpiarMenu(m);
+    precargarFotosCaja(menuVenta);
     if (tab === "vender" && venta.paso === "agregar" && !$("#main").contains(document.activeElement)) pintar();
   }).catch(() => {});
 }
@@ -1040,8 +1056,12 @@ function opcionesVenta(it, f) {
   return out;
 }
 const sinFotoCaja = new Set();
+precargarFotosCaja(menuVenta);
 const foto = (c, it) => (c.fotoPorProducto && it ? it.fotoUrl || "" : c.fotoUrl || "");
-const fotoHTML = (url, icono, cls) => `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}${!url || sinFotoCaja.has(url) ? "" : `<img src="${esc(url)}" data-fb="${esc(url)}" alt="" loading="lazy" onerror="sinFotoCaja.add(this.dataset.fb); this.remove()">`}</span>`;
+const fotoHTML = (url, icono, cls) => {
+  if (!url || sinFotoCaja.has(url)) return `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}</span>`;
+  return `<span class="vph ${cls || ""} con-foto" aria-hidden="true"><img src="${esc(url)}" data-fb="${esc(url)}" data-ico="${esc(icono || "🍽️")}" alt="" decoding="sync" onerror="sinFotoCaja.add(this.dataset.fb); const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'🍽️';} else this.remove()"></span>`;
+};
 const precioItemVenta = i => (i.bsFijo > 0 && tasaHoy() > 0) ? (i.bsFijo / tasaHoy()) : i.p;
 const totalVenta = () => venta.items.reduce((a, i) => a + i.q * precioItemVenta(i), 0);
 
@@ -2102,7 +2122,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v61";
+const APP_VERSION = "v62";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
