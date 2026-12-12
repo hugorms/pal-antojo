@@ -50,7 +50,7 @@ const MENU_BASE = [
   {"id":"cesar-pollo","name":"Ensalada César con pollo","desc":"La César con pollo a la plancha","price":5},
   {"id":"cesar-camarones","name":"Ensalada César con camarones","desc":"La César con camarones rebozados","price":6}
  ]},
- {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos.jpg","turnos":["dia","noche"], "items": [
+ {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","turnos":["dia","noche"], "items": [
   {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Mango, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Mango","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1],["16 oz",1.5]],"extras":[{"label":"Frapé","price":0.5}]},
   {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.5],["16 oz",2]],"extras":[{"label":"Frapé","price":0.5}]},
   {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Verde","Fresa-naranja","Mango-parchita","Lechosa-naranja","Patilla-limón con hierbabuena","Mora-fresa"],"sizes":[["12 oz",1.75],["16 oz",2.25]],"extras":[{"label":"Frapé","price":0.5}]}
@@ -78,10 +78,10 @@ const MENU_BASE = [
   {"id":"c-leche","name":"Café con leche o capuchino","flavors":["Café con leche","Capuchino"],"sizes":[["4 oz",1.25],["8 oz",2]]},
   {"id":"c-moka","name":"Moka o Café Pa'l Antojo","flavors":["Moka","Café Pa'l Antojo"],"sizes":[["4 oz",1.5],["8 oz",2.25]]}
  ]},
- {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","fotoUrl":"/fotos/cafe-frio.jpg","turnos":["dia","noche"], "items": [
-  {"id":"cf-frio","name":"Café frío","sizes":[["12 oz",2],["16 oz",3]]},
-  {"id":"cf-frappe","name":"Frappé de café","sizes":[["12 oz",2.75],["16 oz",3.5]]},
-  {"id":"cf-moka","name":"Moka frappé","desc":"Con Savoy","sizes":[["12 oz",3.25],["16 oz",4.25]]}
+ {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","fotoUrl":"/fotos/cafe-frio-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
+  {"id":"cf-frio","name":"Café frío","sizes":[["12 oz",2],["16 oz",3]],"fotoUrl":"/fotos/cafe-frio/cf-frio.jpg"},
+  {"id":"cf-frappe","name":"Frappé de café","sizes":[["12 oz",2.75],["16 oz",3.5]],"fotoUrl":"/fotos/cafe-frio/cf-frappe.jpg"},
+  {"id":"cf-moka","name":"Moka frappé","desc":"Con Savoy","sizes":[["12 oz",3.25],["16 oz",4.25]],"fotoUrl":"/fotos/cafe-frio/cf-moka.jpg"}
  ]},
  {"id":"postres","cat":"Postres","icono":"🍫","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"], "items": [
   {"id":"teq-guayaba","name":"Tequeño de guayaba","desc":"Por unidad","price":0.5},
