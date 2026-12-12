@@ -503,7 +503,7 @@ async function cargarRemoto() {
     const opt = ac ? { cache: "no-store", signal: ac.signal } : { cache: "no-store" };
     const [rp, rm] = await Promise.all([
       fetch(`${PANTALLA_URL}?v=${Date.now()}`, opt).catch(() => null),
-      fetch(`${MENU_URL}?v=${Date.now()}`, opt).catch(() => null),
+      fetch(`${MENU_URL}?publico=1&v=${Date.now()}`, opt).catch(() => null),
     ]);
     let huboOk = false;
     if (rm && rm.ok) {

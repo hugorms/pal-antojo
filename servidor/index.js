@@ -520,6 +520,9 @@ async function manejarRest(req, res, url) {
       return rows[0] ? rows[0].res : null;
     });
 
+    if (fnName === "guardar_registros" || DELIVERY_PUSH_RPCS.has(fnName)) {
+      stockCache.ts = 0;
+    }
     if (DELIVERY_PUSH_RPCS.has(fnName)) {
       drenarColaPush(pool).catch(() => {});
     }
@@ -530,6 +533,151 @@ async function manejarRest(req, res, url) {
   }
 
   return false;
+}
+
+const stockCache = { ts: 0, hay: null, inv: null, consumoDe: null };
+
+function normTxt(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function numVal(v) {
+  return Number(String(v == null ? "" : v).replace(",", ".")) || 0;
+}
+
+function nombreVentaMenu(c, it) {
+  if (c.prefijo === "Empanada") {
+    return `Empanada de ${String(it.name || "").toLowerCase()}`.replace("de pa'l antojo gigante", "Pa'l Antojo gigante");
+  }
+  if (c.prefijo === "Hamburguesa") return `Hamburguesa ${it.name}`;
+  return it.name;
+}
+
+async function obtenerStockActual() {
+  const ahora = Date.now();
+  if (stockCache.hay && stockCache.inv && stockCache.consumoDe && ahora - stockCache.ts < 15000) {
+    return stockCache;
+  }
+  const { rows } = await pool.query(
+    "select id, datos from public.registros where id = 'inv' or id like 'mov:%' or (datos ? 'items' and datos ? 'creado')"
+  );
+  let inv = null;
+  const movs = [];
+  const pedidos = [];
+  for (const r of rows) {
+    if (r.id === "inv") inv = r.datos;
+    else if (r.id.startsWith("mov:")) movs.push(r.datos);
+    else if (r.datos && Array.isArray(r.datos.items) && r.datos.creado) pedidos.push(r.datos);
+  }
+  if (!inv || !Array.isArray(inv.insumos)) return { ts: ahora, hay: null, inv: null, consumoDe: null };
+
+  const insMap = new Map(inv.insumos.map(x => [x.id, x]));
+  const prepMap = new Map((inv.preps || []).map(x => [x.id, x]));
+  const recetas = inv.recetas || {};
+  const consumoDe = (n, d) => {
+    const out = {};
+    const sumar = (partes, factor) => (partes || []).forEach(x => {
+      const c = numVal(x.c) * factor;
+      if (!c) return;
+      const pr = prepMap.get(x.i);
+      if (pr) {
+        if (numVal(pr.rinde) > 0) sumar(pr.partes, c / numVal(pr.rinde));
+      } else if (insMap.has(x.i)) {
+        out[x.i] = (out[x.i] || 0) + c;
+      }
+    });
+    const r = recetas[normTxt(n)];
+    if (r) sumar(r.partes, 1);
+    String(d || "").split(" · ").map(normTxt).filter(Boolean).forEach(k => {
+      const rd = recetas["+" + k];
+      if (rd) sumar(rd.partes, 1);
+    });
+    return out;
+  };
+
+  const hay = {}, desde = {};
+  inv.insumos.forEach(x => { hay[x.id] = 0; });
+  const lista = movs.filter(m => m && !m.anulado && hay[m.ins] !== undefined).sort((a, b) => a.t - b.t);
+  inv.insumos.forEach(x => {
+    const m = lista.find(m => m.ins === x.id);
+    desde[x.id] = m ? m.t - 1 : Infinity;
+  });
+  lista.forEach(m => { if (m.tipo === "conteo") { hay[m.ins] = numVal(m.c); desde[m.ins] = m.t; } });
+  lista.forEach(m => {
+    if (m.t > desde[m.ins]) {
+      if (m.tipo === "entrada") hay[m.ins] += numVal(m.c);
+      if (m.tipo === "merma") hay[m.ins] -= numVal(m.c);
+    }
+  });
+  pedidos.forEach(p => {
+    if (p.devuelto && !p.merma) return;
+    p.items.forEach(i => Object.entries(consumoDe(i.n, i.d)).forEach(([id, c]) => {
+      if (p.creado > desde[id]) hay[id] -= c * numVal(i.q);
+    }));
+  });
+  inv.insumos.forEach(x => { if (desde[x.id] === Infinity) hay[x.id] = null; });
+
+  stockCache.ts = ahora;
+  stockCache.hay = hay;
+  stockCache.inv = inv;
+  stockCache.consumoDe = consumoDe;
+  return stockCache;
+}
+
+function alcanzaStock(stock, n, d) {
+  if (!stock || !stock.hay || !stock.consumoDe) return null;
+  const c = Object.entries(stock.consumoDe(n, d)).filter(([id, q]) => q > 0 && stock.hay[id] != null);
+  if (!c.length) return null;
+  return Math.min(...c.map(([id, q]) => Math.floor((stock.hay[id] || 0) / q + 1e-9)));
+}
+
+async function filtrarMenuPublicoPorStock(cats) {
+  if (!Array.isArray(cats)) return cats;
+  let stock = null;
+  try { stock = await obtenerStockActual(); } catch (_) { return cats; }
+  if (!stock || !stock.hay) return cats;
+
+  return cats.map(c => {
+    if (!c || typeof c !== "object" || !Array.isArray(c.items)) return c;
+    const items = c.items.map(it => {
+      if (!it || typeof it !== "object" || it.agotado) return null;
+      const n = nombreVentaMenu(c, it);
+      if (Array.isArray(it.flavors) && it.flavors.length) {
+        const flavors = it.flavors.filter(f => {
+          const a = alcanzaStock(stock, n, f);
+          return a === null || a > 0;
+        });
+        if (!flavors.length) return null;
+        const nextIt = { ...it, flavors };
+        if (Array.isArray(it.sizes) && it.sizes.length) {
+          const sizes = it.sizes.filter(([tam]) => {
+            const a = alcanzaStock(stock, n, tam);
+            return a === null || a > 0;
+          });
+          if (!sizes.length) return null;
+          nextIt.sizes = sizes;
+        }
+        return nextIt;
+      }
+      if (Array.isArray(it.sizes) && it.sizes.length) {
+        const sizes = it.sizes.filter(([tam]) => {
+          const a = alcanzaStock(stock, n, tam);
+          return a === null || a > 0;
+        });
+        if (!sizes.length) return null;
+        return { ...it, sizes };
+      }
+      const a = alcanzaStock(stock, n, "");
+      if (a !== null && a <= 0) return null;
+      return { ...it };
+    }).filter(Boolean);
+
+    return {
+      ...c,
+      items,
+      oculta: Boolean(c.oculta || items.length === 0),
+    };
+  });
 }
 
 async function manejarStorage(req, res, url) {
@@ -545,6 +693,23 @@ async function manejarStorage(req, res, url) {
       res.writeHead(404);
       res.end("Not found");
       return true;
+    }
+    if (ruta === "menu.json" && url.searchParams.get("publico") === "1") {
+      try {
+        const raw = fs.readFileSync(file, "utf8");
+        const cats = JSON.parse(raw);
+        const filtrado = await filtrarMenuPublicoPorStock(cats);
+        const out = JSON.stringify(filtrado);
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "default-src 'none'",
+          "Content-Length": Buffer.byteLength(out),
+        });
+        res.end(out);
+        return true;
+      } catch (_) {}
     }
     const ext = path.extname(file).toLowerCase();
     const st = fs.statSync(file);
@@ -605,6 +770,7 @@ async function manejarStorage(req, res, url) {
     }
     if (req.method === "DELETE") {
       try { fs.unlinkSync(file); } catch (_) {}
+      stockCache.ts = 0;
       return sendJson(res, 200, { ok: true });
     }
     const ctype = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
@@ -614,6 +780,7 @@ async function manejarStorage(req, res, url) {
     const body = await readRawBody(req, MAX_MEDIA_BYTES);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, body);
+    stockCache.ts = 0;
     return sendJson(res, 200, { Key: `menu/${ruta}` });
   }
 

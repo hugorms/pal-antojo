@@ -354,10 +354,13 @@ function precargarFotos(cats) {
   (cats || []).forEach(c => { if (c && c.fotoUrl) meter(c.fotoUrl); });
   setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => { if (it && it.fotoUrl) meter(it.fotoUrl); })), 120);
 }
+const tieneHambNoche = () => (MENU.noche || []).some(c => /hamburguesa/i.test(c.cat || c.id || ""));
 function usarMenu(cats) {
   cats = limpiarMenu(cats);
   const visibles = cats.filter(c => !c.oculta && c.items.length);
   MENU = { dia: visibles.filter(c => c.turnos.includes("dia")), noche: visibles.filter(c => c.turnos.includes("noche")) };
+  const tabNocheSmall = document.querySelector("#tab-noche small");
+  if (tabNocheSmall) tabNocheSmall.textContent = tieneHambNoche() ? "Hamburguesas · jue a dom 3 pm – 12 am" : "Bebidas, café y postres · jue a dom 3 pm – 12 am";
   precargarFotos(visibles);
 }
 let menuGuardado = null;
@@ -491,7 +494,7 @@ function renderMenu() {
   const groups = MENU[turno];
   const soloVer = !puedePedir(turno);
   let aviso = "";
-  if (soloVer && turno === "noche") aviso = "Las hamburguesas se piden de jueves a domingo. Hoy puedes ver el menú, y las bebidas, el café y los postres sí los puedes agregar.";
+  if (soloVer && turno === "noche") aviso = tieneHambNoche() ? "Las hamburguesas se piden de jueves a domingo. Hoy puedes ver el menú, y las bebidas, el café y los postres sí los puedes agregar." : "Los platos de noche se piden de jueves a domingo. Ahora las bebidas, el café y los postres sí los puedes agregar.";
   else if (soloVer) aviso = "La comida de día se pide de 6 am a 3 pm. Ahora las bebidas, el café y los postres sí los puedes agregar.";
   else if (turno === "noche" && enEsperaNoche()) aviso = "Puedes hacer tu pedido de noche desde ya. Queda en espera y lo preparamos a partir de las 3:00 pm.";
   $("#turnoNotice").textContent = aviso;
@@ -788,8 +791,9 @@ renderCart();
 // Trae el menú publicado desde el panel y, si cambió, lo muestra
 if (borrador) $("#status").textContent = "Vista previa del panel: así queda el menú sin publicar.";
 else {
-  fetch(MENU_URL + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
+  fetch(MENU_URL + (ES_LOCAL ? "?publico=1&v=" : "?v=") + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
     if (!menuValido(m) || JSON.stringify(m) === JSON.stringify(menuGuardado)) return;
+    menuGuardado = m;
     try { localStorage.setItem("pa.menu", JSON.stringify(m)); } catch (_) {}
     const actual = vista === null ? null : MENU[turno][vista];
     usarMenu(m);

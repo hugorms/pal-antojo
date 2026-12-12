@@ -499,11 +499,16 @@ function registrarPedido(p, cambios) {
   return true;
 }
 // Productos para "Agregar producto" en Recibir: salen del menú con sus tamaños/extras reales (excluye agotados)
-const productos = () => catsVenta().flatMap(c => filasVenta(c).filter(r => !r.it.agotado).flatMap(r => {
-  const n = nombreVenta(c, r.it);
-  const base = r.f ? `${r.it.name} ${r.f}` : n;
-  return opcionesVenta(r.it, r.f).map(o => ({ n, d: o.d, p: o.p, bsFijo: o.bsFijo || 0, label: o.etiqueta !== "Normal" ? `${base} (${o.etiqueta})` : base }));
-}));
+const productos = () => {
+  const hay = existencias();
+  return catsVenta(hay).flatMap(c => filasVenta(c).filter(r => filaVendible(c, r, hay)).flatMap(r => {
+    const n = nombreVenta(c, r.it);
+    const base = r.f ? `${r.it.name} ${r.f}` : n;
+    return opcionesVenta(r.it, r.f)
+      .filter(o => (alcanza(n, o.d, hay) ?? 1) > 0)
+      .map(o => ({ n, d: o.d, p: o.p, bsFijo: o.bsFijo || 0, label: o.etiqueta !== "Normal" ? `${base} (${o.etiqueta})` : base }));
+  }));
+};
 
 // La conexión ya no se configura a mano ni por enlace (#cfg): era una puerta para mandar un equipo a otra base de datos.
 // Si alguien abre un enlace viejo con #cfg, se borra sin usarlo.
@@ -1016,9 +1021,9 @@ traerMenu(); setInterval(traerMenu, 10 * 60 * 1000);
 
 let venta = LS.get("pa.venta", null) || { items: [], pagos: [], paso: "agregar", cat: null, elegir: null };
 const guardarVenta = () => LS.set("pa.venta", venta);
-const catsVenta = () => {
+const catsVenta = (hay = existencias()) => {
   const ahora = turnoDe(ahoraCaracas().h) === "Día" ? "dia" : "noche";
-  const vis = menuVenta.filter(c => !c.oculta && c.items.length);
+  const vis = menuVenta.filter(c => !c.oculta && filasVenta(c).some(f => filaVendible(c, f, hay)));
   // Primero lo que se vende en este turno
   return [...vis.filter(c => (c.turnos || []).includes(ahora)), ...vis.filter(c => !(c.turnos || []).includes(ahora))];
 };
@@ -1027,6 +1032,14 @@ function nombreVenta(c, it) {
   if (c.prefijo === "Empanada") return `Empanada de ${it.name.toLowerCase()}`.replace("de pa'l antojo gigante", "Pa'l Antojo gigante");
   if (c.prefijo === "Hamburguesa") return `Hamburguesa ${it.name}`;
   return it.name;
+}
+function filaVendible(c, f, hay = existencias()) {
+  if (!f || !f.it || f.it.agotado) return false;
+  const n = nombreVenta(c, f.it);
+  if (f.it.sizes && f.it.sizes.length) {
+    return f.it.sizes.some(([tam]) => (alcanza(n, [f.f, tam].filter(Boolean).join(" · "), hay) ?? 1) > 0);
+  }
+  return (alcanza(n, f.f || "", hay) ?? 1) > 0;
 }
 // Una fila por sabor; cada fila da sus opciones (tamaño y extras) ya armadas, cada una con su precio
 function filasVenta(c) {
@@ -1098,34 +1111,39 @@ let ventaQ = "";
 function pVender() {
   if (venta.paso === "listo") return vListo();
   if (venta.paso === "cobrar") return vCobrar();
-  const cats = catsVenta(), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
   const hayV = existencias();
+  const cats = catsVenta(hayV), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
   const enCarrito = (n, d) => venta.items.filter(i => i.n === n && (!d || i.d === d || i.d.startsWith(d + " · "))).reduce((a, i) => a + i.q, 0);
   const tarjetaProd = (catObj, f) => {
-    const op = opcionesVenta(f.it, f.f), agot = !!f.it.agotado, n = nombreVenta(catObj, f.it);
+    const op = opcionesVenta(f.it, f.f), n = nombreVenta(catObj, f.it);
     const baseQ = alcanza(n, f.f || "", hayV), q = baseQ === null ? null : baseQ - enCarrito(n, f.f || "");
-    const precioTxt = agot ? "Agotado"
+    const sinInv = !!f.it.agotado || (baseQ !== null && baseQ <= 0);
+    const sinMas = sinInv || (q !== null && q <= 0);
+    const precioTxt = sinInv ? "Sin stock"
       : op.every(o => o.bsFijo > 0)
         ? `${op.length > 1 ? "desde " : ""}${fbs(Math.min(...op.map(o => o.bsFijo)))} · ${fmt(Math.min(...op.map(o => o.p)))}`
         : `${op.length > 1 ? "desde " : ""}${fmt(Math.min(...op.map(o => o.p)))}`;
-    return `<button class="vprod${agot ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${agot ? " disabled" : ""}>
+    return `<button class="vprod${sinMas ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${sinMas ? " disabled" : ""}>
       ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it), catObj.icono, "mini") : ""}
-      <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${!agot && q !== null && q <= 5 ? `<small class="low">Quedan ${Math.max(0, q)}</small>` : ""}
+      <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${!sinInv && q !== null && q <= 5 ? `<small class="low">${q <= 0 ? "Ya pusiste todo lo disponible" : `Quedan ${q}`}</small>` : ""}
       <span class="vp">${precioTxt}</span></button>`;
   };
   let izq;
   if (!c) {
     const qBusq = norm(ventaQ);
-    const encontrados = qBusq ? cats.flatMap(catObj => filasVenta(catObj).filter(f => norm(`${f.label} ${f.sub || ""} ${catObj.cat}`).includes(qBusq)).map(f => tarjetaProd(catObj, f))) : [];
+    const encontrados = qBusq ? cats.flatMap(catObj => filasVenta(catObj).filter(f => filaVendible(catObj, f, hayV) && norm(`${f.label} ${f.sub || ""} ${catObj.cat}`).includes(qBusq)).map(f => tarjetaProd(catObj, f))) : [];
     izq = `<input type="search" id="venBuscar" value="${esc(ventaQ)}" placeholder="Buscar producto rápido…" aria-label="Buscar producto" style="margin-bottom:10px">
       ${qBusq ? (encontrados.length ? `<div class="vprods">${encontrados.join("")}</div>` : `<p class="note">No encontré "${esc(ventaQ)}".</p>`)
         : `<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`}`;
   } else {
-    const fs = filasVenta(c);
+    const fs = filasVenta(c).filter(f => filaVendible(c, f, hayV));
     const el = venta.elegir && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
     izq = `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
     ${el ? `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
-      <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => `<button class="vprod" data-v="addop" data-k="${k}"><b>${esc(o.etiqueta)}</b><span class="vp">${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}</span></button>`).join("")}</div>
+      <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => {
+        const nm = nombreVenta(c, el.it), lim = alcanza(nm, o.d, hayV), sinOp = lim !== null && lim - enCarrito(nm, o.d) <= 0;
+        return `<button class="vprod${sinOp ? " agot" : ""}" data-v="addop" data-k="${k}"${sinOp ? " disabled" : ""}><b>${esc(o.etiqueta)}</b><span class="vp">${sinOp ? "Sin stock" : `${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}`}</span></button>`;
+      }).join("")}</div>
       <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
     <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
   }
@@ -1243,7 +1261,11 @@ $("#main").addEventListener("click", e => {
     agregarVenta(nombreVenta(c, it), o.d, o.p, o.bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`);
   }
   if (a === "cancelar") venta.elegir = null;
-  if (a === "mas") venta.items[k].q++;
+  if (a === "mas") {
+    const it = venta.items[k], lim = it ? alcanza(it.n, it.d) : null;
+    if (lim !== null && it.q >= lim) { toast("No hay más en inventario"); return; }
+    it.q++;
+  }
   if (a === "menos") { venta.items[k].q--; if (venta.items[k].q <= 0) venta.items.splice(k, 1); }
   if (a === "vaciar") { if (!confirm("¿Vaciar la factura?")) return; venta.items = []; venta.pagos = []; }
   if (a === "cobrar") { venta.paso = "cobrar"; window.scrollTo(0, 0); }
@@ -2122,7 +2144,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v63";
+const APP_VERSION = "v64";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
