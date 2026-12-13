@@ -1,13 +1,27 @@
-// Módulo Recibir: borrador de pedido, pegado manual, captures, compartir Android y validación de pagos
+// Módulo Recibir: borrador de pedido, capture fijo en pantalla, verificación de pago móvil, pegado y compartir Android
 "use strict";
 
 let verAgregar = false;
 let capturas = []; // URLs de imágenes solo para mirar mientras se registra (no se guardan)
 let recibirPausado = false;
+let capIdx = 0;
+let capModo = "normal"; // "normal" | "grande" | "mini"
+let verDatosPed = false;
+
+const REC_BANCOS_RAPIDOS = ["Venezuela", "Bancamiga", "Banesco", "Mercantil", "Provincial", "BNC"];
 
 function nuevoBorrador(base, modo = "nuevo") {
   const ah = ahoraCaracas();
-  return { modo, pedido: base, pagos: [], merma: false, texto: "", creado: Date.now(), hoy: ah.fecha };
+  return {
+    modo,
+    pedido: base,
+    pagos: [],
+    merma: false,
+    texto: "",
+    avisarPago: modo === "nuevo",
+    creado: Date.now(),
+    hoy: ah.fecha,
+  };
 }
 
 function pedidoVacio(origen) {
@@ -78,79 +92,175 @@ function pNuevo() {
   return editorHTML();
 }
 
+function recCaptureDockHTML() {
+  if (!capturas.length) return "";
+  if (capIdx >= capturas.length) capIdx = capturas.length - 1;
+  if (capIdx < 0) capIdx = 0;
+  const multi = capturas.length > 1;
+  const u = capturas[capIdx];
+  return `
+  <aside class="recCapDock" id="recCapDock">
+    <div class="recCapBar">
+      <div class="recCapTit">
+        <b>📷 Capture${multi ? ` (${capIdx + 1}/${capturas.length})` : ""}</b>
+        ${multi ? `<span class="recCapNav">
+          <button type="button" class="btn ghost recMiniBtn" data-rec="capPrev" aria-label="Capture anterior">‹</button>
+          <button type="button" class="btn ghost recMiniBtn" data-rec="capNext" aria-label="Siguiente capture">›</button>
+        </span>` : ""}
+      </div>
+      <div class="recCapBtns">
+        <button type="button" class="btn ghost recMiniBtn" data-rec="capTam" ${capModo === "mini" ? "hidden" : ""}>${capModo === "grande" ? "Normal" : "Agrandar"}</button>
+        <button type="button" class="btn ghost recMiniBtn" data-rec="capMini">${capModo === "mini" ? "Ver capture" : "Ocultar"}</button>
+        <button type="button" class="btn ghost recMiniBtn" data-a="verCap" data-k="${capIdx}" aria-label="Pantalla completa">🔍</button>
+        <button type="button" class="x" data-a="qCap" data-k="${capIdx}" aria-label="Quitar capture">×</button>
+      </div>
+    </div>
+    ${capModo !== "mini" ? `<div class="recCapFrame ${capModo}"><img src="${u}" alt="Capture del pago" data-a="verCap" data-k="${capIdx}"></div>` : ""}
+  </aside>`;
+}
+
+function recResumenItemsHTML(p) {
+  if (!p.items.length) return `<p class="note">Sin productos todavía.</p>`;
+  return `<div class="recMiniItems">${p.items.map(i => `<span class="recItemPill"><b>${i.q}×</b> ${esc(i.n)}${i.d ? ` (${esc(i.d)})` : ""}</span>`).join("")}${p.delivery ? `<span class="recItemPill">🛵 Delivery ${fmt(p.delivery)}</span>` : ""}</div>`;
+}
+
 function editorHTML() {
   const b = borrador, p = b.pedido, existe = !!pedidos[p.id] && b.modo !== "nuevo";
   const tot = totalDe(p);
   const t = tasaHoy();
   const bsTot = t ? Math.round(tot * t * 100) / 100 : 0;
-  const titulo = b.modo === "devolver" ? "Cancelar y devolver" : existe ? "Cambiar pedido" : p.origen === "mostrador" ? "Venta de mostrador" : "Pedido recibido";
+  const titulo = b.modo === "devolver" ? "Cancelar y devolver" : existe ? "Cambiar pedido" : p.origen === "mostrador" ? "Venta de mostrador" : "Validar pago";
   const hay = existencias();
   const agotados = p.items.filter(i => { const a = alcanza(i.n, i.d, hay); return a !== null && a - (existe ? 0 : i.q) < 0; });
   const linkMapa = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
   const conWa = window.PA_WA && PA_WA.activo();
+  const puedeAvisar = conWa && b.modo === "nuevo" && (b.waJid || p.telefono);
 
   return `
-  ${conWa ? `<div class="acts" style="margin-bottom:10px">
-    <button type="button" class="btn ghost" data-rec="volverChat">← Volver al chat</button>
-    <span class="note">El borrador queda guardado mientras respondes o envías datos de pago.</span>
-  </div>` : ""}
-  <section class="card">
-    <div class="oh"><h2>${titulo}</h2><span class="id">${esc(p.id)}</span></div>
-    ${capturas.length ? `<div class="shots">${capturas.map((u, k) => `<div style="position:relative;display:inline-block"><img class="shot" src="${u}" alt="Capture del pago" style="cursor:zoom-in" data-a="verCap" data-k="${k}"><button type="button" class="x" data-a="qCap" data-k="${k}" aria-label="Quitar capture" style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,.72);color:#fff;border-radius:999px;padding:2px 8px">×</button></div>`).join("")}</div>` : `<p class="note">Si tienes el capture, pégalo, arrástralo o súbelo aquí para tenerlo a la vista.</p>`}
-    <div class="acts"><label class="btn ghost subir">📷 Agregar capture<input type="file" accept="image/*" id="capSubir"></label></div>
-    <div class="fields">
-      <label>Cliente<input id="e-cliente" value="${esc(p.cliente)}"></label>
-      <label>Teléfono<input id="e-telefono" value="${esc(p.telefono)}"></label>
-      <label>Entrega<select id="e-entrega">${["Delivery", "Retiro", "Mostrador"].map(x => `<option${x === p.entrega ? " selected" : ""}>${x}</option>`).join("")}</select></label>
-      ${p.entrega === "Delivery" ? `<label>Mototaxi<input id="e-mototaxi" value="${esc(p.mototaxi)}" placeholder="Quién lo lleva"></label>` : ""}
-      ${p.entrega === "Delivery" ? `<label class="ancho">Dirección<input id="e-direccion" value="${esc(p.direccion || "")}" placeholder="Sector, calle o referencia"></label>` : ""}
-      <label class="ancho">Nota<input id="e-nota" value="${esc(p.nota || "")}" placeholder="Ej. sin cebolla, llamar al llegar"></label>
+  <div class="recTopBar">
+    <div class="recTopIzq">
+      ${conWa ? `<button type="button" class="btn ghost recMiniBtn" data-rec="volverChat">← Chat</button>` : ""}
+      <div>
+        <h2 class="recTit">${titulo}</h2>
+        <span class="id">${esc(p.id)}${p.cliente ? ` · ${esc(p.cliente)}` : ""}</span>
+      </div>
     </div>
-    ${linkMapa ? `<p class="note"><a href="${esc(linkMapa)}" target="_blank" rel="noopener">📍 Abrir ubicación en el mapa ↗</a></p>` : ""}
-    ${b.modo !== "devolver" ? `
-    <h3>Productos</h3>
-    <div class="lines">${p.items.map((i, k) => `<div class="ln">
-        <span class="q"><button data-a="menos" data-k="${k}" aria-label="Quitar uno">−</button><span>${i.q}</span><button data-a="mas" data-k="${k}" aria-label="Agregar uno">+</button></span>
-        <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span>
-        <button class="x" data-a="quitar" data-k="${k}" aria-label="Quitar ${esc(i.n)}">×</button></div>`).join("") || `<p class="note">Sin productos todavía.</p>`}</div>
-    <details id="agregar"${verAgregar ? " open" : ""}><summary>Agregar producto</summary>
-      <input type="search" id="recProdBuscar" placeholder="Buscar producto…" aria-label="Buscar producto" style="margin-top:8px">
-      <div class="chips" id="recProdLista" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${x.bsFijo ? `${fbs(x.bsFijo)} · ` : ""}${fmt(x.p)}</button>`).join("")}</div></details>
-    ${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}. Revisa antes de cobrar.</p>` : ""}
-    ${p.entrega === "Delivery" ? `<label style="max-width:180px">Delivery ($)<input id="e-delivery" inputmode="decimal" value="${p.delivery ? String(p.delivery).replace(".", ",") : ""}"></label>` : ""}
-    <div class="tot"><span>Total</span><span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="recTotTxt">${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}</span>${t && bsTot > 0 ? `<button type="button" class="btn ghost" style="padding:4px 9px;font-size:.76rem" data-rec="copiarBs">Copiar Bs</button>` : ""}</span></div>` : `
-    <p class="hint">Se devuelve lo cobrado y el pedido queda como Devuelto. No suma a la venta.</p>
-    <label class="chk"><input type="checkbox" id="e-merma"${b.merma ? " checked" : ""}> Ya se había preparado (se descuenta del inventario igual)</label>`}
-    ${existe ? `<h3>Pagos registrados</h3><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
-    <h3>${existe ? "Pago nuevo o devolución" : "Pago"}</h3>
-    <div id="pagos" style="display:grid;gap:8px">${b.pagos.map(pagoHTML).join("")}</div>
-    <div class="chips">${b.modo === "devolver" ? `<button data-a="pago" data-f="Devolución">+ Devolución</button>` :
-      ["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
-    <div id="revision"></div>
-    <div class="acts"><button class="btn brand big" data-a="guardar" id="btnGuardar">${b.modo === "devolver" ? "Guardar devolución" : cfg.imprime ? "Guardar e imprimir" : "Enviar a la tienda"}</button>
-    <button class="btn link" data-a="descartar">Descartar</button></div>
-  </section>`;
+    <div class="recTotPill">
+      <div class="recTotNums">
+        <b id="recTotUsd">${fmt(tot)}</b>
+        ${t ? `<small id="recTotBs">${fbs(tot * t)}</small>` : ""}
+      </div>
+      ${t && bsTot > 0 ? `<button type="button" class="btn ghost recMiniBtn" data-rec="copiarBs">Copiar Bs</button>` : ""}
+    </div>
+  </div>
+
+  <div class="recLayout${capturas.length ? " conCap" : ""}">
+    ${recCaptureDockHTML()}
+    <div class="recCol">
+      ${b.modo !== "devolver" ? `
+      <section class="card recPaso">
+        <div class="oh">
+          <h3>1. Verifica el pago</h3>
+          ${!capturas.length ? `<label class="btn ghost recMiniBtn subir">📷 Subir capture<input type="file" accept="image/*" id="capSubir"></label>` : ""}
+        </div>
+        ${existe ? `<h4>Pagos ya registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
+        <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
+        <div class="chips">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
+        <div id="revision"></div>
+        ${puedeAvisar ? `<label class="recAvisoCard${b.avisarPago ? " on" : ""}"><input type="checkbox" id="e-avisarPago"${b.avisarPago ? " checked" : ""}><span>Avisar al cliente por WhatsApp <b>"Pago verificado ✓"</b> al guardar</span></label>` : ""}
+        <div class="recAcciones">
+          <button class="btn brand big recGuardarBtn" data-a="guardar" id="btnGuardar">${cfg.imprime ? "✅ Guardar e imprimir" : "✅ Confirmar y pasar a Cocina"}</button>
+          <button class="btn link" data-a="descartar">Descartar</button>
+        </div>
+      </section>
+
+      <details class="card recSec" id="recDatosSec"${verDatosPed ? " open" : ""}>
+        <summary class="recSecSum">
+          <div>
+            <b>2. Pedido y cliente</b>
+            <small>${p.items.length} ítem${p.items.length === 1 ? "" : "s"} · ${esc(p.entrega)}${p.cliente ? ` · ${esc(p.cliente)}` : ""}</small>
+          </div>
+          <span class="pill">Editar ▾</span>
+        </summary>
+        ${!verDatosPed ? `<div class="recSecPrev">${recResumenItemsHTML(p)}${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}.</p>` : ""}</div>` : ""}
+        <div class="recSecBody">
+          ${capturas.length ? `<div class="acts"><label class="btn ghost recMiniBtn subir">📷 Agregar otro capture<input type="file" accept="image/*" id="capSubir"></label></div>` : `<p class="note">Si tienes el capture, pégalo (Ctrl+V), arrástralo o súbelo aquí para leerlo sin salir de esta pantalla.</p>`}
+          <div class="fields">
+            <label>Cliente<input id="e-cliente" value="${esc(p.cliente)}"></label>
+            <label>Teléfono<input id="e-telefono" value="${esc(p.telefono)}"></label>
+            <label>Entrega<select id="e-entrega">${["Delivery", "Retiro", "Mostrador"].map(x => `<option${x === p.entrega ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+            ${p.entrega === "Delivery" ? `<label>Mototaxi<input id="e-mototaxi" value="${esc(p.mototaxi)}" placeholder="Quién lo lleva"></label>` : ""}
+            ${p.entrega === "Delivery" ? `<label class="ancho">Dirección<input id="e-direccion" value="${esc(p.direccion || "")}" placeholder="Sector, calle o referencia"></label>` : ""}
+            <label class="ancho">Nota<input id="e-nota" value="${esc(p.nota || "")}" placeholder="Ej. sin cebolla, llamar al llegar"></label>
+          </div>
+          ${linkMapa ? `<p class="note"><a href="${esc(linkMapa)}" target="_blank" rel="noopener">📍 Abrir ubicación en el mapa ↗</a></p>` : ""}
+          <h3>Productos</h3>
+          <div class="lines">${p.items.map((i, k) => `<div class="ln">
+              <span class="q"><button data-a="menos" data-k="${k}" aria-label="Quitar uno">−</button><span>${i.q}</span><button data-a="mas" data-k="${k}" aria-label="Agregar uno">+</button></span>
+              <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span>
+              <button class="x" data-a="quitar" data-k="${k}" aria-label="Quitar ${esc(i.n)}">×</button></div>`).join("") || `<p class="note">Sin productos todavía.</p>`}</div>
+          <details id="agregar"${verAgregar ? " open" : ""}><summary>Agregar producto</summary>
+            <input type="search" id="recProdBuscar" placeholder="Buscar producto…" aria-label="Buscar producto" style="margin-top:8px">
+            <div class="chips" id="recProdLista" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${x.bsFijo ? `${fbs(x.bsFijo)} · ` : ""}${fmt(x.p)}</button>`).join("")}</div></details>
+          ${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}. Revisa antes de cobrar.</p>` : ""}
+          ${p.entrega === "Delivery" ? `<label style="max-width:180px">Delivery ($)<input id="e-delivery" inputmode="decimal" value="${p.delivery ? String(p.delivery).replace(".", ",") : ""}"></label>` : ""}
+          <div class="tot"><span>Total</span><span id="recTotTxt">${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}</span></div>
+        </div>
+      </details>` : `
+      <section class="card recPaso">
+        <h3>Devolución del pedido</h3>
+        <p class="hint">Se devuelve lo cobrado y el pedido queda como Devuelto. No suma a la venta.</p>
+        <label class="chk"><input type="checkbox" id="e-merma"${b.merma ? " checked" : ""}> Ya se había preparado (se descuenta del inventario igual)</label>
+        ${existe ? `<h4>Pagos registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
+        <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
+        <div class="chips"><button data-a="pago" data-f="Devolución">+ Devolución</button></div>
+        <div id="revision"></div>
+        <div class="recAcciones">
+          <button class="btn brand big recGuardarBtn" data-a="guardar" id="btnGuardar">Guardar devolución</button>
+          <button class="btn link" data-a="descartar">Descartar</button>
+        </div>
+      </section>`}
+    </div>
+  </div>`;
 }
 
 function pagoHTML(x) {
   const k = x.id;
   const quitar = `<button class="x" data-a="qpago" data-id="${k}" aria-label="Quitar este pago">×</button>`;
-  if (x.forma === "Pago móvil") return `<div class="pago"><div class="oh"><b>Pago móvil</b>${quitar}</div><div class="fields">
-      <label>Últimos 6 dígitos de la ref.<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}" placeholder="Ej. 381920"></label>
-      <label>Banco de origen<input data-p="${k}" data-f="banco" value="${esc(x.banco)}" list="bancos" placeholder="Ej. Banesco"></label>
-      <label>Monto (Bs)<input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}"></label></div>
-      <label class="chk"><input type="checkbox" data-p="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label></div>`;
-  if (x.forma === "Punto") return `<div class="pago"><div class="oh"><b>Punto de venta</b>${quitar}</div><div class="fields">
+  if (x.forma === "Pago móvil") {
+    const refOk = /^\d{6}$/.test(x.ref || "");
+    return `<div class="pago recPagoMovil" data-pago-card="${k}">
+      <div class="oh"><b>📱 Pago móvil</b>${quitar}</div>
+      <div class="recPmGrid">
+        <label>Últimos 6 dígitos ref.
+          <input class="recRefInp${refOk ? " ok" : ""}" data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}" placeholder="000000">
+        </label>
+        <label>Monto (Bs)
+          <div class="recBsRow">
+            <input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}">
+            ${tasaHoy() ? `<button type="button" class="btn ghost recMiniBtn" data-rec="bsExacto" data-id="${k}" title="Llenar monto exacto en Bs">= Exacto</button>` : ""}
+          </div>
+        </label>
+      </div>
+      <div class="recBancoBloque">
+        <span class="recLbl">Banco de origen</span>
+        <div class="recBancoChips">${REC_BANCOS_RAPIDOS.map(b => `<button type="button" class="recBancoChip" data-rec="setBanco" data-id="${k}" data-banco="${b}" aria-pressed="${norm(x.banco) === norm(b)}">${b}</button>`).join("")}</div>
+        <input data-p="${k}" data-f="banco" value="${esc(x.banco)}" list="bancos" placeholder="Otro banco…">
+      </div>
+      <label class="recVistoCard${x.visto ? " on" : ""}"><input type="checkbox" data-p="${k}" data-f="visto"${x.visto ? " checked" : ""}><span>Ya lo vi en el banco</span></label>
+    </div>`;
+  }
+  if (x.forma === "Punto") return `<div class="pago"><div class="oh"><b>💳 Punto de venta</b>${quitar}</div><div class="fields">
       <label>Monto (Bs)<input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}"></label>
       <label>Voucher / ref. (opcional)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}" placeholder="Opcional"></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option></select></label></div></div>`;
   if (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") {
     const usd = x.forma === "Efectivo $";
-    return `<div class="pago"><div class="oh"><b>${x.forma}</b>${quitar}</div><div class="fields">
+    return `<div class="pago"><div class="oh"><b>💵 ${x.forma}</b>${quitar}</div><div class="fields">
       <label>Monto (${usd ? "$" : "Bs"})<input data-p="${k}" data-f="${usd ? "usdIn" : "bs"}" inputmode="decimal" value="${esc(String(usd ? x.usdIn : x.bs).replace(".", ","))}"></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option></select></label></div></div>`;
   }
-  return `<div class="pago"><div class="oh"><b>Devolución al cliente</b>${quitar}</div><div class="fields">
+  return `<div class="pago"><div class="oh"><b>↩️ Devolución al cliente</b>${quitar}</div><div class="fields">
       <label>Monto ($)<input data-p="${k}" data-f="usdIn" inputmode="decimal" value="${esc(String(x.usdIn).replace(".", ","))}"></label>
       <label>Cómo<select data-p="${k}" data-f="medio">${["Pago móvil", "Efectivo $", "Efectivo Bs"].map(m => `<option${m === x.medio ? " selected" : ""}>${m}</option>`).join("")}</select></label>
       <label>Ref. (si fue pago móvil)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}"></label></div></div>`;
@@ -217,7 +327,11 @@ function despuesNuevo() {
 
 function abrirBorrador(pedido, modo) {
   recibirPausado = false;
+  capIdx = 0;
+  capModo = "normal";
   const b = nuevoBorrador(JSON.parse(JSON.stringify(pedido)), modo);
+  b.avisarPago = modo === "nuevo" && pedido.origen !== "mostrador";
+  verDatosPed = modo === "editar" || !pedido.items.length || !String(pedido.cliente || "").trim();
   if (modo === "nuevo") {
     const forma = /efectivo \$/i.test(pedido.pago || "") ? "Efectivo $" : /efectivo/i.test(pedido.pago || "") ? "Efectivo Bs" : /punto/i.test(pedido.pago || "") ? "Punto" : "Pago móvil";
     if (pedido.origen === "mostrador") b.pagos = [];
@@ -316,11 +430,14 @@ function guardarPedido() {
   p.rev = (anterior ? anterior.rev || 0 : 0) + 1;
   p.actualizado = Date.now();
   const waJid = b.waJid;
+  const avisarPago = Boolean(b.avisarPago && b.modo === "nuevo");
   if (!registrarPedido(p, { "pa.borrador": null })) return;
   if (waJid && window.PA_WA) PA_WA.vincular(waJid, p.id);
+  if (avisarPago && window.PA_WA && PA_WA.avisarPagoVerificado) PA_WA.avisarPagoVerificado(waJid, p);
   recibirPausado = false;
   borrador = null;
   capturas = [];
+  capIdx = 0;
   limpiarCompartidos();
   toast(b.modo === "devolver" ? `${p.id} devuelto.` : anterior ? `${p.id} cambiado.` : `${p.id} registrado.`);
   if (cfg.imprime && b.modo !== "devolver") imprimir([p]);
@@ -334,6 +451,7 @@ function guardarPedido() {
 function agregarImagen(file) {
   if (!file || !file.type.startsWith("image/")) return false;
   capturas.push(URL.createObjectURL(file));
+  capIdx = capturas.length - 1;
   return true;
 }
 
@@ -395,13 +513,29 @@ window.PA_RECIBIR = {
   resumenBorrador: () => borrador ? { id: borrador.pedido.id, cliente: borrador.pedido.cliente, items: (borrador.pedido.items || []).length, total: totalDe(borrador.pedido) } : null,
 };
 
+function recActualizarTotalesUI(p) {
+  const tot = totalDe(p), t = tasaHoy();
+  const usdEl = $("#recTotUsd");
+  if (usdEl) usdEl.textContent = fmt(tot);
+  const bsEl = $("#recTotBs");
+  if (bsEl && t) bsEl.textContent = fbs(tot * t);
+  const totSpan = $("#recTotTxt");
+  if (totSpan) totSpan.textContent = `${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}`;
+}
+
+function recRefrescarCapDock() {
+  const dock = $("#recCapDock");
+  if (!dock) return;
+  dock.outerHTML = recCaptureDockHTML();
+}
+
 // Eventos propios de Recibir
 document.addEventListener("DOMContentLoaded", () => {
   const main = document.getElementById("main");
   if (!main) return;
 
   main.addEventListener("click", e => {
-    const recBtn = e.target.closest("button[data-rec]");
+    const recBtn = e.target.closest("[data-rec]");
     if (recBtn) {
       const act = recBtn.dataset.rec;
       if (act === "volverChat") { window.PA_RECIBIR.pausar(); return; }
@@ -413,9 +547,60 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         return;
       }
+      if (act === "capPrev" && capturas.length > 1) {
+        capIdx = (capIdx - 1 + capturas.length) % capturas.length;
+        recRefrescarCapDock();
+        return;
+      }
+      if (act === "capNext" && capturas.length > 1) {
+        capIdx = (capIdx + 1) % capturas.length;
+        recRefrescarCapDock();
+        return;
+      }
+      if (act === "capTam") {
+        capModo = capModo === "grande" ? "normal" : "grande";
+        recRefrescarCapDock();
+        return;
+      }
+      if (act === "capMini") {
+        capModo = capModo === "mini" ? "normal" : "mini";
+        recRefrescarCapDock();
+        return;
+      }
+      if (act === "setBanco" && borrador) {
+        const x = borrador.pagos.find(y => y.id === recBtn.dataset.id);
+        if (!x) return;
+        x.banco = recBtn.dataset.banco || "";
+        const card = recBtn.closest("[data-pago-card]");
+        if (card) {
+          const inp = card.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="banco"]`);
+          if (inp) inp.value = x.banco;
+          card.querySelectorAll("[data-rec='setBanco']").forEach(c => {
+            c.setAttribute("aria-pressed", norm(c.dataset.banco) === norm(x.banco) ? "true" : "false");
+          });
+        }
+        guardarBorrador();
+        refrescarRevision();
+        return;
+      }
+      if (act === "bsExacto" && borrador) {
+        const x = borrador.pagos.find(y => y.id === recBtn.dataset.id);
+        const t = tasaHoy();
+        if (!x || !t) return;
+        const p = borrador.pedido;
+        const otros = cubiertoDe(p, borrador.pagos.filter(y => y.id !== x.id).map(y => ({ usd: usdDe(y) })));
+        const restaUsd = Math.max(0, totalDe(p) - otros);
+        const exactBs = Math.round(restaUsd * t * 100) / 100;
+        x.bs = exactBs;
+        const inp = main.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="bs"]`);
+        if (inp) inp.value = String(exactBs).replace(".", ",");
+        guardarBorrador();
+        refrescarRevision();
+        return;
+      }
     }
 
-    const b = e.target.closest("button[data-a]");
+    const b = e.target.closest("[data-a]");
     if (!b || tab !== "nuevo") return;
     const a = b.dataset.a;
     if (a === "leer") { leerTexto($("#pegar").value); return; }
@@ -424,7 +609,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const p = borrador.pedido;
     if (a === "verCap") { const u = capturas[+b.dataset.k]; if (u) mostrarFoto(u); return; }
-    if (a === "qCap") { const u = capturas.splice(+b.dataset.k, 1)[0]; if (u && u.startsWith("blob:")) URL.revokeObjectURL(u); pintar(); return; }
+    if (a === "qCap") {
+      capturas.splice(+b.dataset.k, 1);
+      if (capIdx >= capturas.length) capIdx = Math.max(0, capturas.length - 1);
+      pintar();
+      return;
+    }
     if (a === "menos" || a === "mas") { const it = p.items[+b.dataset.k]; it.q += a === "mas" ? 1 : -1; if (it.q <= 0) p.items.splice(+b.dataset.k, 1); }
     if (a === "quitar") p.items.splice(+b.dataset.k, 1);
     if (a === "add") {
@@ -445,6 +635,7 @@ document.addEventListener("DOMContentLoaded", () => {
       recibirPausado = false;
       borrador = null;
       capturas = [];
+      capIdx = 0;
       guardarBorrador();
       limpiarCompartidos();
       pintar();
@@ -463,21 +654,40 @@ document.addEventListener("DOMContentLoaded", () => {
       const x = borrador.pagos.find(y => y.id === el.dataset.p);
       if (!x) return;
       const f = el.dataset.f;
-      if (f === "visto") x.visto = el.checked;
-      else if (f === "cobrado") x.cobrado = el.value === "1";
-      else if (f === "ref") { x.ref = el.value.replace(/\D/g, "").slice(0, 6); if (el.value !== x.ref) el.value = x.ref; }
-      else x[f] = el.value;
+      if (f === "visto") {
+        x.visto = el.checked;
+        el.closest(".recVistoCard")?.classList.toggle("on", x.visto);
+      } else if (f === "cobrado") {
+        x.cobrado = el.value === "1";
+      } else if (f === "ref") {
+        x.ref = el.value.replace(/\D/g, "").slice(0, 6);
+        if (el.value !== x.ref) el.value = x.ref;
+        el.classList.toggle("ok", /^\d{6}$/.test(x.ref));
+      } else {
+        x[f] = el.value;
+        if (f === "banco") {
+          const card = el.closest("[data-pago-card]");
+          card?.querySelectorAll("[data-rec='setBanco']").forEach(c => {
+            c.setAttribute("aria-pressed", norm(c.dataset.banco) === norm(x.banco) ? "true" : "false");
+          });
+        }
+      }
       guardarBorrador();
       refrescarRevision();
       return;
     }
     if (el.id && el.id.startsWith("e-")) {
       const p = borrador.pedido, k = el.id.slice(2);
+      if (k === "avisarPago") {
+        borrador.avisarPago = el.checked;
+        el.closest(".recAvisoCard")?.classList.toggle("on", borrador.avisarPago);
+        guardarBorrador();
+        return;
+      }
       if (k === "delivery") {
         p.delivery = Math.max(0, num(el.value));
         guardarBorrador();
-        const totSpan = $("#recTotTxt");
-        if (totSpan) { const tot = totalDe(p), t = tasaHoy(); totSpan.textContent = `${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}`; }
+        recActualizarTotalesUI(p);
         refrescarRevision();
         return;
       }
@@ -491,6 +701,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   main.addEventListener("toggle", e => {
     if (e.target.id === "agregar") verAgregar = e.target.open;
+    if (e.target.id === "recDatosSec") {
+      verDatosPed = e.target.open;
+      const prev = e.target.querySelector(".recSecPrev");
+      if (prev) prev.hidden = verDatosPed;
+    }
   }, true);
 
   main.addEventListener("change", e => {
@@ -535,3 +750,67 @@ document.addEventListener("drop", e => {
   if (t && !borrador) leerTexto(t);
   else if (n) pintar();
 });
+
+// Estilos del flujo móvil-primero de Recibir
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .recTopBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .recTopIzq { display:flex; align-items:center; gap:10px; min-width:0; }
+  .recTit { margin:0; font:800 1.12rem var(--display); line-height:1.1; }
+  .recTotPill { display:flex; align-items:center; gap:8px; background:var(--surface); border:1.5px solid var(--line); border-radius:12px; padding:6px 10px; }
+  .recTotNums { display:grid; line-height:1.15; text-align:right; font-variant-numeric:tabular-nums; }
+  .recTotNums b { font:800 1.02rem var(--display); }
+  .recTotNums small { color:var(--muted); font-size:.76rem; font-weight:700; }
+  .recMiniBtn { padding:5px 10px !important; font-size:.78rem !important; min-height:32px; border-radius:8px !important; }
+  .recLayout { display:grid; gap:12px; align-items:start; }
+  .recLayout.conCap { grid-template-columns:1fr; }
+  @media (min-width:960px) {
+    .recLayout.conCap { grid-template-columns:minmax(290px, 370px) minmax(0, 1fr); gap:16px; }
+    .recCapDock { position:sticky; top:calc(var(--topH, 52px) + 10px); }
+  }
+  @media (max-width:959px) {
+    .recCapDock { position:sticky; top:var(--topH, 52px); z-index:12; box-shadow:0 6px 18px rgba(0,0,0,.14); }
+  }
+  .recCapDock { background:var(--surface); border:1.5px solid var(--brand); border-radius:14px; overflow:hidden; display:grid; }
+  .recCapBar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--warnbg); border-bottom:1px solid var(--line); }
+  .recCapTit { display:flex; align-items:center; gap:6px; font-size:.86rem; }
+  .recCapNav { display:inline-flex; gap:4px; }
+  .recCapBtns { display:flex; align-items:center; gap:5px; }
+  .recCapFrame { background:#111; display:flex; justify-content:center; align-items:center; overflow:hidden; }
+  .recCapFrame.normal { height:clamp(180px, 34dvh, 300px); }
+  .recCapFrame.grande { height:clamp(280px, 52dvh, 480px); }
+  @media (min-width:960px) {
+    .recCapFrame.normal { height:auto; max-height:calc(100dvh - 160px); }
+    .recCapFrame.grande { height:auto; max-height:calc(100dvh - 120px); }
+  }
+  .recCapFrame img { width:100%; height:100%; object-fit:contain; cursor:zoom-in; display:block; }
+  .recCol { display:grid; gap:12px; min-width:0; }
+  .recPaso { border-width:2px; }
+  .recPagoMovil { display:grid; gap:10px; }
+  .recPmGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  .recRefInp { font:800 1.28rem ui-monospace, SFMono-Regular, Menlo, monospace !important; letter-spacing:.14em; text-align:center; }
+  .recRefInp.ok { border-color:var(--ok) !important; background:var(--okbg); }
+  .recBsRow { display:flex; gap:6px; align-items:center; }
+  .recBsRow input { flex:1; min-width:0; }
+  .recBancoBloque { display:grid; gap:6px; }
+  .recLbl { font-size:.82rem; font-weight:700; color:var(--muted); }
+  .recBancoChips { display:flex; flex-wrap:wrap; gap:6px; }
+  .recBancoChip { border:1px solid var(--line); background:var(--surface); color:var(--fg); border-radius:999px; padding:6px 11px; font:700 .8rem var(--body); cursor:pointer; }
+  .recBancoChip[aria-pressed="true"] { background:var(--brand); color:var(--onbrand); border-color:var(--brand); }
+  .recVistoCard { display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:12px; border:1.5px solid var(--line); background:var(--surface); cursor:pointer; font-weight:800; transition:background .15s, border-color .15s; }
+  .recVistoCard input { width:22px; height:22px; accent-color:var(--ok); flex:none; }
+  .recVistoCard.on { border-color:var(--ok); background:var(--okbg); color:var(--ok); }
+  .recAvisoCard { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); cursor:pointer; font-size:.86rem; }
+  .recAvisoCard input { width:19px; height:19px; accent-color:var(--ok); flex:none; }
+  .recAvisoCard.on { border-color:#00a884; background:rgba(0,168,132,.1); }
+  .recAcciones { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .recGuardarBtn { flex:1; min-width:220px; }
+  .recSec { padding:0; overflow:hidden; }
+  .recSecSum { list-style:none; cursor:pointer; padding:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .recSecSum::-webkit-details-marker { display:none; }
+  .recSecSum b { display:block; font-size:.96rem; }
+  .recSecSum small { color:var(--muted); font-size:.82rem; }
+  .recSecPrev { padding:0 12px 12px; display:grid; gap:6px; }
+  .recMiniItems { display:flex; flex-wrap:wrap; gap:6px; }
+  .recItemPill { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:.8rem; }
+  .recSecBody { padding:0 12px 12px; display:grid; gap:10px; border-top:1px dashed var(--line); padding-top:10px; }
+</style>`);

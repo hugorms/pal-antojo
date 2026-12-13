@@ -429,9 +429,12 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     return { jid: destJid, mensaje: msgRow };
   }
 
-  async function enviarPagoBancoAChat({ jid, telefono, nombre, banco, creadoPor, pedidoId }) {
+  async function enviarPagoBancoAChat({ jid, telefono, nombre, banco, montoTexto, creadoPor, pedidoId }) {
     const qr = await qrBancos.obtenerQrBanco(banco);
-    const caption = `Pago Móvil · ${qr.banco.nombre} (${qr.banco.codigo})`;
+    const montoClean = String(montoTexto || "").trim().slice(0, 200);
+    const caption = montoClean
+      ? `Pago Móvil · ${qr.banco.nombre} (${qr.banco.codigo})\n${montoClean}\nEnvíanos el capture apenas realices el pago.`
+      : `Pago Móvil · ${qr.banco.nombre} (${qr.banco.codigo})`;
     const imgRes = await enviarImagenAChat({
       jid,
       telefono,
@@ -569,6 +572,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         telefono: body.telefono,
         nombre: body.nombre,
         banco: body.banco,
+        montoTexto: body.montoTexto || "",
         creadoPor: user.email,
         pedidoId: body.pedidoId || null,
       });

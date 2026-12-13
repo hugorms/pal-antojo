@@ -177,9 +177,9 @@ textarea { font-weight: 600; resize: vertical; }
 .fotofac img { width: 64px; height: 86px; object-fit: cover; border-radius: 8px; border: 1.5px solid var(--line); }
 .subir { position: relative; overflow: hidden; }
 .subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-#visor { position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 50; display: grid; place-items: center; padding: 12px; }
-#visor img { max-width: 100%; max-height: calc(100vh - 80px); border-radius: 8px; background: #fff; }
-#visor button { position: absolute; top: 12px; right: 12px; }
+#visor { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+#visor img { max-width: 100%; max-height: calc(100dvh - 110px); border-radius: 10px; background: #fff; object-fit: contain; }
+#visor .visorActs { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 /* Buscador táctil para elegir ingredientes sin desplegables largos */
 .pickBtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; font: 700 .95rem var(--body); color: var(--fg); background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; min-width: 0; }
 .pickBtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1527,22 +1527,36 @@ async function subirFotos() {
 }
 async function verFoto(ruta) {
   let src = await fotosDB.leer(ruta).catch(() => null);
+  let esBlobTemp = false;
   if (!src) {
     try {
       const s = await sesionViva(); if (!s) throw new Error("Entra con tu usuario para ver la foto.");
       const r = await fetch(SB_URL + "/storage/v1/object/authenticated/facturas/" + ruta, { headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token } });
       if (!r.ok) throw new Error(navigator.onLine ? "No se encontró la foto. Puede que el otro equipo no la haya subido todavía." : "Hace falta internet para ver la foto.");
       src = URL.createObjectURL(await r.blob());
+      esBlobTemp = true;
     } catch (e) { toast(e.message || "No se pudo abrir la foto."); return; }
   }
-  mostrarFoto(src);
+  mostrarFoto(src, { revocar: esBlobTemp });
 }
 const fotoSrcSegura = s => /^(data:image\/(png|jpe?g|webp|gif);base64,|blob:)/i.test(String(s || "")) ? s : "";
-function mostrarFoto(src) {
+function mostrarFoto(src, opts = {}) {
   const safe = fotoSrcSegura(src); if (!safe) { toast("Formato de foto no válido."); return; }
   const v = document.createElement("div"); v.id = "visor";
-  v.innerHTML = `<img src="${esc(safe)}" alt="Foto de la factura"><button class="btn">Cerrar</button>`;
-  v.addEventListener("click", () => { v.remove(); if (safe.startsWith("blob:")) URL.revokeObjectURL(safe); });
+  const act = opts.accionLabel ? `<button type="button" class="btn brand" data-visor-act="1">${esc(opts.accionLabel)}</button>` : "";
+  v.innerHTML = `<img src="${esc(safe)}" alt="Foto"><div class="visorActs">${act}<button type="button" class="btn ghost" data-visor-cerrar="1">Cerrar</button></div>`;
+  const cerrar = () => {
+    v.remove();
+    if (opts.revocar && safe.startsWith("blob:")) URL.revokeObjectURL(safe);
+  };
+  v.addEventListener("click", e => {
+    if (e.target.closest("[data-visor-act]")) {
+      cerrar();
+      if (typeof opts.onAccion === "function") opts.onAccion();
+      return;
+    }
+    if (e.target === v || e.target.closest("[data-visor-cerrar]")) cerrar();
+  });
   document.body.appendChild(v);
 }
 const MAYOR = { g: ["kg", 1000], ml: ["L", 1000] };
@@ -1894,7 +1908,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v72";
+const APP_VERSION = "v73";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
