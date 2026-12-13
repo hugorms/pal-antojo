@@ -482,7 +482,7 @@ const qtyKey = key => (cart.find(l => l.key === key) || { qty: 0 }).qty;
 const qtyFila = f => cart.filter(l => l.id === f.it.id && (f.fi === null || l.fi === f.fi)).reduce((a, l) => a + l.qty, 0);
 const qtyCat = g => cart.filter(l => l.cat === g.cat).reduce((a, l) => a + l.qty, 0);
 function nombreCarrito(g, it) {
-  if (g.prefijo === "Empanada") return `Empanada de ${it.name.toLowerCase()}`.replace("de pa'l antojo gigante", "Pa'l Antojo gigante");
+  if (g.prefijo === "Empanada") return `Empanada de ${it.name.toLowerCase()}`.replace("de pa'l antojo", "Pa'l Antojo");
   if (g.prefijo === "Hamburguesa") return `Hamburguesa ${it.name}`;
   return it.name;
 }

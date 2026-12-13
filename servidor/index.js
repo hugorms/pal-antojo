@@ -547,7 +547,7 @@ function numVal(v) {
 
 function nombreVentaMenu(c, it) {
   if (c.prefijo === "Empanada") {
-    return `Empanada de ${String(it.name || "").toLowerCase()}`.replace("de pa'l antojo gigante", "Pa'l Antojo gigante");
+    return `Empanada de ${String(it.name || "").toLowerCase()}`.replace("de pa'l antojo", "Pa'l Antojo");
   }
   if (c.prefijo === "Hamburguesa") return `Hamburguesa ${it.name}`;
   return it.name;

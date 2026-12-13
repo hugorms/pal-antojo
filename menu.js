@@ -24,7 +24,7 @@ const MENU_BASE = [
   {"id":"e-calamar","name":"Calamar","desc":"Calamar guisado","price":2.66,"priceBs":2500},
   {"id":"e-pulpo","name":"Pulpo","desc":"Pulpo guisado","price":2.66,"priceBs":2500},
   {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.66,"priceBs":2500},
-  {"id":"e-gigante","name":"Pa'l Antojo gigante","desc":"4 ingredientes","price":3.73,"priceBs":3500,"extras":[{"label":"Con camarón o pulpo","price":1.06,"priceBs":1000}]}
+  {"id":"e-gigante","name":"Pa'l Antojo","desc":"Asado negro de la casa","price":2.66,"priceBs":2500}
  ]},
  {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","fotoUrl":"/fotos/pastelitos.jpg","turnos":["dia"], "items": [
   {"id":"pastelito","name":"Pastelito","flavors":["Carne","Queso","Pollo","Pizza","Jamón-queso","Tocineta-queso","Mechada"],"price":1}

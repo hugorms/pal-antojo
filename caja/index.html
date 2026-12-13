@@ -1046,7 +1046,7 @@ const catsVenta = (hay = existencias()) => {
 };
 // Mismo nombre que pone el enlace en el mensaje, para que Pedidos, Cierre e inventario lo reconozcan
 function nombreVenta(c, it) {
-  if (c.prefijo === "Empanada") return `Empanada de ${it.name.toLowerCase()}`.replace("de pa'l antojo gigante", "Pa'l Antojo gigante");
+  if (c.prefijo === "Empanada") return `Empanada de ${it.name.toLowerCase()}`.replace("de pa'l antojo", "Pa'l Antojo");
   if (c.prefijo === "Hamburguesa") return `Hamburguesa ${it.name}`;
   return it.name;
 }
@@ -2166,7 +2166,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v70";
+const APP_VERSION = "v71";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
