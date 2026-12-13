@@ -59,7 +59,17 @@
       let s = leer();
       if (!s || !s.refresh_token) return null;
       if (Date.now() > (s.expira || 0) - 120000) {
-        s = await token("refresh_token", { refresh_token: s.refresh_token });
+        try {
+          s = await token("refresh_token", { refresh_token: s.refresh_token });
+        } catch (err) {
+          if (err && err.rechazo) {
+            const fresca = leer();
+            if (fresca && fresca.access_token && fresca.refresh_token !== s.refresh_token && Date.now() < (fresca.expira || 0) - 30000) {
+              return fresca;
+            }
+          }
+          throw err;
+        }
       }
       return s;
     })().finally(() => { renovandoSes = null; });

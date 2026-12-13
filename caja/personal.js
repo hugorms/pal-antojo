@@ -144,12 +144,13 @@ function perBarraSemana(lunes) {
 function perVSemana() {
   const lunes = perSemanaDe(), filas = per.empleados.map(e => ({ e, c: perCuenta(e, lunes) })).filter(r => r.e.activo !== false || r.c.dias || r.c.pagado || r.c.bonos);
   const S = k => filas.reduce((a, r) => a + r.c[k], 0), t = tasaHoy();
+  const faltaTotal = filas.reduce((a, r) => a + Math.max(0, r.c.falta), 0);
   const sinMarcas = filas.every(r => !r.c.dias);
   return perPagarHTML() + perBarraSemana(lunes) + `
     <div class="kpis k3">
       <div class="kpi main"><small>Se debe por la semana</small><b>${fmt(S("debe"))}</b>${t ? `<span class="meta">${fbs(S("debe") * t)}</span>` : ""}</div>
       <div class="kpi"><small>Ya pagado</small><b>${fmt(S("pagado"))}</b>${S("bonos") ? `<span class="meta">+ ${fmt(S("bonos"))} en bonos</span>` : ""}</div>
-      <div class="kpi"><small>Falta pagar</small><b${S("falta") > 0.009 ? ` class="low"` : ""}>${fmt(Math.max(0, S("falta")))}</b></div>
+      <div class="kpi"><small>Falta pagar</small><b${faltaTotal > 0.009 ? ` class="low"` : ""}>${fmt(faltaTotal)}</b></div>
     </div>
     ${sinMarcas ? `<p class="msg w">Esta semana no hay turnos marcados. Lo que se debe sale de los turnos trabajados: márcalos en Turnos.</p>` : ""}
     <section class="card"><div class="tbl apilar"><table><thead><tr><th>Empleado</th><th class="n">Turnos</th><th class="n">Se le debe</th><th class="n">Pagado</th><th class="n">Falta</th><th></th></tr></thead><tbody>

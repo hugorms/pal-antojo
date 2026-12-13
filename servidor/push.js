@@ -76,6 +76,7 @@ async function enviarPush(sub, datos, env) {
       urgency: "high",
     },
     body: cuerpo,
+    signal: AbortSignal.timeout(10000),
   });
 }
 
@@ -98,7 +99,7 @@ async function drenarColaPush(pool) {
       try {
         const res = await enviarPush(sub, { titulo: a.titulo, cuerpo: a.cuerpo, tag: a.etiqueta }, { publica, privada, contacto });
         if (res.status === 404 || res.status === 410) {
-          await pool.query("update public.repartidores set push = null where email = $1", [a.para]).catch(() => {});
+          await pool.query("update public.repartidores set push = null where email = $1 and push->>'endpoint' = $2", [a.para, sub.endpoint]).catch(() => {});
         }
       } catch (_) {
         // Un fallo de red push nunca detiene al resto

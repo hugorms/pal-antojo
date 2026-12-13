@@ -187,17 +187,50 @@ const VAPID_PUBLICA = "BAy4t5Pa9p1yOlG-TMs-qkQDVF5nd8nFvvOwSFFMf5yZmszIIIjSu1km2
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(".", ",") + " $";
-const num = s => { const t = String(s ?? "").trim(); if (!t) return 0; return parseFloat(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t) || 0; };
+const num = s => {
+  if (typeof s === "number") return Number.isFinite(s) ? s : 0;
+  let t = String(s ?? "").trim().replace(/\s+/g, "");
+  if (!t) return 0;
+  const neg = t.startsWith("-");
+  if (neg) t = t.slice(1);
+  t = t.replace(/[^\d.,]/g, "");
+  if (!t) return 0;
+  const lc = t.lastIndexOf(","), ld = t.lastIndexOf(".");
+  if (lc > -1 && ld > -1) {
+    t = lc > ld ? t.slice(0, lc).replace(/[.,]/g, "") + "." + t.slice(lc + 1) : t.slice(0, ld).replace(/[.,]/g, "") + "." + t.slice(ld + 1);
+  } else if (lc > -1) {
+    const pts = t.split(",");
+    t = pts.length === 2 ? pts[0] + "." + pts[1] : t.slice(0, lc).replace(/,/g, "") + "." + t.slice(lc + 1);
+  } else if (ld > -1) {
+    const pts = t.split(".");
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(t) && !t.startsWith("0.")) t = t.replace(/\./g, "");
+    else if (pts.length > 2) t = t.slice(0, ld).replace(/\./g, "") + "." + t.slice(ld + 1);
+  }
+  const v = parseFloat(t);
+  return Number.isFinite(v) ? (neg ? -v : v) : 0;
+};
 const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { } } };
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 3500); }
 
 let renovando = null;
-function sesion() { return renovando || (renovando = sesion2().finally(() => { renovando = null; })); }
+function sesion() {
+  if (window.paRenovarSesion) {
+    return window.paRenovarSesion().catch(err => {
+      if (err && err.rechazo) return null;
+      throw err;
+    });
+  }
+  return renovando || (renovando = sesion2().finally(() => { renovando = null; }));
+}
 async function sesion2() {
   let s = LS.get("pa.admin.ses", null); if (!s || !s.refresh_token) return null;
   if (Date.now() > (s.expira || 0) - 120000) {
     const r = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { apikey: SB_KEY, "content-type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      const fresca = LS.get("pa.admin.ses", null);
+      if (fresca && fresca.access_token && fresca.refresh_token !== s.refresh_token && Date.now() < (fresca.expira || 0) - 30000) return fresca;
+      return null;
+    }
     const d = await r.json(); if (!LS.get("pa.admin.ses", null)) return null; s = { ...s, access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (d.expires_in || 3600) * 1000 }; LS.set("pa.admin.ses", s);
   }
   return s;
@@ -289,36 +322,54 @@ function vigilarGps() {
 }
 function soltarGps() { if (vigia !== null) navigator.geolocation.clearWatch(vigia); vigia = null; gps = null; }
 
-async function latido() {
-  if (ocupado) return; ocupado = true;
-  try {
-    if (!cuentaOk()) { await revisarCuenta(); if (!cuentaOk()) return; }
-    const relojLocal = Date.now() + desfase;
-    if (disponible) {
-      const limite = cierreLocal(relojLocal);
-      const fin = Math.min(finTurno || limite, limite);
-      if (fin !== finTurno) { finTurno = fin; LS.set("dlv.finTurno", fin); }
+let latidoEnCurso = null, latidoRehacer = false;
+async function latido(forzar) {
+  if (forzar) latidoRehacer = true;
+  if (latidoEnCurso) return latidoEnCurso;
+  ocupado = true;
+  latidoEnCurso = (async () => {
+    try {
+      do {
+        latidoRehacer = false;
+        if (!cuentaOk()) { await revisarCuenta(); if (!cuentaOk()) continue; }
+        const relojLocal = Date.now() + desfase;
+        if (disponible) {
+          const limite = cierreLocal(relojLocal);
+          const fin = Math.min(finTurno || limite, limite);
+          if (fin !== finTurno) { finTurno = fin; LS.set("dlv.finTurno", fin); }
+        }
+        if (disponible && (!finTurno || relojLocal >= finTurno)) {
+          disponible = false;
+          LS.set("dlv.disponible", false);
+          actualizarGps();
+          reprogramar();
+        }
+        const p = { disponible };
+        if (disponible && finTurno) p.turno_hasta = new Date(finTurno).toISOString();
+        if (necesitaGps() && gps && Date.now() - gps.t < 120000) Object.assign(p, { lat: gps.lat, lng: gps.lng, precision: gps.precision });
+        datos = await rpc("dlv_yo", { p });
+        if (!latidoRehacer && datos && datos.yo && typeof datos.yo.disponible === "boolean" && datos.yo.disponible !== disponible) {
+          disponible = datos.yo.disponible;
+          LS.set("dlv.disponible", disponible);
+          reprogramar();
+        }
+        actualizarGps(); error = "";
+        if (seccion === "dinero" && !editandoPago && Date.now() - ultimaConsultaPago > 20000) operarBilletera("ver", {}, true);
+        if (datos.yo) $("#quien").textContent = datos.yo.nombre || "";
+        const o = datos.oferta;
+        if (o && o.id !== ultimaOferta) { ultimaOferta = o.id; LS.set("dlv.ultimaOferta", o.id); avisarOferta(o); }
+      } while (latidoRehacer);
+    } catch (e) {
+      error = e.message;
+      if (e.sesion && window.salirApp) window.salirApp();
+      if (e.permiso) { cuenta = null; datos = null; error = ""; await revisarCuenta().catch(() => { }); } // lo desactivaron o lo borraron: refresca estado de cuenta enseguida
+    } finally {
+      latidoEnCurso = null;
+      ocupado = false;
+      pintar();
     }
-    if (disponible && (!finTurno || relojLocal >= finTurno)) {
-      disponible = false;
-      LS.set("dlv.disponible", false);
-      actualizarGps();
-      reprogramar();
-    }
-    const p = { disponible };
-    if (disponible && finTurno) p.turno_hasta = new Date(finTurno).toISOString();
-    if (necesitaGps() && gps && Date.now() - gps.t < 120000) Object.assign(p, { lat: gps.lat, lng: gps.lng, precision: gps.precision });
-    datos = await rpc("dlv_yo", { p }); actualizarGps(); error = "";
-    if (seccion === "dinero" && !editandoPago && Date.now() - ultimaConsultaPago > 20000) operarBilletera("ver", {}, true);
-    if (datos.yo) $("#quien").textContent = datos.yo.nombre || "";
-    const o = datos.oferta;
-    if (o && o.id !== ultimaOferta) { ultimaOferta = o.id; LS.set("dlv.ultimaOferta", o.id); avisarOferta(o); }
-  } catch (e) {
-    error = e.message;
-    if (e.sesion && window.salirApp) window.salirApp();
-    if (e.permiso) { cuenta = null; datos = null; error = ""; await revisarCuenta().catch(() => { }); } // lo desactivaron o lo borraron: refresca estado de cuenta enseguida
-  }
-  finally { ocupado = false; pintar(); }
+  })();
+  return latidoEnCurso;
 }
 
 // ---------- avisos ----------
@@ -388,7 +439,7 @@ async function cambiarDisponible() {
   disponible = !disponible; LS.set("dlv.disponible", disponible);
   actualizarGps();
   if (disponible && avisoPermiso === "default") activarAvisos();
-  pintar(); await latido(); reprogramar();
+  pintar(); await latido(true); reprogramar();
   toast(disponible ? "Estás disponible. Te van a llegar pedidos." : "Ya no te llegan pedidos nuevos.");
 }
 async function accion(a, id, b) {
@@ -421,7 +472,7 @@ async function accion(a, id, b) {
       if (!await rpc("dlv_avance", { eid: id, paso: "entregado", efectivo: cobrado })) throw new Error("No se confirmó la entrega. Revisa tu ubicación y el estado del pedido."); delete entregando[id]; toast("Entregado. ¡Bien hecho!");
     }
   } catch (e) { toast(e.message); }
-  await latido();
+  await latido(true);
 }
 
 // ---------- permisos: la primera vez sale una pantalla para aceptar ubicación y notificaciones ----------
@@ -595,7 +646,7 @@ document.addEventListener("visibilitychange", async () => {
   if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); pintar(); } catch (_) { }
 });
 window.addEventListener("online", latido);
-const DLV_VERSION = "v14";
+const DLV_VERSION = "v15";
 let nuevaVerDlv = "", avisoOcultoDlv = "", avisoNatDlv = "", actualizandoDlv = false;
 function pintarAvisoVersionDlv() {
   const b = $("#avisoApp"); if (!b) return;

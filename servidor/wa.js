@@ -58,12 +58,17 @@ function extraerClienteDeMenu(txt) {
 
 function textoDeMensaje(msg) {
   if (!msg || typeof msg !== "object") return { tipo: "text", texto: "" };
-  const m = msg.ephemeralMessage?.message
-    || msg.viewOnceMessage?.message
-    || msg.viewOnceMessageV2?.message
-    || msg.viewOnceMessageV2Extension?.message
-    || msg.documentWithCaptionMessage?.message
-    || msg;
+  let m = msg;
+  for (let depth = 0; depth < 5; depth++) {
+    const inner = m.ephemeralMessage?.message
+      || m.viewOnceMessage?.message
+      || m.viewOnceMessageV2?.message
+      || m.viewOnceMessageV2Extension?.message
+      || m.documentWithCaptionMessage?.message
+      || m.editedMessage?.message;
+    if (!inner || inner === m) break;
+    m = inner;
+  }
   if (typeof m.conversation === "string") return { tipo: "text", texto: m.conversation };
   if (m.extendedTextMessage?.text) return { tipo: "text", texto: m.extendedTextMessage.text };
   if (m.imageMessage) return { tipo: "image", texto: m.imageMessage.caption || "", mime: m.imageMessage.mimetype || "image/jpeg" };
@@ -130,7 +135,12 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@piramide.com.ve").trim();
       if (!privada) return;
       await asegurarTablaPush();
-      const { rows } = await pool.query("select endpoint, sub from public.wa_push_subs");
+      const { rows } = await pool.query(
+        `select s.endpoint, s.sub
+         from public.wa_push_subs s
+         where exists (select 1 from public.administradores a where lower(a.email) = lower(s.email))
+            or exists (select 1 from public.personal p where lower(p.email) = lower(s.email) and p.activo)`
+      );
       if (!rows.length) return;
 
       const quien = nombre || telCorto(telefono) || "Cliente";
@@ -221,15 +231,51 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
   function emitir(evento) {
     const data = `event: wa\ndata: ${JSON.stringify(evento)}\n\n`;
-    for (const res of suscriptores) {
-      try { res.write(data); } catch (_) { suscriptores.delete(res); }
+    for (const sub of suscriptores) {
+      try {
+        sub.res.write(data);
+      } catch (_) {
+        clearInterval(sub.ping);
+        suscriptores.delete(sub);
+      }
     }
+  }
+
+  async function revocarUsuario(email) {
+    const correo = String(email || "").trim().toLowerCase();
+    if (!correo) return;
+    await asegurarTablaPush().catch(() => {});
+    await pool.query("delete from public.wa_push_subs where lower(email) = $1", [correo]).catch(() => {});
+    for (const sub of [...suscriptores]) {
+      if (sub.email === correo) {
+        clearInterval(sub.ping);
+        suscriptores.delete(sub);
+        try { sub.res.end(); } catch (_) {}
+      }
+    }
+  }
+
+  function streamArchivo(file, res, status, headers) {
+    const st = fs.createReadStream(file);
+    st.on("open", () => {
+      if (!res.headersSent) res.writeHead(status, headers);
+      st.pipe(res);
+    });
+    st.on("error", () => {
+      if (!res.headersSent) {
+        sendJson(res, 404, { message: "Archivo no encontrado." });
+      } else if (!res.destroyed) {
+        res.destroy();
+      }
+    });
+    res.on("close", () => { if (!st.destroyed) st.destroy(); });
   }
 
   async function evoFetch(ruta, opts = {}) {
     if (!EVO_KEY) throw Object.assign(new Error("Falta configurar EVOLUTION_API_KEY en Dokploy."), { status: 503 });
     const r = await fetch(`${EVO_URL}${ruta}`, {
       ...opts,
+      signal: opts.signal || AbortSignal.timeout(15000),
       headers: { apikey: EVO_KEY, "content-type": "application/json", ...(opts.headers || {}) },
     });
     const txt = await r.text();
@@ -399,17 +445,23 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       const items = Array.isArray(data) ? data : [data];
       for (const m of items) {
         const key = m?.key || {};
-        let jid = String(key.remoteJidAlt || key.senderPn || key.remoteJid || "");
+        const rawRemoteJid = String(key.remoteJid || "");
+        if (rawRemoteJid.endsWith("@g.us") || rawRemoteJid === "status@broadcast" || rawRemoteJid.endsWith("@newsletter")) continue;
+        let jid = String(key.remoteJidAlt || key.senderPn || rawRemoteJid || "");
         if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) continue;
-        if (jid.endsWith("@lid") && key.remoteJid && !key.remoteJid.endsWith("@lid")) jid = key.remoteJid;
+        if (jid.endsWith("@lid") && rawRemoteJid && !rawRemoteJid.endsWith("@lid")) jid = rawRemoteJid;
 
         const tel = normalizarTelefono(jid);
         if (!jid.includes("@")) jid = `${tel}@s.whatsapp.net`;
         const fromMe = Boolean(key.fromMe);
         const waMsgId = key.id ? String(key.id) : null;
-        const rawRemoteJid = String(key.remoteJid || jid);
         const parsed = textoDeMensaje(m.message || {});
         if (!parsed.texto && parsed.tipo === "text" && !parsed.ubicacion) continue;
+
+        if (waMsgId) {
+          const dup = await pool.query("select 1 from public.wa_mensajes where wa_msg_id = $1 limit 1", [waMsgId]);
+          if (dup.rows.length) continue;
+        }
 
         let mediaPath = null;
         if (parsed.tipo === "image" || parsed.tipo === "audio") {
@@ -438,15 +490,9 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           await client.query("begin");
           await client.query(
             `insert into public.wa_chats (jid, telefono, nombre, ultimo_mensaje, ultimo_at, no_leidos, actualizado)
-             values ($1, $2, $3, $4, now(), $5, now())
-             on conflict (jid) do update set
-               telefono = excluded.telefono,
-               nombre = case when excluded.nombre <> '' then excluded.nombre else public.wa_chats.nombre end,
-               ultimo_mensaje = excluded.ultimo_mensaje,
-               ultimo_at = now(),
-               no_leidos = case when $6 then 0 else public.wa_chats.no_leidos + 1 end,
-               actualizado = now()`,
-            [jid, tel, clienteMenu, preview.slice(0, 200), fromMe ? 0 : 1, fromMe]
+             values ($1, $2, $3, $4, now(), 0, now())
+             on conflict (jid) do nothing`,
+            [jid, tel, clienteMenu, preview.slice(0, 200)]
           );
 
           const ins = await client.query(
@@ -454,8 +500,24 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
              values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
              on conflict (wa_msg_id) do nothing
              returning *`,
-            [jid, rawRemoteJid, waMsgId, fromMe ? "out" : "in", parsed.tipo, parsed.texto || preview, mediaPath, parsed.ubicacion ? JSON.stringify(parsed.ubicacion) : null, fromMe ? "sent" : "ok"]
+            [jid, rawRemoteJid || jid, waMsgId, fromMe ? "out" : "in", parsed.tipo, parsed.texto || preview, mediaPath, parsed.ubicacion ? JSON.stringify(parsed.ubicacion) : null, fromMe ? "sent" : "ok"]
           );
+
+          if (ins.rows[0]) {
+            await client.query(
+              `update public.wa_chats set
+                 telefono = $2,
+                 nombre = case when $3 <> '' then $3 else nombre end,
+                 ultimo_mensaje = $4,
+                 ultimo_at = now(),
+                 no_leidos = case when $5 then 0 else no_leidos + 1 end,
+                 actualizado = now()
+               where jid = $1`,
+              [jid, tel, clienteMenu, preview.slice(0, 200), fromMe]
+            );
+          } else if (mediaPath) {
+            try { fs.unlinkSync(path.join(waDir, mediaPath)); } catch (_) {}
+          }
           await client.query("commit");
 
           if (ins.rows[0]) {
@@ -661,15 +723,24 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
     // Stream SSE en tiempo real (usa fetch streaming con Authorization Bearer)
     if (req.method === "GET" && url.pathname === "/api/wa/stream") {
+      const emailSub = String(user.email || "").toLowerCase();
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
       });
+      const sub = { res, email: emailSub, ping: null };
+      const cerrarSub = () => {
+        clearInterval(sub.ping);
+        suscriptores.delete(sub);
+      };
+      sub.ping = setInterval(() => {
+        try { res.write(": ping\n\n"); } catch (_) { cerrarSub(); }
+      }, 25000);
+      suscriptores.add(sub);
+      req.on("close", cerrarSub);
+      res.on("error", cerrarSub);
       res.write(`event: wa\ndata: ${JSON.stringify({ tipo: "hola" })}\n\n`);
-      suscriptores.add(res);
-      const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch (_) {} }, 25000);
-      req.on("close", () => { clearInterval(ping); suscriptores.delete(res); });
       return true;
     }
 
@@ -830,13 +901,12 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         return sendJson(res, 404, { message: "Archivo no encontrado." });
       }
       const ext = path.extname(file).toLowerCase();
-      res.writeHead(200, {
+      streamArchivo(file, res, 200, {
         "Content-Type": MIME[ext] || "application/octet-stream",
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'",
       });
-      fs.createReadStream(file).pipe(res);
       return true;
     }
 
@@ -884,7 +954,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     return sendJson(res, 404, { message: "Ruta de WhatsApp no encontrada." });
   }
 
-  return { manejarWa, avisarEstadoSiAuto };
+  return { manejarWa, avisarEstadoSiAuto, revocarUsuario };
 }
 
 module.exports = { crearModuloWa, textoDeMensaje, normalizarTelefono, jidDeTelefono };

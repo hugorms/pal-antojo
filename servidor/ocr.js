@@ -46,24 +46,24 @@ const BANCOS_PATRONES = [
 ];
 
 function parsearNumeroVe(raw) {
-  let s = String(raw || "").replace(/[^\d.,]/g, "");
+  let s = String(raw || "").replace(/[^\d.,]/g, "").replace(/^[.,]+|[.,]+$/g, "");
   if (!s) return 0;
   const lastComma = s.lastIndexOf(",");
   const lastDot = s.lastIndexOf(".");
   if (lastComma > -1 && lastDot > -1) {
     if (lastComma > lastDot) {
-      s = s.replace(/\./g, "").replace(",", ".");
+      s = s.slice(0, lastComma).replace(/[.,]/g, "") + "." + s.slice(lastComma + 1);
     } else {
-      s = s.replace(/,/g, "");
+      s = s.slice(0, lastDot).replace(/[.,]/g, "") + "." + s.slice(lastDot + 1);
     }
   } else if (lastComma > -1) {
     const dec = s.length - lastComma - 1;
-    if (dec === 1 || dec === 2) s = s.replace(",", ".");
+    if (dec === 1 || dec === 2) s = s.slice(0, lastComma).replace(/,/g, "") + "." + s.slice(lastComma + 1);
     else s = s.replace(/,/g, "");
   } else if (lastDot > -1) {
-    const partes = s.split(".");
-    if (partes.length === 2 && (partes[1].length === 1 || partes[1].length === 2)) {
-      // decimal con punto
+    const dec = s.length - lastDot - 1;
+    if (dec === 1 || dec === 2) {
+      s = s.slice(0, lastDot).replace(/\./g, "") + "." + s.slice(lastDot + 1);
     } else {
       s = s.replace(/\./g, "");
     }
@@ -78,7 +78,7 @@ function esTelefonoVe(digitos) {
 
 function esCedulaLinea(linea, digitos) {
   if (CEDULAS_PROPIAS.has(digitos)) return true;
-  const re = new RegExp(`(?:[VEJG]-?\\s*${digitos}|(?:c[eé]dula|c\\.?i\\.?|documento|rif|identificaci[oó]n)[:\\s-]*[VEJG]?-?\\s*${digitos})`, "i");
+  const re = new RegExp(`(?:\\b[VEJG]-?\\s*${digitos}|(?:c[eé]dula|c\\.?i\\.?|documento|rif|identificaci[oó]n)[:\\s-]*[VEJG]?-?\\s*${digitos})`, "i");
   return re.test(linea);
 }
 
@@ -147,8 +147,8 @@ function extraerReferencia(lineas, textoCompleto) {
 
 function extraerMontosBs(lineas) {
   const ignorarRe = /(?:comisi[oó]n|saldo|disponible|iva|descuento|impuesto)/i;
-  const monedaRe = /(?:bs\.?s?|ves|bol[ií]vares)\s*[:.]?\s*([\d.,]+)|([\d.,]+)\s*(?:bs\.?s?|ves|bol[ií]vares)\b/ig;
-  const labelMontoRe = /(?:monto|total|importe|valor)\s*(?:a\s+pagar|pagado|en\s+bs\.?)?\s*[:.]?\s*(?:bs\.?s?|ves)?\s*([\d.,]+)/i;
+  const monedaRe = /\b(?:bs\.?s?|ves|bol[ií]vares)(?![a-z])\s*[:.]?\s*(\d[\d.,]*)|(\d[\d.,]*)\s*(?:bs\.?s?|ves|bol[ií]vares)\b/ig;
+  const labelMontoRe = /\b(?:monto|total|importe|valor)\s*(?:a\s+pagar|pagado|en\s+bs\.?)?\s*[:.]?\s*(?:bs\.?s?|ves)?\s*(\d[\d.,]*)/i;
   const labelSoloRe = /^(?:monto|total|importe|valor)(?:\s+pagado)?\s*[:.]?$/i;
 
   const prioritarios = [];
@@ -179,7 +179,8 @@ function extraerMontosBs(lineas) {
     }
 
     if (labelSoloRe.test(l.trim()) && lineas[i + 1]) {
-      const val = parsearNumeroVe(lineas[i + 1]);
+      const mSig = lineas[i + 1].match(/\d[\d.,]*/);
+      const val = mSig ? parsearNumeroVe(mSig[0]) : 0;
       if (val > 0) {
         prioritarios.push(val);
         hubo = true;

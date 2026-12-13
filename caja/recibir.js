@@ -10,6 +10,7 @@ let verDatosPed = false;
 let descartarArmado = false;
 let descartarTimer = null;
 let recEventosListos = false;
+let recProdsCache = [];
 
 function limpiarDescarte() {
   descartarArmado = false;
@@ -98,17 +99,17 @@ const REC_BANCOS_PATRONES = [
 ];
 
 function recParsearNumVe(raw) {
-  let s = String(raw || "").replace(/[^\d.,]/g, "");
+  let s = String(raw || "").replace(/[^\d.,]/g, "").replace(/^[.,]+|[.,]+$/g, "");
   if (!s) return 0;
   const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
   if (lc > -1 && ld > -1) {
-    s = lc > ld ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+    s = lc > ld ? s.slice(0, lc).replace(/[.,]/g, "") + "." + s.slice(lc + 1) : s.slice(0, ld).replace(/[.,]/g, "") + "." + s.slice(ld + 1);
   } else if (lc > -1) {
     const dec = s.length - lc - 1;
-    s = (dec === 1 || dec === 2) ? s.replace(",", ".") : s.replace(/,/g, "");
+    s = (dec === 1 || dec === 2) ? s.slice(0, lc).replace(/,/g, "") + "." + s.slice(lc + 1) : s.replace(/,/g, "");
   } else if (ld > -1) {
-    const pts = s.split(".");
-    if (!(pts.length === 2 && (pts[1].length === 1 || pts[1].length === 2))) s = s.replace(/\./g, "");
+    const dec = s.length - ld - 1;
+    s = (dec === 1 || dec === 2) ? s.slice(0, ld).replace(/\./g, "") + "." + s.slice(ld + 1) : s.replace(/\./g, "");
   }
   const n = parseFloat(s);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
@@ -120,7 +121,7 @@ function recEsTelVe(d) {
 
 function recEsCedulaLinea(linea, d) {
   if (REC_CEDULAS_PROPIAS.has(d)) return true;
-  return new RegExp(`(?:[VEJG]-?\\s*${d}|(?:c[eé]dula|c\\.?i\\.?|documento|rif|identificaci[oó]n)[:\\s-]*[VEJG]?-?\\s*${d})`, "i").test(linea);
+  return new RegExp(`(?:\\b[VEJG]-?\\s*${d}|(?:c[eé]dula|c\\.?i\\.?|documento|rif|identificaci[oó]n)[:\\s-]*[VEJG]?-?\\s*${d})`, "i").test(linea);
 }
 
 function recDetectarBanco(txt) {
@@ -165,8 +166,8 @@ function extraerDatosPagoTexto(texto) {
   }
 
   const ignorarRe = /(?:comisi[oó]n|saldo|disponible|iva|descuento|impuesto)/i;
-  const monedaRe = /(?:bs\.?s?|ves|bol[ií]vares)\s*[:.]?\s*([\d.,]+)|([\d.,]+)\s*(?:bs\.?s?|ves|bol[ií]vares)\b/ig;
-  const labelMontoRe = /(?:monto|total|importe|valor)\s*(?:a\s+pagar|pagado|en\s+bs\.?)?\s*[:.]?\s*(?:bs\.?s?|ves)?\s*([\d.,]+)/i;
+  const monedaRe = /\b(?:bs\.?s?|ves|bol[ií]vares)(?![a-z])\s*[:.]?\s*(\d[\d.,]*)|(\d[\d.,]*)\s*(?:bs\.?s?|ves|bol[ií]vares)\b/ig;
+  const labelMontoRe = /\b(?:monto|total|importe|valor)\s*(?:a\s+pagar|pagado|en\s+bs\.?)?\s*[:.]?\s*(?:bs\.?s?|ves)?\s*(\d[\d.,]*)/i;
   const labelSoloRe = /^(?:monto|total|importe|valor)(?:\s+pagado)?\s*[:.]?$/i;
   const prio = [], sec = [];
   for (let i = 0; i < lineas.length; i++) {
@@ -182,7 +183,8 @@ function extraerDatosPagoTexto(texto) {
     const ml = l.match(labelMontoRe);
     if (ml) { const v = recParsearNumVe(ml[1]); if (v > 0) { prio.push(v); hubo = true; } }
     if (labelSoloRe.test(l) && lineas[i + 1]) {
-      const v = recParsearNumVe(lineas[i + 1]);
+      const mSig = lineas[i + 1].match(/\d[\d.,]*/);
+      const v = mSig ? recParsearNumVe(mSig[0]) : 0;
       if (v > 0) { prio.push(v); hubo = true; }
     }
     if (!hubo && !/(?:fecha|hora|tel|c[eé]dula|ref|op|recibo|comprobante)/i.test(l)) {
@@ -463,7 +465,7 @@ function editorHTML() {
               <button class="x" data-a="quitar" data-k="${k}" aria-label="Quitar ${esc(i.n)}">×</button></div>`).join("") || `<p class="note">Sin productos todavía.</p>`}</div>
           <details id="agregar"${verAgregar ? " open" : ""}><summary>Agregar producto</summary>
             <input type="search" id="recProdBuscar" placeholder="Buscar producto…" aria-label="Buscar producto" style="margin-top:8px">
-            <div class="chips" id="recProdLista" style="margin-top:8px">${productos().map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${x.bsFijo ? `${fbs(x.bsFijo)} · ` : ""}${fmt(x.p)}</button>`).join("")}</div></details>
+            <div class="chips" id="recProdLista" style="margin-top:8px">${(recProdsCache = productos()).map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${x.bsFijo ? `${fbs(x.bsFijo)} · ` : ""}${fmt(x.p)}</button>`).join("")}</div></details>
           ${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}. Revisa antes de cobrar.</p>` : ""}
           ${p.entrega === "Delivery" ? `<label style="max-width:180px">Delivery ($)<input id="e-delivery" inputmode="decimal" value="${p.delivery ? String(p.delivery).replace(".", ",") : ""}"></label>` : ""}
           <div class="tot"><span>Total</span><span id="recTotTxt">${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}</span></div>
@@ -757,6 +759,8 @@ function recBlobUrlABase64(url) {
 async function recEjecutarOcr(idx = capIdx, forzar = false) {
   const u = capturas[idx];
   if (!u || !borrador || recibirPausado) return;
+  const borradorRef = borrador;
+  const pedidoIdInicio = borrador.pedido?.id || "";
   const prev = capturaMeta.get(u) || {};
   if (!forzar && prev.ocr && (prev.ocr.cargando || prev.ocr.datos)) {
     if (prev.ocr.datos) recAplicarDatosPago(prev.ocr.datos, { forzar: false });
@@ -782,14 +786,16 @@ async function recEjecutarOcr(idx = capIdx, forzar = false) {
     const d = await r.json().catch(() => null);
     if (!r.ok || !d?.ok) throw new Error((d && d.message) || "No se pudo leer el capture.");
     capturaMeta.set(u, { ...prev, ocr: { cargando: false, texto: d.texto, datos: d.datos, comparacion: d.comparacion } });
-    if (idx === capIdx) {
+    if (borrador !== borradorRef || recibirPausado || (borrador?.pedido?.id || "") !== pedidoIdInicio) return;
+    if (capturas[capIdx] === u) {
       const s2 = $("#recOcrSlot");
       if (s2) s2.innerHTML = recOcrBoxHTML();
     }
     recAplicarDatosPago(d.datos, { forzar });
   } catch (err) {
     capturaMeta.set(u, { ...prev, ocr: { cargando: false, error: err.message || "Error al leer OCR." } });
-    if (idx === capIdx) {
+    if (borrador !== borradorRef || recibirPausado || (borrador?.pedido?.id || "") !== pedidoIdInicio) return;
+    if (capturas[capIdx] === u) {
       const s2 = $("#recOcrSlot");
       if (s2) s2.innerHTML = recOcrBoxHTML();
     }
@@ -868,7 +874,7 @@ function guardarPedido() {
   if (!r.ok) { refrescarRevision(); return; }
   const b = borrador, ah = ahoraCaracas(), quien = cfg.equipo || "Sin nombre";
   const anterior = pedidos[b.pedido.id];
-  if (b.modo === "editar" && anterior && anterior.devuelto) {
+  if ((b.modo === "editar" || b.modo === "devolver") && anterior && anterior.devuelto) {
     recibirPausado = false;
     borrador = null;
     guardarBorrador();
@@ -1194,19 +1200,26 @@ function iniciarEventosRecibir() {
     if (a === "menos" || a === "mas") { const it = p.items[+b.dataset.k]; it.q += a === "mas" ? 1 : -1; if (it.q <= 0) p.items.splice(+b.dataset.k, 1); }
     if (a === "quitar") p.items.splice(+b.dataset.k, 1);
     if (a === "add") {
-      const x = productos()[+b.dataset.k];
+      const lista = recProdsCache.length ? recProdsCache : productos();
+      const x = lista[+b.dataset.k];
+      if (!x) return;
       const f = p.items.find(i => norm(i.n) === norm(x.n) && norm(i.d) === norm(x.d || ""));
       if (f) f.q++;
       else p.items.push({ q: 1, n: x.n, d: x.d || "", p: x.p, ...(x.bsFijo ? { bsFijo: x.bsFijo } : {}) });
     }
     if (a === "pago") {
       const nuevaForma = b.dataset.f;
-      const unico = borrador.pagos.length === 1 ? borrador.pagos[0] : null;
+      const unico = borrador.modo === "nuevo" && borrador.pagos.length === 1 ? borrador.pagos[0] : null;
       const cardIntacta = unico && !unico._editado && !unico.visto && !String(unico.ref || "").trim();
       if (cardIntacta && nuevaForma !== "Devolución" && nuevaForma !== unico.forma) {
         const pg = pagoNuevo(nuevaForma, totalDe(p));
         if (nuevaForma === "Efectivo $" || nuevaForma === "Efectivo Bs" || nuevaForma === "Punto") pg.cobrado = p.entrega === "Mostrador";
         borrador.pagos = [pg];
+      } else if (borrador.modo === "devolver") {
+        const cobradoPrev = vivos(p).filter(x => x.cobrado).reduce((sum, x) => sum + x.usd, 0);
+        const yaDev = borrador.pagos.reduce((sum, x) => sum + Math.abs(usdDe(x)), 0);
+        const faltaDev = Math.max(0, cobradoPrev - yaDev);
+        borrador.pagos.push(pagoNuevo("Devolución", faltaDev));
       } else {
         const cub = cubiertoDe(p, borrador.pagos.map(x => ({ usd: usdDe(x) })));
         const falta = Math.max(0, totalDe(p) - cub);
@@ -1318,7 +1331,18 @@ function iniciarEventosRecibir() {
       }
       if (k === "entrega") {
         p[k] = el.value;
-        if (borrador.modo === "nuevo") borrador.pedirDelivery = el.value === "Delivery" && typeof dlvPedir === "function" && (typeof dlv === "undefined" || !dlv.sinSQL);
+        if (el.value !== "Delivery") {
+          p.delivery = 0;
+          p.mototaxi = "";
+        }
+        if (borrador.modo === "nuevo") {
+          borrador.pedirDelivery = el.value === "Delivery" && typeof dlvPedir === "function" && (typeof dlv === "undefined" || !dlv.sinSQL);
+          if (borrador.pagos?.length === 1 && !borrador.pagos[0]._editado && !borrador.pagos[0]._bsEditado) {
+            const pg = pagoNuevo(borrador.pagos[0].forma, totalDe(p));
+            if (pg.forma === "Efectivo $" || pg.forma === "Efectivo Bs" || pg.forma === "Punto") pg.cobrado = p.entrega === "Mostrador";
+            borrador.pagos = [pg];
+          }
+        }
         guardarBorrador();
         pintar();
         return;

@@ -128,6 +128,23 @@ function safeJoin(base, rel) {
   return full;
 }
 
+function streamArchivo(file, res, status, headers) {
+  const st = fs.createReadStream(file);
+  st.on("open", () => {
+    if (!res.headersSent) res.writeHead(status, headers);
+    st.pipe(res);
+  });
+  st.on("error", () => {
+    if (!res.headersSent) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not found");
+    } else if (!res.destroyed) {
+      res.destroy();
+    }
+  });
+  res.on("close", () => { if (!st.destroyed) st.destroy(); });
+}
+
 function readRawBody(req, maxBytes = MAX_MEDIA_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -478,6 +495,7 @@ async function manejarRest(req, res, url) {
     const body = await readJsonBody(req, 4 * 1024 * 1024);
 
     // Al guardar un usuario nuevo desde Ajustes en modo propio, crear su acceso inicial si se pasó p_clave (o clave temporal)
+    let correoRevocar = "";
     let resultado = await conSesionPg(user, async (c) => {
       if (fnName === "usuarios_guardar" && body.p_email) {
         const correo = String(body.p_email || "").trim().toLowerCase();
@@ -495,8 +513,9 @@ async function manejarRest(req, res, url) {
             const hash = await bcrypt.hash(claveInicial, 10);
             await c.query("update auth_local.users set encrypted_password = $1, actualizado = now() where email = $2", [hash, correo]);
             await c.query("delete from auth_local.refresh_tokens where user_id = $1", [existeAuth[0].id]);
-          } else if (existeAuth.length && body.p_activo === false) {
-            await c.query("delete from auth_local.refresh_tokens where user_id = $1", [existeAuth[0].id]);
+          } else if (body.p_activo === false) {
+            if (existeAuth.length) await c.query("delete from auth_local.refresh_tokens where user_id = $1", [existeAuth[0].id]);
+            if (correo !== user.email) correoRevocar = correo;
           }
         }
       }
@@ -505,20 +524,32 @@ async function manejarRest(req, res, url) {
         const { rows: admCheck } = await c.query("select public.es_admin() as ok");
         if (admCheck[0]?.ok && correo !== user.email) {
           await c.query("delete from auth_local.refresh_tokens rt using auth_local.users u where rt.user_id = u.id and u.email = $1", [correo]);
+          correoRevocar = correo;
         }
       }
 
       const sqlName = spec.sql || fnName;
       const placeholders = spec.args.map((k, i) => `$${i + 1}::${spec.cast[i]}`);
-      const values = spec.args.map((k) => {
-        if (body[k] !== undefined) return spec.cast[spec.args.indexOf(k)] === "jsonb" ? JSON.stringify(body[k]) : body[k];
-        if (spec.defaults && k in spec.defaults) return spec.cast[spec.args.indexOf(k)] === "jsonb" ? JSON.stringify(spec.defaults[k]) : spec.defaults[k];
+      const values = spec.args.map((k, idx) => {
+        const isJsonb = spec.cast[idx] === "jsonb";
+        if (body[k] !== undefined) {
+          if (body[k] === null) return null;
+          return isJsonb ? JSON.stringify(body[k]) : body[k];
+        }
+        if (spec.defaults && k in spec.defaults) {
+          if (spec.defaults[k] === null) return null;
+          return isJsonb ? JSON.stringify(spec.defaults[k]) : spec.defaults[k];
+        }
         return null;
       });
       const sql = `select public.${sqlName}(${placeholders.join(", ")}) as res`;
       const { rows } = await c.query(sql, values);
       return rows[0] ? rows[0].res : null;
     });
+
+    if (correoRevocar && typeof moduloWa.revocarUsuario === "function") {
+      moduloWa.revocarUsuario(correoRevocar).catch(() => {});
+    }
 
     if (fnName === "guardar_registros" || DELIVERY_PUSH_RPCS.has(fnName)) {
       stockCache.ts = 0;
@@ -688,13 +719,15 @@ async function manejarStorage(req, res, url) {
   // Lectura pública de bucket menu (sin login)
   if (req.method === "GET" && sub.startsWith("public/menu/")) {
     const ruta = decodeURIComponent(sub.slice("public/menu/".length));
-    const file = safeJoin(path.join(DATA_DIR, "menu"), ruta);
-    if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    const menuRoot = path.join(DATA_DIR, "menu");
+    const file = safeJoin(menuRoot, ruta);
+    if (!file || file === menuRoot || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404);
       res.end("Not found");
       return true;
     }
-    if (ruta === "menu.json" && url.searchParams.get("publico") === "1") {
+    const relNorm = path.relative(menuRoot, file).replace(/\\/g, "/");
+    if (relNorm === "menu.json" && url.searchParams.get("publico") === "1") {
       try {
         const raw = fs.readFileSync(file, "utf8");
         const cats = JSON.parse(raw);
@@ -727,8 +760,7 @@ async function manejarStorage(req, res, url) {
       res.end();
       return true;
     }
-    res.writeHead(200, baseHeaders);
-    fs.createReadStream(file).pipe(res);
+    streamArchivo(file, res, 200, baseHeaders);
     return true;
   }
 
@@ -745,26 +777,27 @@ async function manejarStorage(req, res, url) {
       return sendJson(res, 404, { message: "Archivo no encontrado." });
     }
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, {
+    streamArchivo(file, res, 200, {
       "Content-Type": MIME[ext] || "image/jpeg",
       "Cache-Control": "private, max-age=300",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'",
     });
-    fs.createReadStream(file).pipe(res);
     return true;
   }
 
   if ((req.method === "POST" || req.method === "PUT" || req.method === "DELETE") && sub.startsWith("menu/")) {
     const ruta = decodeURIComponent(sub.slice("menu/".length));
-    const file = safeJoin(path.join(DATA_DIR, "menu"), ruta);
-    if (!file) return sendJson(res, 400, { message: "Ruta inválida." });
+    const menuRoot = path.join(DATA_DIR, "menu");
+    const file = safeJoin(menuRoot, ruta);
+    if (!file || file === menuRoot) return sendJson(res, 400, { message: "Ruta inválida." });
+    const relNorm = path.relative(menuRoot, file).replace(/\\/g, "/");
 
     const { esAdmin, esEnc } = await conSesionPg(user, async (c) => {
       const r = await c.query("select public.es_admin() as a, public.es_encargado_o_admin() as e");
       return { esAdmin: Boolean(r.rows[0]?.a), esEnc: Boolean(r.rows[0]?.e) };
     });
-    const esPantalla = ruta === "pantalla.json" || ruta.startsWith("pantallas/");
+    const esPantalla = relNorm === "pantalla.json" || relNorm.startsWith("pantallas/");
     if (!esAdmin && !(esEnc && esPantalla)) {
       return sendJson(res, 403, { message: "Este usuario no tiene permiso para cambiar el menú." });
     }
@@ -781,7 +814,7 @@ async function manejarStorage(req, res, url) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, body);
     stockCache.ts = 0;
-    return sendJson(res, 200, { Key: `menu/${ruta}` });
+    return sendJson(res, 200, { Key: `menu/${relNorm}` });
   }
 
   if ((req.method === "POST" || req.method === "PUT") && sub.startsWith("facturas/")) {
@@ -831,9 +864,8 @@ function servirEstatico(req, res, url) {
     res.end();
     return true;
   }
-  res.writeHead(200, respHeaders);
-  if (req.method === "HEAD") { res.end(); return true; }
-  fs.createReadStream(target).pipe(res);
+  if (req.method === "HEAD") { res.writeHead(200, respHeaders); res.end(); return true; }
+  streamArchivo(target, res, 200, respHeaders);
   return true;
 }
 

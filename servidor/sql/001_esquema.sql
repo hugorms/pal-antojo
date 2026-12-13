@@ -213,6 +213,10 @@ begin
   return new;
 end $$;
 
+drop trigger if exists proteger_correos_equipo_rep on public.repartidores;
+create trigger proteger_correos_equipo_rep before insert or update of email on public.repartidores
+  for each row execute function public.proteger_correos_equipo();
+
 -- Permisos granulares sobre public.registros
 create or replace function public.rol_puede_ver_registro(p_rol text, p_id text) returns boolean
 language sql immutable set search_path = '' as $$
@@ -542,7 +546,10 @@ begin
   m := regexp_match(coalesce(p ->> 'ubicacion', ''), '(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)');
   select * into e from public.entregas where id = eid for update;
   existia := found;
-  if existia and e.estado in ('asignado', 'en_camino', 'entregado') and quien is null then
+  if existia and e.estado = 'entregado' then
+    return to_jsonb(e);
+  end if;
+  if existia and e.estado in ('asignado', 'en_camino') and quien is null then
     return to_jsonb(e);
   end if;
   insert into public.entregas as t (id, cliente, telefono, direccion, ubicacion, dlat, dlng, resumen, nota, envio, cobrar, segundos, pedido_por)

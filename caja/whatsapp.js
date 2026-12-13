@@ -201,8 +201,10 @@
         waChats.forEach(c => { if (c.foto_path) waCargarMedia(c.foto_path); });
       }
       waCargado = true;
-      if (!waActivoJid && waChats.length && matchMedia("(min-width: 900px)").matches) {
-        waSeleccionarChat(waChats[0].jid, true);
+      if (waActivoJid && !waMsgs.has(waActivoJid)) {
+        waSeleccionarChat(waActivoJid, false);
+      } else if (!waActivoJid && waChats.length && matchMedia("(min-width: 900px)").matches) {
+        waSeleccionarChat(waChats[0].jid, false);
       }
       pintarTabs();
       if (waEnVistaChat()) {
@@ -252,7 +254,7 @@
       }
       pintarTabs();
       if (waEnVistaChat() && waActivoJid === jid) {
-        if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ soloMensajes: true, forzarAbajo: true }); }
+        if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ soloMensajes: !!$("#waMsgsScroll"), forzarAbajo: true }); }
         else { pintar(); waBajarScroll(true); }
       }
     } catch (e) {
@@ -287,14 +289,22 @@
   function waConectarStream() {
     if (!waActivo() || waStreamAbort) return;
     clearTimeout(waStreamTimer);
+    const ctrl = new AbortController();
+    waStreamAbort = ctrl;
     (async () => {
-      const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
-      if (!s || !s.access_token) { waStreamTimer = setTimeout(waConectarStream, 8000); return; }
-      waStreamAbort = new AbortController();
       try {
+        const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
+        if (ctrl.signal.aborted) return;
+        if (!s || !s.access_token) {
+          if (waStreamAbort === ctrl) {
+            waStreamAbort = null;
+            waStreamTimer = setTimeout(waConectarStream, 8000);
+          }
+          return;
+        }
         const r = await fetch(`${SB_URL}/api/wa/stream`, {
           headers: { authorization: "Bearer " + s.access_token },
-          signal: waStreamAbort.signal,
+          signal: ctrl.signal,
         });
         if (!r.ok || !r.body) throw new Error("stream");
         const reader = r.body.getReader();
@@ -313,8 +323,10 @@
           }
         }
       } catch (_) {}
-      waStreamAbort = null;
-      waStreamTimer = setTimeout(waConectarStream, 4000);
+      if (waStreamAbort === ctrl) {
+        waStreamAbort = null;
+        if (!ctrl.signal.aborted) waStreamTimer = setTimeout(waConectarStream, 4000);
+      }
     })();
   }
 
@@ -332,7 +344,7 @@
     if (!ev || !ev.tipo) return;
     if (ev.tipo === "hola") {
       waCargarChats(true);
-      if (waActivoJid) waSeleccionarChat(waActivoJid, true);
+      if (waActivoJid) waSeleccionarChat(waActivoJid, false);
       return;
     }
     if (ev.tipo === "estado") {
@@ -839,6 +851,10 @@
   async function waUsarCaptureInteligente(img) {
     if (!img || !waActivoJid) return;
     if (borrador) {
+      if (borrador.waJid && borrador.waJid !== waActivoJid) {
+        toast("Tienes un borrador pausado de otro chat. Termínalo o descártalo primero.");
+        return;
+      }
       let cached = waMediaCache.get(img);
       if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
       if (cached && cached !== "loading" && cached !== "err") {
@@ -905,17 +921,29 @@
       }
     }
 
-    const locMsg = [...msgs].reverse().find(m => m.ubicacion && Number.isFinite(+m.ubicacion.lat));
+    const orderIdxLoc = [...msgs].reverse().findIndex(m => m.direccion === "in" && /ID de venta:\s*\S+/i.test(m.texto || ""));
+    const orderPosLoc = orderIdxLoc >= 0 ? (msgs.length - 1 - orderIdxLoc) : -1;
+    const hoyLoc = ahoraCaracas().fecha;
+    const msgsParaLoc = orderPosLoc >= 0 ? msgs.slice(orderPosLoc) : msgs.filter(m => m.creado && new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m.creado)) === hoyLoc);
+    const locMsg = [...msgsParaLoc].reverse().find(m => m.ubicacion && Number.isFinite(+m.ubicacion.lat));
 
     if (textoPedido && /ID de venta/i.test(textoPedido)) {
       leerTexto(textoPedido);
       if (borrador && borrador.pedido) {
         if (!borrador.pedido.telefono && ch) borrador.pedido.telefono = waTelCorto(ch.telefono);
         if (!borrador.pedido.cliente && ch?.nombre) borrador.pedido.cliente = ch.nombre;
-        if (locMsg && !borrador.pedido.ubicacion) {
+        const delivPrev = borrador.pedido.delivery || 0;
+        if (borrador.pedido.entrega !== "Delivery") {
+          borrador.pedido.delivery = 0;
+        } else if (locMsg && !borrador.pedido.ubicacion) {
           const { lat, lng } = locMsg.ubicacion;
           borrador.pedido.ubicacion = `https://maps.google.com/?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
           if (!borrador.pedido.delivery) borrador.pedido.delivery = waDeliveryDeKm(waKmLocal(lat, lng));
+        }
+        if ((borrador.pedido.delivery || 0) !== delivPrev && borrador.modo === "nuevo" && borrador.pagos?.length === 1 && !borrador.pagos[0]._editado && !borrador.pagos[0]._bsEditado) {
+          const pgUpd = pagoNuevo(borrador.pagos[0].forma, totalDe(borrador.pedido));
+          pgUpd.cobrado = borrador.pagos[0].cobrado;
+          borrador.pagos = [pgUpd];
         }
         borrador.waJid = jid;
         if (formaForzada) {
@@ -1744,7 +1772,16 @@
     }
   });
 
-  window.addEventListener("pa-sesion", () => {
+  window.addEventListener("pa-sesion", e => {
+    const email = (e?.detail?.email || "").trim();
+    if (!email) {
+      clearTimeout(waStreamTimer);
+      if (waStreamAbort) { waStreamAbort.abort(); waStreamAbort = null; }
+      waChats = [];
+      waMsgs.clear();
+      waCargado = false;
+      return;
+    }
     if (waActivo()) { waCargarChats(true); waConectarStream(); waActivarPush(true); }
   });
   if (navigator.serviceWorker) {
