@@ -109,4 +109,4 @@ async function drenarColaPush(pool) {
   }
 }
 
-module.exports = { drenarColaPush };
+module.exports = { drenarColaPush, enviarPush, endpointSeguro, VAPID_PUBLICA_DEFECTO };

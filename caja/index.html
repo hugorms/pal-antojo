@@ -1928,7 +1928,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v74";
+const APP_VERSION = "v75";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -1952,8 +1952,9 @@ async function activarAvisosCaja() {
   try {
     const perm = await Notification.requestPermission();
     if (perm === "granted") {
+      if (window.PA_WA && PA_WA.activarPush) await PA_WA.activarPush(true);
       toast("Avisos activados en este equipo.");
-      if ("serviceWorker" in navigator) navigator.serviceWorker.ready.then(reg => reg.showNotification("Avisos activos · Pa'l Antojo", { body: "Te avisaremos aquí cuando haya una versión nueva.", icon: "inicio-caja-192.png", tag: "pa-test" })).catch(() => {});
+      if ("serviceWorker" in navigator) navigator.serviceWorker.ready.then(reg => reg.showNotification("Avisos activos · Pa'l Antojo", { body: "Te avisaremos cuando lleguen mensajes nuevos o haya una versión nueva.", icon: "inicio-caja-192.png", tag: "pa-test" })).catch(() => {});
     } else toast("Permiso de notificaciones no concedido. Igual verás la barra amarilla dentro de la app.");
   } catch (_) {}
   if (tab === "ajustes") pintar();

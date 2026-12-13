@@ -6,6 +6,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { crearGestorQrBancos, WA_BANCOS } = require("./qr");
 const { crearModuloOcr, compararPagoConPedido } = require("./ocr");
+const { enviarPush, endpointSeguro, VAPID_PUBLICA_DEFECTO } = require("./push");
 
 const EVO_URL = (process.env.EVOLUTION_API_URL || "http://evolution-api:8080").replace(/\/+$/, "");
 const EVO_KEY = (process.env.EVOLUTION_API_KEY || "").trim();
@@ -93,6 +94,76 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
   const webhookSecret = obtenerWebhookSecret(dataDir);
   const suscriptores = new Set();
   const pfpChecked = new Map();
+  let tablaPushLista = false;
+
+  async function asegurarTablaPush() {
+    if (tablaPushLista) return;
+    await pool.query(
+      `create table if not exists public.wa_push_subs (
+         endpoint text primary key,
+         email text not null,
+         sub jsonb not null,
+         actualizado timestamptz not null default now()
+       )`
+    );
+    tablaPushLista = true;
+  }
+
+  function telCorto(tel) {
+    const d = String(tel || "").replace(/\D/g, "");
+    if (d.startsWith("58") && d.length === 12) return "0" + d.slice(2);
+    return d;
+  }
+
+  async function notificarPushWa({ jid, nombre, telefono, tipo, texto }) {
+    try {
+      const privada = (process.env.VAPID_PRIVADA || "").trim();
+      const publica = (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim();
+      const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@piramide.com.ve").trim();
+      if (!privada) return;
+      await asegurarTablaPush();
+      const { rows } = await pool.query("select endpoint, sub from public.wa_push_subs");
+      if (!rows.length) return;
+
+      const quien = nombre || telCorto(telefono) || "Cliente";
+      const txt = String(texto || "").trim();
+      let titulo, cuerpo;
+      if (/ID de venta:/i.test(txt)) {
+        titulo = `🛒 Nuevo pedido · ${quien}`;
+        cuerpo = txt.slice(0, 140);
+      } else if (tipo === "image") {
+        titulo = `📷 Capture recibido · ${quien}`;
+        cuerpo = txt && txt !== "📷 Imagen" ? txt.slice(0, 140) : "El cliente envió una imagen. Toca para validar.";
+      } else if (tipo === "location") {
+        titulo = `📍 Ubicación · ${quien}`;
+        cuerpo = txt.slice(0, 140) || "El cliente compartió su ubicación.";
+      } else if (tipo === "audio") {
+        titulo = `🎤 Nota de voz · ${quien}`;
+        cuerpo = "El cliente envió un audio.";
+      } else {
+        titulo = `💬 ${quien}`;
+        cuerpo = txt.slice(0, 140) || "Mensaje nuevo.";
+      }
+
+      const payload = {
+        titulo,
+        cuerpo,
+        tag: `wa-${jid}`,
+        jid,
+        url: `./?modulo=nuevo&jid=${encodeURIComponent(jid)}`,
+      };
+      for (const row of rows) {
+        const sub = row.sub;
+        if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) continue;
+        try {
+          const res = await enviarPush(sub, payload, { publica, privada, contacto });
+          if (res.status === 404 || res.status === 410) {
+            await pool.query("delete from public.wa_push_subs where endpoint = $1", [row.endpoint]).catch(() => {});
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
 
   async function actualizarFotoPerfil(jid, tel) {
     if (!EVO_KEY || !jid) return;
@@ -316,6 +387,14 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
           if (ins.rows[0]) {
             emitir({ tipo: "mensaje", jid, nombre: clienteMenu, mensaje: ins.rows[0], fromMe });
+            if (!fromMe) {
+              let nombreChat = clienteMenu;
+              if (!nombreChat) {
+                const { rows: chRows } = await pool.query("select nombre from public.wa_chats where jid = $1 limit 1", [jid]).catch(() => ({ rows: [] }));
+                nombreChat = chRows[0]?.nombre || "";
+              }
+              void notificarPushWa({ jid, nombre: nombreChat, telefono: tel, tipo: parsed.tipo, texto: parsed.texto || preview });
+            }
           }
           void actualizarFotoPerfil(jid, tel);
         } catch (err) {
@@ -615,6 +694,41 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         comparacion,
         motor: resOcr.motor,
       });
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/wa/push-clave") {
+      return sendJson(res, 200, {
+        publica: (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim(),
+        activo: Boolean((process.env.VAPID_PRIVADA || "").trim()),
+      }, { "Cache-Control": "no-store" });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/push-sub") {
+      const body = await readJsonBody(req, 16 * 1024);
+      const sub = body.sub;
+      if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) {
+        return sendJson(res, 400, { message: "Suscripción de notificaciones inválida." });
+      }
+      await asegurarTablaPush();
+      await pool.query(
+        `insert into public.wa_push_subs (endpoint, email, sub, actualizado)
+         values ($1, $2, $3::jsonb, now())
+         on conflict (endpoint) do update set
+           email = excluded.email,
+           sub = excluded.sub,
+           actualizado = now()`,
+        [sub.endpoint, user.email, JSON.stringify(sub)]
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === "DELETE" && url.pathname === "/api/wa/push-sub") {
+      const body = await readJsonBody(req, 16 * 1024);
+      if (body.endpoint) {
+        await asegurarTablaPush();
+        await pool.query("delete from public.wa_push_subs where endpoint = $1 and email = $2", [String(body.endpoint), user.email]);
+      }
+      return sendJson(res, 200, { ok: true });
     }
 
     if (req.method === "POST" && url.pathname === "/api/wa/vincular") {

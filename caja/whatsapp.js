@@ -61,7 +61,14 @@
   let waCfg = { estado: "close", numero: "", avisos_auto: false, instancia: "palantojo", habilitado: false };
   let waChats = [];
   let waMsgs = new Map();
-  let waActivoJid = sessionStorage.getItem("pa.wa.jid") || "";
+  let waActivoJid = (() => {
+    const qJid = new URLSearchParams(location.search).get("jid");
+    if (qJid) {
+      try { sessionStorage.setItem("pa.wa.jid", qJid); } catch (_) {}
+      return qJid;
+    }
+    return sessionStorage.getItem("pa.wa.jid") || "";
+  })();
   let waFiltro = "todos";
   let waBuscar = "";
   let waModoManual = false;
@@ -81,6 +88,9 @@
   let waDrafts = new Map();
   let waCmdIdx = 0;
   let waCmdForzado = false;
+  let waPushActivo = false;
+  let waPushAvisoOculto = false;
+  let waBannerTimer = 0;
 
   const waActivo = () => typeof ES_LOCAL !== "undefined" && !!ES_LOCAL;
   const waEstaMontado = () => !!document.getElementById("waWrap");
@@ -374,10 +384,14 @@
         ch.ultimo_at = m.creado;
         waChats = [ch, ...waChats.filter(x => x.jid !== jid)];
       }
-      const chatAbierto = waEnVistaChat() && waActivoJid === jid;
+      const chatAbierto = waEnVistaChat() && waActivoJid === jid && !document.hidden;
       if (!ev.fromMe && !chatAbierto) {
         ch.no_leidos = (+ch.no_leidos || 0) + 1;
         if (typeof avisar === "function") avisar();
+        try { if (navigator.vibrate) navigator.vibrate([180, 70, 180]); } catch (_) {}
+        const nomAviso = ch.nombre || waTelCorto(ch.telefono) || "Cliente";
+        waMostrarBannerMensaje(jid, nomAviso, preview, m.tipo);
+        waNotificarLocalSiOculto(jid, nomAviso, preview, m.tipo);
       } else if (chatAbierto && !ev.fromMe) {
         waFetch("/api/wa/leer", { method: "POST", body: JSON.stringify({ jid }) }).catch(() => {});
       }
@@ -398,6 +412,105 @@
         }
       }
     }
+  }
+
+  // ---------- 5b. Notificaciones Web Push + banner en tiempo real ----------
+  const waB64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+
+  async function waActivarPush(silencioso) {
+    if (!waActivo()) return false;
+    if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      if (!silencioso) toast("Este navegador no admite notificaciones push.");
+      return false;
+    }
+    try {
+      let perm = Notification.permission;
+      if (perm !== "granted") {
+        if (silencioso) return false;
+        perm = await Notification.requestPermission();
+      }
+      if (perm !== "granted") {
+        if (!silencioso) toast("Permiso de notificaciones no concedido.");
+        return false;
+      }
+      const cfgPush = await waFetch("/api/wa/push-clave");
+      if (!cfgPush?.publica) return false;
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: waB64u(cfgPush.publica),
+        });
+      }
+      await waFetch("/api/wa/push-sub", {
+        method: "POST",
+        body: JSON.stringify({ sub: sub.toJSON() }),
+      });
+      waPushActivo = true;
+      const strip = $("#waPushStrip");
+      if (strip) strip.hidden = true;
+      if (!silencioso) toast("Notificaciones de mensajes activadas 🔔");
+      if (tab === "ajustes") pintar();
+      return true;
+    } catch (err) {
+      if (!silencioso) toast("No se pudieron activar las notificaciones: " + (err.message || ""));
+      return false;
+    }
+  }
+
+  function waAbrirChatDesdeAviso(jid) {
+    const banner = $("#waMsgBanner");
+    if (banner) banner.hidden = true;
+    if (window.PA_RECIBIR && PA_RECIBIR.estaPausado && borrador && !PA_RECIBIR.estaPausado()) {
+      PA_RECIBIR.pausar();
+    }
+    tab = "nuevo";
+    LS.set("pa.tab", tab);
+    waModoManual = false;
+    if (jid) waSeleccionarChat(jid);
+    else pintar();
+  }
+
+  function waMostrarBannerMensaje(jid, nombre, preview, tipo) {
+    let el = $("#waMsgBanner");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "waMsgBanner";
+      el.className = "waMsgBanner";
+      el.hidden = true;
+      document.body.appendChild(el);
+    }
+    const ico = /ID de venta/i.test(preview || "") ? "🛒" : tipo === "image" ? "📷" : tipo === "audio" ? "🎤" : "💬";
+    el.dataset.jid = jid || "";
+    el.innerHTML = `
+      <div class="waMsgBannerBody" data-wa="abrirBanner">
+        <b>${ico} ${esc(nombre || "Cliente")}</b>
+        <span>${esc(String(preview || "Nuevo mensaje").slice(0, 90))}</span>
+      </div>
+      <button type="button" class="btn brand waPillBtn" data-wa="abrirBanner">Abrir</button>
+      <button type="button" class="x" data-wa="cerrarBanner" aria-label="Cerrar">×</button>`;
+    el.hidden = false;
+    clearTimeout(waBannerTimer);
+    waBannerTimer = setTimeout(() => { el.hidden = true; }, 7500);
+  }
+
+  function waNotificarLocalSiOculto(jid, nombre, preview, tipo) {
+    if (!document.hidden || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    if (waPushActivo) return;
+    if (!("serviceWorker" in navigator)) return;
+    const titulo = /ID de venta/i.test(preview || "") ? `🛒 Nuevo pedido · ${nombre}`
+      : tipo === "image" ? `📷 Capture recibido · ${nombre}`
+      : `💬 ${nombre}`;
+    navigator.serviceWorker.ready.then(reg => reg.showNotification(titulo, {
+      body: String(preview || "Nuevo mensaje.").slice(0, 140),
+      tag: `wa-${jid}`,
+      renotify: true,
+      vibrate: [220, 100, 220],
+      icon: "./inicio-caja-192.png",
+      badge: "./icono-192.png",
+      data: { url: `./?modulo=nuevo&jid=${encodeURIComponent(jid)}`, jid },
+    })).catch(() => {});
   }
 
   // ---------- 6. Comandos slash y envío ----------
@@ -1020,7 +1133,7 @@
   }
 
   function waRenderRecibir() {
-    if (!waCargado && !waCargando) setTimeout(() => { waCargarChats(true); waConectarStream(); }, 0);
+    if (!waCargado && !waCargando) setTimeout(() => { waCargarChats(true); waConectarStream(); waActivarPush(true); }, 0);
     if (waModoManual) {
       return `
         ${waBorradorBarHTML()}
@@ -1052,6 +1165,7 @@
             </div>
           </div>
           ${!tasaHoy() ? `<div class="waWarnStrip">⚠️ Falta la tasa del día arriba para revisar Bs.</div>` : ""}
+          ${typeof Notification !== "undefined" && !waPushActivo && !waPushAvisoOculto && Notification.permission !== "denied" ? `<div class="waPushStrip" id="waPushStrip"><span>🔔 Activa avisos para enterarte al instante cuando escriban</span><div style="display:flex;gap:4px;align-items:center"><button type="button" class="btn brand waPillBtn" data-wa="activarPush">Activar</button><button type="button" class="x" data-wa="ocultarPushAviso" aria-label="Ocultar">×</button></div></div>` : ""}
           <input type="search" id="waBuscar" value="${esc(waBuscar)}" placeholder="🔍 Buscar cliente o teléfono…">
           <div class="waFiltros">
             ${[["todos", "Todos"], ["noleidos", "Sin leer"], ["porcobrar", "Por cobrar"], ["pedidos", "Con pedido"]].map(([k, l]) =>
@@ -1104,6 +1218,9 @@
         <button class="btn ghost" data-wa="estado">Comprobar estado</button>
       </div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando un pedido pasa a Listo o En camino</label>`}
+      <div class="acts" style="margin-top:8px">
+        <button type="button" class="btn ${waPushActivo ? "ghost" : "brand"}" data-wa="activarPush">${waPushActivo ? "🔔 Avisos de mensajes activos en este equipo" : "🔔 Activar avisos cuando llegue un mensaje"}</button>
+      </div>
       <hr style="border:0;border-top:1px dashed var(--line);margin:8px 0">
       <h3>🏦 Pago Móvil · Códigos QR (/venezuela y /bancamiga)</h3>
       <p class="hint">Al usar el botón o escribir el comando en un chat, se envía la imagen QR y enseguida la línea exacta para copiar y pegar.</p>
@@ -1145,6 +1262,10 @@
     const a = b.dataset.wa;
 
     if (a === "modo") { waModoManual = b.dataset.k === "manual"; pintar(); return; }
+    if (a === "activarPush") { await waActivarPush(false); return; }
+    if (a === "ocultarPushAviso") { waPushAvisoOculto = true; const s = $("#waPushStrip"); if (s) s.hidden = true; return; }
+    if (a === "abrirBanner") { waAbrirChatDesdeAviso($("#waMsgBanner")?.dataset.jid || ""); return; }
+    if (a === "cerrarBanner") { const bn = $("#waMsgBanner"); if (bn) bn.hidden = true; return; }
     if (a === "refrescar") { waCargarChats(false); if (waActivoJid) waSeleccionarChat(waActivoJid, false); return; }
     if (a === "filtro") { waFiltro = b.dataset.k; waActualizarLista(); return; }
     if (a === "abrir") { waSeleccionarChat(b.dataset.jid); return; }
@@ -1400,8 +1521,20 @@
   });
 
   window.addEventListener("pa-sesion", () => {
-    if (waActivo()) { waCargarChats(true); waConectarStream(); }
+    if (waActivo()) { waCargarChats(true); waConectarStream(); waActivarPush(true); }
   });
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener("message", e => {
+      const d = e.data;
+      if (!d) return;
+      if (d.tipo === "abrir-wa") {
+        waAbrirChatDesdeAviso(d.jid || "");
+        waCargarChats(true);
+      } else if (d.tipo === "wa-push") {
+        waCargarChats(true);
+      }
+    });
+  }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && waActivo()) {
       waConectarStream();
@@ -1431,6 +1564,13 @@
     .waIcoBtn { padding:5px 9px !important; font-size:.9rem !important; min-height:32px; border-radius:999px !important; }
     .waPillBtn { padding:6px 11px !important; font-size:.8rem !important; min-height:32px; border-radius:999px !important; white-space:nowrap; }
     .waWarnStrip { background:var(--warnbg); color:var(--fg); border-radius:8px; padding:5px 10px; font-size:.78rem; font-weight:700; }
+    .waPushStrip { display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(0,168,132,.14); border:1px solid #00a884; color:var(--wa-fg); border-radius:10px; padding:6px 9px; font-size:.78rem; font-weight:700; }
+    .waPushStrip[hidden] { display:none !important; }
+    .waMsgBanner { position:fixed; top:calc(var(--topH, 52px) + 8px); left:50%; transform:translateX(-50%); width:min(460px, calc(100vw - 20px)); z-index:90; background:var(--surface); color:var(--fg); border:2px solid #00a884; border-radius:14px; padding:9px 11px; box-shadow:0 12px 30px rgba(0,0,0,.28); display:flex; align-items:center; gap:9px; animation:pop .35s ease; }
+    .waMsgBanner[hidden] { display:none !important; }
+    .waMsgBannerBody { flex:1; min-width:0; display:grid; gap:2px; cursor:pointer; }
+    .waMsgBannerBody b { font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waMsgBannerBody span { font-size:.8rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .waTopBar input { background:var(--wa-panel); color:var(--wa-fg); border:1px solid var(--wa-line); border-radius:999px; padding:8px 14px; font-size:.9rem; width:100%; }
     .waFiltros { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
     .waFiltros::-webkit-scrollbar, .waRapidos::-webkit-scrollbar { display:none; }
@@ -1528,6 +1668,7 @@
     noLeidos: waNoLeidos,
     avisarPedido: waAvisarPedido,
     avisarPagoVerificado: waAvisarPagoVerificado,
+    activarPush: waActivarPush,
     avisosAuto: () => Boolean(waCfg.avisos_auto && waCfg.estado === "open"),
     vincular: (jid, pedidoId) => jid && pedidoId ? waFetch("/api/wa/vincular", { method: "POST", body: JSON.stringify({ jid, pedidoId }) }).catch(() => {}) : null,
   };

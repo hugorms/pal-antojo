@@ -1,5 +1,5 @@
 // Caja Pa'l Antojo: funciona sin internet y recibe lo que se comparte desde WhatsApp (Android)
-const CACHE = "caja-v74";
+const CACHE = "caja-v75";
 const ARCHIVOS = [
   "./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "./recibir.js", "./whatsapp.js", "../menu.js",
   "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png",
@@ -65,13 +65,37 @@ self.addEventListener("fetch", e => {
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (e.request.mode === "navigate" ? caches.match("./") : Response.error()))));
 });
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { cuerpo: e.data ? e.data.text() : "" }; }
+  e.waitUntil((async () => {
+    await self.registration.showNotification(d.titulo || "Pa'l Antojo · Mensaje", {
+      body: d.cuerpo || "Llegó un mensaje nuevo.",
+      tag: d.tag || "pa-wa",
+      renotify: true,
+      vibrate: [220, 100, 220],
+      icon: "./inicio-caja-192.png",
+      badge: "./icono-192.png",
+      data: { url: d.url || "./?modulo=nuevo", jid: d.jid || "" },
+    });
+    const ws = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    ws.forEach(c => c.postMessage({ tipo: "wa-push", jid: d.jid || "" }));
+  })());
+});
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const dest = (e.notification.data && e.notification.data.url) || "./?modulo=ajustes";
+  const data = e.notification.data || {};
+  const dest = data.url || "./?modulo=nuevo";
+  const jid = data.jid || "";
   e.waitUntil((async () => {
     const ws = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const w = ws.find(c => new URL(c.url).pathname.startsWith(new URL("./", self.registration.scope).pathname));
-    if (w) { await w.focus(); if (dest.includes("ajustes")) w.navigate(dest).catch(() => {}); }
-    else await self.clients.openWindow(dest);
+    if (w) {
+      await w.focus();
+      if (jid || dest.includes("modulo=nuevo")) w.postMessage({ tipo: "abrir-wa", jid });
+      else if (dest.includes("ajustes")) w.navigate(dest).catch(() => {});
+    } else {
+      await self.clients.openWindow(dest);
+    }
   })());
 });

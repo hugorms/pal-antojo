@@ -852,3 +852,10 @@ create table if not exists public.wa_mensajes (
 );
 create index if not exists wa_mensajes_chat on public.wa_mensajes (chat_jid, id desc);
 
+create table if not exists public.wa_push_subs (
+  endpoint text primary key,
+  email text not null,
+  sub jsonb not null,
+  actualizado timestamptz not null default now()
+);
+
