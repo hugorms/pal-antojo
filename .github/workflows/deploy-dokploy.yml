@@ -1,0 +1,81 @@
+name: Verificar y desplegar en Dokploy
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'android-caja/**'
+      - 'README.md'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dokploy-main
+  cancel-in-progress: false
+
+jobs:
+  verificar-y-desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verificar sintaxis, carga del navegador y versiones
+        run: node .github/scripts/verificar-ci.js
+
+      - name: Disparar despliegue en Dokploy
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
+          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+          REPO_FULL_NAME: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          BASE_URL="${DOKPLOY_URL%/}"
+
+          if [ -n "$BASE_URL" ] && [ -n "$DOKPLOY_API_KEY" ] && { [ -n "$DOKPLOY_COMPOSE_ID" ] || [ -n "$DOKPLOY_APPLICATION_ID" ]; }; then
+            if [ -n "$DOKPLOY_COMPOSE_ID" ]; then
+              ENDPOINT="$BASE_URL/api/compose.deploy"
+              PAYLOAD="{\"composeId\":\"$DOKPLOY_COMPOSE_ID\"}"
+            else
+              ENDPOINT="$BASE_URL/api/application.deploy"
+              PAYLOAD="{\"applicationId\":\"$DOKPLOY_APPLICATION_ID\"}"
+            fi
+            echo "Desplegando vía API Dokploy: $ENDPOINT"
+            CODE=$(curl -sS -o /tmp/dokploy.out -w "%{http_code}" -X POST "$ENDPOINT" \
+              -H "accept: application/json" \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: $DOKPLOY_API_KEY" \
+              -d "$PAYLOAD")
+            cat /tmp/dokploy.out || true
+            echo ""
+            if [ "$CODE" -lt 200 ] || [ "$CODE" -ge 300 ]; then
+              echo "Error disparando Dokploy (HTTP $CODE)"
+              exit 1
+            fi
+            echo "Despliegue iniciado en Dokploy (HTTP $CODE)."
+          elif [ -n "$DOKPLOY_WEBHOOK_URL" ]; then
+            echo "Desplegando vía Webhook de Dokploy..."
+            CODE=$(curl -sS -o /tmp/dokploy.out -w "%{http_code}" -X POST "$DOKPLOY_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "{\"ref\":\"refs/heads/main\",\"repository\":{\"full_name\":\"$REPO_FULL_NAME\"}}")
+            cat /tmp/dokploy.out || true
+            echo ""
+            if [ "$CODE" -lt 200 ] || [ "$CODE" -ge 300 ]; then
+              echo "Error disparando Webhook de Dokploy (HTTP $CODE)"
+              exit 1
+            fi
+            echo "Webhook de Dokploy disparado (HTTP $CODE)."
+          else
+            echo "⚠️ Falta configurar secretos de Dokploy en GitHub (Settings > Secrets and variables > Actions)."
+            echo "   Opción API: DOKPLOY_URL + DOKPLOY_API_KEY + DOKPLOY_COMPOSE_ID (o DOKPLOY_APPLICATION_ID)."
+            echo "   Opción Webhook: DOKPLOY_WEBHOOK_URL."
+            echo "   La verificación de código pasó OK, pero no se disparó despliegue todavía."
+          fi
