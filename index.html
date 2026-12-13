@@ -302,6 +302,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
         <button type="button" data-v="Pago móvil" aria-pressed="true">Pago móvil</button>
         <button type="button" data-v="Efectivo $" aria-pressed="false">Efectivo $</button>
         <button type="button" data-v="Efectivo Bs" aria-pressed="false">Efectivo Bs</button>
+        <button type="button" id="pagoPunto" data-v="Punto" aria-pressed="false" hidden>Punto</button>
       </div>
     </fieldset>
 
@@ -755,6 +756,11 @@ function limpiarUbicacion() {
 }
 bindSeg("entregaSeg", v => {
   entrega = v; $("#dirField").hidden = v !== "Delivery"; $("#locField").hidden = v !== "Delivery"; $("#deliveryNote").hidden = v !== "Delivery";
+  if ($("#pagoPunto")) $("#pagoPunto").hidden = v === "Delivery";
+  if (v === "Delivery" && pago === "Punto") {
+    pago = "Pago móvil";
+    document.querySelectorAll("#pagoSeg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === pago)));
+  }
   if (v !== "Delivery" && ubicacion) limpiarUbicacion();
   renderCart();
 });

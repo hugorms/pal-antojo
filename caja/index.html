@@ -253,6 +253,8 @@ details summary { cursor: pointer; font-weight: 800; }
 .rv { text-align: right; font-size: .9rem; }
 td.n { white-space: nowrap; }
 .kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px) { .kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 400px) { .kpis.k3 .kpi { padding: 8px; } .kpis.k3 .kpi b { font-size: 1.05rem; } }
 @media (max-width: 400px) { .rfila { grid-template-columns: 70px minmax(0, 1fr) 64px; } .rf { font-size: .75rem; } }
 .reclista {display:grid;gap:6px}
@@ -820,7 +822,7 @@ function pedidoVacio(origen) {
 }
 function pagoNuevo(forma, usd) {
   const t = tasaHoy();
-  return { id: uid(), forma, ref: "", banco: "", bs: forma === "Pago móvil" || forma === "Efectivo Bs" ? (t ? Math.round(usd * t * 100) / 100 : "") : "",
+  return { id: uid(), forma, ref: "", banco: "", bs: forma === "Pago móvil" || forma === "Punto" || forma === "Efectivo Bs" ? (t ? Math.round(usd * t * 100) / 100 : "") : "",
     usdIn: forma === "Efectivo $" || forma === "Devolución" ? Math.round(usd * 100) / 100 : "", cobrado: forma !== "Efectivo $" && forma !== "Efectivo Bs", visto: false, medio: "Pago móvil" };
 }
 function usdDe(x) {
@@ -886,7 +888,7 @@ function editorHTML() {
     <h3>${existe ? "Pago nuevo o devolución" : "Pago"}</h3>
     <div id="pagos" style="display:grid;gap:8px">${b.pagos.map(pagoHTML).join("")}</div>
     <div class="chips">${b.modo === "devolver" ? `<button data-a="pago" data-f="Devolución">+ Devolución</button>` :
-      ["Pago móvil", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
+      ["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
     <div id="revision"></div>
     <div class="acts"><button class="btn brand big" data-a="guardar" id="btnGuardar">${b.modo === "devolver" ? "Guardar devolución" : cfg.imprime ? "Guardar e imprimir" : "Enviar a la tienda"}</button>
     <button class="btn link" data-a="descartar">Descartar</button></div>
@@ -900,6 +902,10 @@ function pagoHTML(x) {
       <label>Banco de origen<input data-p="${k}" data-f="banco" value="${esc(x.banco)}" list="bancos" placeholder="Ej. Banesco"></label>
       <label>Monto (Bs)<input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}"></label></div>
       <label class="chk"><input type="checkbox" data-p="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label></div>`;
+  if (x.forma === "Punto") return `<div class="pago"><div class="oh"><b>Punto de venta</b>${quitar}</div><div class="fields">
+      <label>Monto (Bs)<input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}"></label>
+      <label>Voucher / ref. (opcional)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}" placeholder="Opcional"></label>
+      <label>Estado<select data-p="${k}" data-f="cobrado"><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option></select></label></div></div>`;
   if (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") { const usd = x.forma === "Efectivo $"; return `<div class="pago"><div class="oh"><b>${x.forma}</b>${quitar}</div><div class="fields">
       <label>Monto (${usd ? "$" : "Bs"})<input data-p="${k}" data-f="${usd ? "usdIn" : "bs"}" inputmode="decimal" value="${esc(String(usd ? x.usdIn : x.bs).replace(".", ","))}"></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option></select></label></div></div>`; }
@@ -915,7 +921,7 @@ function revisar() {
   if (!p.cliente.trim()) errores.push("Falta el nombre del cliente.");
   if (!existe && pedidos[p.id]) errores.push(`El pedido ${p.id} ya está en la caja. Ábrelo desde Pedidos para cambiarlo.`);
   const usadas = refsUsadas(p.id), vistas = new Set();
-  const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Efectivo Bs" || (x.forma === "Devolución" && x.medio !== "Efectivo $"));
+  const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Punto" || x.forma === "Efectivo Bs" || (x.forma === "Devolución" && x.medio !== "Efectivo $"));
   if (enBs && !tasaHoy()) errores.push("Pon la tasa del día arriba para pasar los Bs a dólares.");
   b.pagos.forEach(x => {
     if (x.forma === "Pago móvil") {
@@ -945,7 +951,7 @@ function revisar() {
   else estado = `<p class="msg ok">${b.modo === "devolver" ? "Devolución completa." : "Cubierto."}${porCobrarSim(p, b) > 0.01 ? ` El ticket sale con COBRAR ${fmt(porCobrarSim(p, b))}.` : ""}</p>`;
   return { ok: !errores.length, html: estado + [...new Set(errores.filter(Boolean))].map(e => `<p class="msg bad">${esc(e)}</p>`).join("") };
 }
-const porCobrarSim = (p, b) => (b.modo === "devolver" ? 0 : porCobrarDe(p)) + b.pagos.filter(x => (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") && !x.cobrado).reduce((a, x) => a + usdDe(x), 0);
+const porCobrarSim = (p, b) => (b.modo === "devolver" ? 0 : porCobrarDe(p)) + b.pagos.filter(x => (x.forma === "Efectivo $" || x.forma === "Efectivo Bs" || x.forma === "Punto") && !x.cobrado).reduce((a, x) => a + usdDe(x), 0);
 function refrescarRevision() {
   if (!borrador || !$("#revision")) return;
   const r = revisar(); $("#revision").innerHTML = r.html; $("#btnGuardar").disabled = !r.ok;
@@ -957,9 +963,13 @@ function despuesNuevo() {
 function abrirBorrador(pedido, modo) {
   const b = nuevoBorrador(JSON.parse(JSON.stringify(pedido)), modo);
   if (modo === "nuevo") {
-    const forma = /efectivo \$/i.test(pedido.pago || "") ? "Efectivo $" : /efectivo/i.test(pedido.pago || "") ? "Efectivo Bs" : "Pago móvil";
+    const forma = /efectivo \$/i.test(pedido.pago || "") ? "Efectivo $" : /efectivo/i.test(pedido.pago || "") ? "Efectivo Bs" : /punto/i.test(pedido.pago || "") ? "Punto" : "Pago móvil";
     if (pedido.origen === "mostrador") b.pagos = [];
-    else b.pagos = [pagoNuevo(forma, totalDe(pedido))];
+    else {
+      const pg = pagoNuevo(forma, totalDe(pedido));
+      if (forma === "Punto") pg.cobrado = false;
+      b.pagos = [pg];
+    }
   }
   if (modo === "devolver") {
     const cobrado = vivos(pedido).filter(x => x.cobrado).reduce((a, x) => a + x.usd, 0);
@@ -1092,7 +1102,7 @@ function cuentaVenta() {
   const pagos = venta.pagos.map(x => {
     let recibidoUsd = x.forma === "Efectivo $" ? num(x.monto) : t ? num(x.monto) / t : 0;
     const aplica = Math.min(recibidoUsd, Math.max(0, falta));
-    if (x.forma !== "Pago móvil") vueltoUsd += recibidoUsd - aplica;
+    if (x.forma !== "Pago móvil" && x.forma !== "Punto") vueltoUsd += recibidoUsd - aplica;
     falta -= aplica;
     return { x, recibidoUsd, aplica };
   });
@@ -1110,6 +1120,7 @@ function erroresCobro() {
     }
   });
   if (c.pagos.some(p => p.x.forma === "Pago móvil" && p.recibidoUsd - p.aplica > 0.02)) e.push("El pago móvil es más que el total: revisa el monto.");
+  if (c.pagos.some(p => p.x.forma === "Punto" && p.recibidoUsd - p.aplica > 0.02)) e.push("El pago por punto es más que el total: revisa el monto.");
   if (c.falta > 0.01) e.push("");
   return [...new Set(e)];
 }
@@ -1173,13 +1184,13 @@ function vCobrar() {
   const c = cuentaVenta(), t = tasaHoy(), errs = erroresCobro();
   const pagoHTMLv = (p, k) => {
     const x = p.x, bs = x.forma !== "Efectivo $";
-    const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20].map(n => [n + " $", n])] : x.forma === "Efectivo Bs" ? [["Exacto", ""]] : [];
-    return `<div class="card vpago"><div class="oh"><b>${{ "Efectivo $": "💵 Efectivo $", "Efectivo Bs": "💴 Efectivo Bs", "Pago móvil": "📱 Pago móvil" }[x.forma]}</b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
-      <label>${x.forma === "Pago móvil" ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
+    const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20].map(n => [n + " $", n])] : (x.forma === "Efectivo Bs" || x.forma === "Punto") ? [["Exacto", ""]] : [];
+    return `<div class="card vpago"><div class="oh"><b>${{ "Efectivo $": "💵 Efectivo $", "Efectivo Bs": "💴 Efectivo Bs", "Pago móvil": "📱 Pago móvil", "Punto": "💳 Punto" }[x.forma]}</b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
+      <label>${(x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
       ${rapidos.length ? `<div class="chips">${rapidos.map(([l, n]) => `<button data-v="rapido" data-k="${k}" data-n="${n}">${l}</button>`).join("")}</div>` : ""}
       ${x.forma === "Pago móvil" ? `<div class="fields"><label>Últimos 6 dígitos de la ref.<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}"></label>
         <label>Banco<input data-vp="${k}" data-f="banco" list="bancos" value="${esc(x.banco || "")}" placeholder="Ej. Banesco"></label></div>
-        <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label>` : ""}
+        <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label>` : x.forma === "Punto" ? `<label>Voucher / ref. (opcional)<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}" placeholder="Opcional"></label>` : ""}
     </div>`;
   };
   const vuelto = c.vueltoUsd > 0.009;
@@ -1188,7 +1199,7 @@ function vCobrar() {
       <div class="vbar"><button class="btn ghost" data-v="atras">‹ Volver a la factura</button></div>
       <div class="vbig"><span>Total a cobrar</span><b>${fmt(c.tot)}</b>${t ? `<small>${fbs(c.tot * t)}</small>` : `<small class="bad">Sin tasa del día: solo efectivo $</small>`}</div>
       <h3>¿Cómo paga?</h3>
-      <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil"].map(f => `<button class="vprod" data-v="pago" data-f="${f}"><b>${{ "Efectivo $": "💵", "Efectivo Bs": "💴", "Pago móvil": "📱" }[f]} ${f}</b></button>`).join("")}</div>
+      <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto"].map(f => `<button class="vprod" data-v="pago" data-f="${f}"><b>${{ "Efectivo $": "💵", "Efectivo Bs": "💴", "Pago móvil": "📱", "Punto": "💳" }[f]} ${f}</b></button>`).join("")}</div>
       ${c.pagos.map(pagoHTMLv).join("")}
       <div id="vestado">${estadoCobro(c, errs)}</div>
       <button class="btn brand big vcobrar" data-v="confirmar" id="vconfirmar"${errs.length ? " disabled" : ""}>✓ Cobrado${cfg.imprime ? " e imprimir" : ""}</button>
@@ -1280,7 +1291,7 @@ $("#main").addEventListener("click", e => {
   if (a === "pago") {
     const cu = cuentaVenta(), t = tasaHoy(), forma = b.dataset.f;
     if (forma !== "Efectivo $" && !t) { toast("Pon la tasa del día arriba."); return; }
-    venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : forma === "Pago móvil" && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", banco: "", visto: false });
+    venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", banco: "", visto: false });
   }
   if (a === "qpago") venta.pagos.splice(k, 1);
   if (a === "rapido") {
@@ -1558,8 +1569,9 @@ function pReportes() {
     <section class="card"><h3>Lo más vendido</h3><div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
       ${top.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`).join("")}</tbody></table></div>
       <p class="hint">Sin el delivery. Ordenado por lo que deja en dólares.</p></section>
-    <section class="card"><h3>Cómo pagaron</h3><div class="kpis k3">
+    <section class="card"><h3>Cómo pagaron</h3><div class="kpis k4">
       <div class="kpi"><small>Pago móvil</small><b>${fmt(S("pm"))}</b></div>
+      <div class="kpi"><small>Punto de venta</small><b>${fmt(S("punto"))}</b></div>
       <div class="kpi"><small>Efectivo $</small><b>${fmt(S("ef"))}</b></div>
       <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(S("efBs"))}</b></div></div></section>`;
 }
@@ -1599,6 +1611,7 @@ function cuentasDia(f) {
   const r = {
     venta: suma(() => true),
     pm: suma(({ x }) => formaReal(x) === "Pago móvil"), pmBs: cob.filter(({ x }) => formaReal(x) === "Pago móvil").reduce((a, { x }) => a + (x.forma === "Devolución" ? x.usd * (x.tasa || 0) : x.bs), 0),
+    punto: suma(({ x }) => formaReal(x) === "Punto"), puntoBs: cob.filter(({ x }) => formaReal(x) === "Punto").reduce((a, { x }) => a + (x.forma === "Devolución" ? x.usd * (x.tasa || 0) : x.bs), 0),
     ef: suma(({ x }) => formaReal(x) === "Efectivo $"), efBs: suma(({ x }) => formaReal(x) === "Efectivo Bs"),
     dia: suma(({ p }) => p.turno === "Día"), noche: suma(({ p }) => p.turno === "Noche"),
     devol: -cob.filter(({ x }) => x.forma === "Devolución").reduce((a, { x }) => a + x.usd, 0),
@@ -1635,6 +1648,7 @@ function cierreNumeros(f) {
   return `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(c.venta)}</b></div>
       <div class="kpi"><small>Pago móvil</small><b>${fmt(c.pm)}</b><span class="meta">${fbs(c.pmBs)}</span></div>
+      <div class="kpi"><small>Punto de venta</small><b>${fmt(c.punto)}</b><span class="meta">${fbs(c.puntoBs)}</span></div>
       <div class="kpi"><small>Efectivo $</small><b>${fmt(c.ef)}</b></div>
       <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(c.efBs)}</b></div>
       <div class="kpi"><small>Gastos</small><b>${fmt(gTot)}</b></div>
@@ -2151,7 +2165,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v67";
+const APP_VERSION = "v68";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
