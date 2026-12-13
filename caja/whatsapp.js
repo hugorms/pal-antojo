@@ -342,6 +342,15 @@
       }
       return;
     }
+    if (ev.tipo === "leido" && ev.jid) {
+      const ch = waChats.find(x => x.jid === ev.jid);
+      if (ch && ch.no_leidos) {
+        ch.no_leidos = 0;
+        pintarTabs();
+        if (waEnVistaChat() && waEstaMontado()) waActualizarLista();
+      }
+      return;
+    }
     if (ev.tipo === "ack" && ev.jid && waMsgs.has(ev.jid)) {
       const lista = waMsgs.get(ev.jid);
       const m = lista.find(x => x.wa_msg_id === ev.wa_msg_id);
@@ -698,8 +707,15 @@
 
   // ---------- 7. Estado de pedido y carga inteligente ----------
   const waEsCancelado = p => !!(p && (p.devuelto || p.estado === "devuelto"));
-  let waDescartados = new Set(Array.isArray(LS.get("pa.wa.descartados", [])) ? LS.get("pa.wa.descartados", []) : []);
-  function waGuardarDescartados() { LS.set("pa.wa.descartados", [...waDescartados].slice(-200)); }
+  let waDescartados = (() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("pa.wa.descartados") || "[]");
+      return new Set(Array.isArray(raw) ? raw : []);
+    } catch (_) { return new Set(); }
+  })();
+  function waGuardarDescartados() {
+    try { localStorage.setItem("pa.wa.descartados", JSON.stringify([...waDescartados].slice(-200))); } catch (_) {}
+  }
   function waMarcarDescartado(id) { if (!id) return; waDescartados.add(id); waGuardarDescartados(); waActualizarLista(); }
   function waDesmarcarDescartado(id) { if (!id || !waDescartados.has(id)) return; waDescartados.delete(id); waGuardarDescartados(); }
 
@@ -1741,6 +1757,11 @@
     if (!document.hidden && waActivo()) {
       waConectarStream();
       waCargarChats(true);
+      if (waEnVistaChat() && waActivoJid) {
+        const ch = waChats.find(x => x.jid === waActivoJid);
+        if (ch) ch.no_leidos = 0;
+        waFetch("/api/wa/leer", { method: "POST", body: JSON.stringify({ jid: waActivoJid }) }).catch(() => {});
+      }
     }
   });
   window.addEventListener("online", () => {
@@ -1819,7 +1840,8 @@
     .waRow.out .waBubble { background:var(--wa-out); border-radius:14px 14px 4px 14px; }
     .waMsgTxt { white-space:pre-wrap; word-break:break-word; font-size:.93rem; line-height:1.35; }
     .waMeta { display:flex; justify-content:flex-end; align-items:center; gap:4px; font-size:.7rem; color:var(--wa-muted); }
-    .waAck.leido { color:#53bdeb; font-weight:800; }
+    .waAck.leido { color:#0284c7; font-weight:800; }
+    @media (prefers-color-scheme:dark) { .waAck.leido { color:#53bdeb; } }
     .waImgWrap { display:grid; gap:6px; }
     .waImgWrap img { max-width:230px; max-height:230px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
     .waUseBtn { border:0; border-radius:10px; padding:7px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }

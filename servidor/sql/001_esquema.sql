@@ -850,6 +850,7 @@ create table if not exists public.wa_mensajes (
   creado_por text,
   creado timestamptz not null default now()
 );
+alter table public.wa_mensajes add column if not exists remote_jid text;
 create index if not exists wa_mensajes_chat on public.wa_mensajes (chat_jid, id desc);
 
 create table if not exists public.wa_push_subs (

@@ -94,7 +94,9 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
   const webhookSecret = obtenerWebhookSecret(dataDir);
   const suscriptores = new Set();
   const pfpChecked = new Map();
+  const leidoEnCurso = new Set();
   let tablaPushLista = false;
+  let colRemoteJidLista = false;
 
   async function asegurarTablaPush() {
     if (tablaPushLista) return;
@@ -107,6 +109,12 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
        )`
     );
     tablaPushLista = true;
+  }
+
+  async function asegurarColumnaRemoteJid() {
+    if (colRemoteJidLista) return;
+    await pool.query("alter table public.wa_mensajes add column if not exists remote_jid text");
+    colRemoteJidLista = true;
   }
 
   function telCorto(tel) {
@@ -283,6 +291,62 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     return null;
   }
 
+  function parsearEstadoAck(raw) {
+    if (raw == null) return null;
+    if (typeof raw === "number" || /^\d+$/.test(String(raw))) {
+      const n = Number(raw);
+      return n >= 4 ? "read" : n === 3 ? "delivered" : n === 2 ? "sent" : null;
+    }
+    const s = String(raw).trim().toUpperCase();
+    if (s === "READ" || s === "PLAYED") return "read";
+    if (s === "DELIVERY_ACK" || s === "DELIVERED") return "delivered";
+    if (s === "SERVER_ACK" || s === "SENT") return "sent";
+    return null;
+  }
+
+  async function marcarChatLeidoEnEvolution(jid) {
+    const destJid = jidDeTelefono(jid);
+    if (!destJid || leidoEnCurso.has(destJid)) return;
+    leidoEnCurso.add(destJid);
+    try {
+      await asegurarColumnaRemoteJid();
+      const { rows } = await pool.query(
+        `select id, chat_jid, remote_jid, wa_msg_id
+           from public.wa_mensajes
+          where chat_jid = $1 and direccion = 'in' and estado <> 'read' and wa_msg_id is not null
+          order by id desc limit 25`,
+        [destJid]
+      );
+      if (!rows.length) return;
+      const readMessages = [...rows].reverse().map(r => ({
+        remoteJid: r.remote_jid || r.chat_jid,
+        fromMe: false,
+        id: r.wa_msg_id,
+      }));
+      if (EVO_KEY) {
+        const ruta = `/chat/markMessageAsRead/${encodeURIComponent(EVO_INSTANCE)}`;
+        const payload = JSON.stringify({ readMessages });
+        try {
+          await evoFetch(ruta, { method: "POST", body: payload });
+        } catch (err) {
+          if (err && (err.status === 404 || err.status === 405)) {
+            await evoFetch(ruta, { method: "PUT", body: payload });
+          } else {
+            throw err;
+          }
+        }
+      }
+      await pool.query(
+        "update public.wa_mensajes set estado = 'read' where id = any($1::bigint[])",
+        [rows.map(r => r.id)]
+      );
+    } catch (err) {
+      console.warn("wa markMessageAsRead:", err.message);
+    } finally {
+      leidoEnCurso.delete(destJid);
+    }
+  }
+
   async function procesarWebhook(ev) {
     const tipoEv = String(ev.event || "").toUpperCase().replace(/\./g, "_");
     const data = ev.data || {};
@@ -310,12 +374,19 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     if (tipoEv === "MESSAGES_UPDATE") {
       const items = Array.isArray(data) ? data : [data];
       for (const it of items) {
-        const msgId = it?.key?.id;
-        const stNum = Number(it?.update?.status ?? it?.status);
-        const est = stNum >= 4 ? "read" : stNum === 3 ? "delivered" : stNum === 2 ? "sent" : null;
+        const msgId = it?.key?.id || it?.keyId || it?.messageId || null;
+        const est = parsearEstadoAck(it?.update?.status ?? it?.status);
         if (msgId && est) {
           const { rows } = await pool.query(
-            "update public.wa_mensajes set estado = $1 where wa_msg_id = $2 returning chat_jid, id",
+            `update public.wa_mensajes
+                set estado = $1
+              where wa_msg_id = $2
+                and (
+                  ($1 = 'read' and estado <> 'read')
+                  or ($1 = 'delivered' and estado not in ('delivered', 'read'))
+                  or ($1 = 'sent' and estado not in ('sent', 'delivered', 'read'))
+                )
+              returning chat_jid, id`,
             [est, msgId]
           );
           if (rows[0]) emitir({ tipo: "ack", jid: rows[0].chat_jid, wa_msg_id: msgId, estado: est });
@@ -336,6 +407,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         if (!jid.includes("@")) jid = `${tel}@s.whatsapp.net`;
         const fromMe = Boolean(key.fromMe);
         const waMsgId = key.id ? String(key.id) : null;
+        const rawRemoteJid = String(key.remoteJid || jid);
         const parsed = textoDeMensaje(m.message || {});
         if (!parsed.texto && parsed.tipo === "text" && !parsed.ubicacion) continue;
 
@@ -360,6 +432,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         // No usar pushName de WhatsApp ("." o apodos): esperar el mensaje del menú con "Cliente:"
         const clienteMenu = !fromMe ? extraerClienteDeMenu(parsed.texto) : "";
 
+        await asegurarColumnaRemoteJid();
         const client = await pool.connect();
         try {
           await client.query("begin");
@@ -377,11 +450,11 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           );
 
           const ins = await client.query(
-            `insert into public.wa_mensajes (chat_jid, wa_msg_id, direccion, tipo, texto, media_path, ubicacion, estado)
-             values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+            `insert into public.wa_mensajes (chat_jid, remote_jid, wa_msg_id, direccion, tipo, texto, media_path, ubicacion, estado)
+             values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
              on conflict (wa_msg_id) do nothing
              returning *`,
-            [jid, waMsgId, fromMe ? "out" : "in", parsed.tipo, parsed.texto || preview, mediaPath, parsed.ubicacion ? JSON.stringify(parsed.ubicacion) : null, fromMe ? "sent" : "ok"]
+            [jid, rawRemoteJid, waMsgId, fromMe ? "out" : "in", parsed.tipo, parsed.texto || preview, mediaPath, parsed.ubicacion ? JSON.stringify(parsed.ubicacion) : null, fromMe ? "sent" : "ok"]
           );
           await client.query("commit");
 
@@ -452,6 +525,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       client.release();
     }
     emitir({ tipo: "mensaje", jid: destJid, mensaje: msgRow, fromMe: true });
+    void marcarChatLeidoEnEvolution(destJid);
     return { jid: destJid, mensaje: msgRow };
   }
 
@@ -507,6 +581,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       client.release();
     }
     emitir({ tipo: "mensaje", jid: destJid, mensaje: msgRow, fromMe: true });
+    void marcarChatLeidoEnEvolution(destJid);
     return { jid: destJid, mensaje: msgRow };
   }
 
@@ -618,6 +693,8 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       if (!jid) return sendJson(res, 400, { message: "Falta el chat." });
       if (url.searchParams.get("leer") === "1") {
         await pool.query("update public.wa_chats set no_leidos = 0 where jid = $1 and no_leidos > 0", [jid]);
+        void marcarChatLeidoEnEvolution(jid);
+        emitir({ tipo: "leido", jid });
       }
       const { rows } = await pool.query(
         "select id, chat_jid, wa_msg_id, direccion, tipo, texto, media_path, ubicacion, estado, creado_por, creado from public.wa_mensajes where chat_jid = $1 order by id desc limit 150",
@@ -629,7 +706,11 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     if (req.method === "POST" && url.pathname === "/api/wa/leer") {
       const body = await readJsonBody(req, 16 * 1024);
       const jid = jidDeTelefono(body.jid || "");
-      if (jid) await pool.query("update public.wa_chats set no_leidos = 0 where jid = $1", [jid]);
+      if (jid) {
+        await pool.query("update public.wa_chats set no_leidos = 0 where jid = $1", [jid]);
+        void marcarChatLeidoEnEvolution(jid);
+        emitir({ tipo: "leido", jid });
+      }
       return sendJson(res, 200, { ok: true });
     }
 
