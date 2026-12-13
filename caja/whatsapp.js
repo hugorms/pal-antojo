@@ -697,6 +697,27 @@
   }
 
   // ---------- 7. Estado de pedido y carga inteligente ----------
+  const waEsCancelado = p => !!(p && (p.devuelto || p.estado === "devuelto"));
+  let waDescartados = new Set(Array.isArray(LS.get("pa.wa.descartados", [])) ? LS.get("pa.wa.descartados", []) : []);
+  function waGuardarDescartados() { LS.set("pa.wa.descartados", [...waDescartados].slice(-200)); }
+  function waMarcarDescartado(id) { if (!id) return; waDescartados.add(id); waGuardarDescartados(); waActualizarLista(); }
+  function waDesmarcarDescartado(id) { if (!id || !waDescartados.has(id)) return; waDescartados.delete(id); waGuardarDescartados(); }
+
+  function waDetectarEfectivoTexto(texto) {
+    const raw = String(texto || "").trim();
+    if (!raw || /ID de venta:\s*\S+/i.test(raw)) return null;
+    const t = norm(raw);
+    if (/\b(?:no\s+tengo\s+efectivo|sin\s+efectivo|pago\s*movil|transferencia)\b/i.test(t)) return null;
+    if (/\b(?:punto(?:\s+de\s+venta)?|tarjeta|debito)\b/i.test(t) && !/\befectivo\b/i.test(t)) {
+      return { forma: "Punto", etiqueta: "Punto de venta" };
+    }
+    const diceEfectivo = /\b(?:efectivo|cash|divisa|divisas|billete|billetes|dolar|dolares|en\s+fisico)\b/i.test(t) || /\$\s*en\s+efectivo/i.test(t);
+    if (!diceEfectivo) return null;
+    const enBs = /\b(?:bs|bolivares?|soberanos?|en\s+bs)\b/i.test(t) && !/(\$|dolar|dolares|divisa|divisas)/i.test(t);
+    if (enBs) return { forma: "Efectivo Bs", etiqueta: "Efectivo Bs" };
+    return { forma: "Efectivo $", etiqueta: "Efectivo $" };
+  }
+
   function waEstadoPedidoChat(jid, msgsOpt) {
     const msgs = msgsOpt || waMsgs.get(jid) || [];
     let orderIdx = -1;
@@ -714,12 +735,32 @@
     const t = tasaHoy();
     const totBs = t ? totUsd * t : 0;
     if (parsed.id && pedidos[parsed.id]) {
-      return { estado: "en_caja", pedido: pedidos[parsed.id], orderMsg, parsed, totUsd, totBs };
+      const ped = pedidos[parsed.id];
+      return { estado: waEsCancelado(ped) ? "cancelado" : "en_caja", pedido: ped, orderMsg, parsed, totUsd, totBs };
+    }
+    if (parsed.id && waDescartados.has(parsed.id)) {
+      return { estado: "cancelado", descartado: true, orderMsg, parsed, totUsd, totBs };
     }
     const despues = msgs.slice(orderIdx + 1);
-    const capMsg = [...despues].reverse().find(m => m.direccion === "in" && m.tipo === "image" && m.media_path) || null;
+    let capIdx = -1;
+    for (let i = despues.length - 1; i >= 0; i--) {
+      if (despues[i].direccion === "in" && despues[i].tipo === "image" && despues[i].media_path) {
+        capIdx = i;
+        break;
+      }
+    }
+    const capMsg = capIdx >= 0 ? despues[capIdx] : null;
+    let efIdx = -1;
+    let efObj = null;
+    for (let i = despues.length - 1; i >= 0; i--) {
+      const em = despues[i];
+      if (em.direccion === "in" && em.tipo === "text" && em.texto) {
+        const ef = waDetectarEfectivoTexto(em.texto);
+        if (ef) { efIdx = i; efObj = ef; break; }
+      }
+    }
     const envioPago = despues.some(m => m.direccion === "out" && /Pago M[oó]vil|27853152/i.test(m.texto || ""));
-    if (capMsg) return { estado: "capture_recibido", orderMsg, parsed, capMsg, totUsd, totBs };
+    if (capMsg && !(efObj && efIdx > capIdx)) return { estado: "capture_recibido", orderMsg, parsed, capMsg, totUsd, totBs };
 
     if (window.PA_RECIBIR && PA_RECIBIR.extraerDatosPagoTexto) {
       const refMsgs = [...despues].reverse().filter(m => m.direccion === "in" && m.tipo === "text" && m.texto && !/ID de venta/i.test(m.texto));
@@ -731,24 +772,41 @@
       }
     }
 
-    if (/(efectivo|punto)/i.test(parsed.pago || "")) return { estado: "cobrar_entrega", orderMsg, parsed, totUsd, totBs };
+    if (efObj && efIdx > capIdx && capIdx >= 0) {
+      return { estado: "cobrar_entrega", formaSugerida: efObj.forma, efectivoMsg: despues[efIdx], orderMsg, parsed, totUsd, totBs };
+    }
+    if (/(efectivo|punto)/i.test(parsed.pago || "")) {
+      const formaSug = /efectivo \$/i.test(parsed.pago) ? "Efectivo $" : /efectivo/i.test(parsed.pago) ? "Efectivo Bs" : /punto/i.test(parsed.pago) ? "Punto" : "Efectivo $";
+      return { estado: "cobrar_entrega", formaSugerida: formaSug, orderMsg, parsed, totUsd, totBs };
+    }
+    if (efObj) {
+      return { estado: "cobrar_entrega", formaSugerida: efObj.forma, efectivoMsg: despues[efIdx], orderMsg, parsed, totUsd, totBs };
+    }
     if (envioPago) return { estado: "esperando_pago", orderMsg, parsed, totUsd, totBs };
     return { estado: "falta_cobrar", orderMsg, parsed, totUsd, totBs };
   }
 
   function waEtiquetaChat(c) {
     const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
-    if (p) {
+    if (p && !waEsCancelado(p)) {
       const txt = p.estado === "entregado" ? "Entregado" : p.estado === "listo" ? "Listo" : "En caja";
       return `<i class="waTag">${esc(txt)}</i> `;
     }
     const est = waMsgs.has(c.jid) ? waEstadoPedidoChat(c.jid, waMsgs.get(c.jid)) : null;
     if (est) {
+      if (est.estado === "en_caja" && est.pedido) {
+        const txt = est.pedido.estado === "entregado" ? "Entregado" : est.pedido.estado === "listo" ? "Listo" : "En caja";
+        return `<i class="waTag">${esc(txt)}</i> `;
+      }
       if (est.estado === "capture_recibido") return `<i class="waTag ok">Mandó capture</i> `;
       if (est.estado === "ref_recibida") return `<i class="waTag ok">Ref. ${esc(est.refDatos.ref)}</i> `;
       if (est.estado === "esperando_pago") return `<i class="waTag info">Esperando capture</i> `;
       if (est.estado === "falta_cobrar") return `<i class="waTag warn">Falta cobrar</i> `;
       if (est.estado === "cobrar_entrega") return `<i class="waTag warn">Por pasar</i> `;
+      if (est.estado === "cancelado") return `<i class="waTag bad">Cancelado</i> `;
+    }
+    if (p && waEsCancelado(p)) {
+      return `<i class="waTag bad">Cancelado</i> `;
     }
     if (/ID de venta/i.test(c.ultimo_mensaje || "")) {
       return `<i class="waTag warn">Pedido nuevo</i> `;
@@ -771,26 +829,41 @@
             ocr: ocrHit ? { cargando: false, texto: ocrHit.texto, datos: ocrHit.datos } : null,
           });
         }
+        if (borrador.modo !== "devolver" && !(borrador.pagos || []).some(y => y.forma === "Pago móvil")) {
+          const pg = pagoNuevo("Pago móvil", totalDe(borrador.pedido));
+          const unico = borrador.pagos?.length === 1 ? borrador.pagos[0] : null;
+          if (unico && !unico._editado) borrador.pagos = [pg];
+          else borrador.pagos.push(pg);
+          guardarBorrador();
+        }
         if (window.PA_RECIBIR) PA_RECIBIR.reanudar();
         else pintar();
       }
       return;
     }
     const est = waEstadoPedidoChat(waActivoJid);
-    if (est && est.estado !== "en_caja" && est.orderMsg) {
+    if (est && est.estado !== "en_caja" && est.estado !== "cancelado" && est.orderMsg) {
       await waCargarPedidoDeChat(est.orderMsg.texto, waActivoJid, img);
     } else {
       await waCargarPedidoDeChat("", waActivoJid, img);
     }
   }
 
-  async function waCargarPedidoDeChat(textoPedido, jid, mediaExtra, datosTextoPago) {
+  async function waCargarPedidoDeChat(textoPedido, jid, mediaExtra, datosTextoPago, formaForzada) {
     const ch = waChats.find(x => x.jid === jid);
     const msgs = waMsgs.get(jid) || [];
     capturas.forEach(u => u.startsWith("blob:") && URL.revokeObjectURL(u));
     capturas = [];
 
-    const imgs = mediaExtra ? [mediaExtra] : (datosTextoPago ? [] : msgs.filter(m => m.direccion === "in" && m.tipo === "image" && m.media_path).slice(-2).map(m => m.media_path));
+    const esFisico = !mediaExtra && (
+      Boolean(formaForzada && /(efectivo|punto)/i.test(formaForzada))
+      || (!formaForzada && Boolean(textoPedido && /Forma de pago:\s*[^\n]*(?:efectivo|punto)/i.test(textoPedido)))
+    );
+    const imgs = mediaExtra
+      ? [mediaExtra]
+      : (datosTextoPago || esFisico
+        ? []
+        : msgs.filter(m => m.direccion === "in" && m.tipo === "image" && m.media_path).slice(-2).map(m => m.media_path));
     for (const img of imgs) {
       let cached = waMediaCache.get(img);
       if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
@@ -823,6 +896,14 @@
           if (!borrador.pedido.delivery) borrador.pedido.delivery = waDeliveryDeKm(waKmLocal(lat, lng));
         }
         borrador.waJid = jid;
+        if (formaForzada) {
+          const pg = pagoNuevo(formaForzada, totalDe(borrador.pedido));
+          if (formaForzada === "Efectivo $" || formaForzada === "Efectivo Bs" || formaForzada === "Punto") {
+            pg.cobrado = borrador.pedido.entrega === "Mostrador";
+          }
+          borrador.pagos = [pg];
+          borrador.pedido.pago = formaForzada;
+        }
         if (datosTextoPago) borrador.datosTextoPago = datosTextoPago;
         guardarBorrador();
         pintar();
@@ -843,7 +924,7 @@
       p.delivery = waDeliveryDeKm(waKmLocal(lat, lng));
       if (locMsg.ubicacion.address) p.direccion = locMsg.ubicacion.address;
     }
-    abrirBorrador(p, "nuevo");
+    abrirBorrador(p, "nuevo", formaForzada ? { forma: formaForzada } : {});
     if (borrador) {
       borrador.waJid = jid;
       if (datosTextoPago) borrador.datosTextoPago = datosTextoPago;
@@ -878,8 +959,10 @@
       if (waFiltro === "noleidos" && !(+c.no_leidos > 0)) return false;
       if (waFiltro === "porcobrar") {
         const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
-        if (p) return false;
+        if (p && !waEsCancelado(p)) return false;
         const est = waMsgs.has(c.jid) ? waEstadoPedidoChat(c.jid, waMsgs.get(c.jid)) : null;
+        if (est && (est.estado === "en_caja" || est.estado === "cancelado")) return false;
+        if (p && waEsCancelado(p) && !est) return false;
         const tienePed = !!est || /ID de venta/i.test(c.ultimo_mensaje || "");
         if (!tienePed) return false;
       }
@@ -915,10 +998,25 @@
     const totBs = t ? totUsd * t : 0;
     const totLinea = `${fmt(totUsd)}${totBs ? ` · ${fbs(totBs)}` : ""}`;
 
+    if (ya && waEsCancelado(ya)) {
+      return `<div class="waPedCard bad">
+        <div class="waPedTop"><b>Pedido · ${esc(parsed.id || "Web")}</b><span>${esc(totLinea)}</span></div>
+        <span class="waPedSub bad">❌ Pedido cancelado (no está en Caja)</span>
+      </div>`;
+    }
+
     if (ya) {
       return `<div class="waPedCard ok">
         <div class="waPedTop"><b>Pedido · ${esc(parsed.id || "Web")}</b><span>${esc(totLinea)}</span></div>
         <button class="btn ghost" data-wa="verPed" data-id="${esc(parsed.id)}">✓ Ya está en Caja · Ver / Cambiar</button>
+      </div>`;
+    }
+
+    if (parsed?.id && waDescartados.has(parsed.id)) {
+      return `<div class="waPedCard bad">
+        <div class="waPedTop"><b>Pedido · ${esc(parsed.id || "Web")}</b><span>${esc(totLinea)}</span></div>
+        <span class="waPedSub bad">❌ Pedido descartado</span>
+        <button class="btn link waPedLink" data-wa="cargarMsg" data-mid="${m.id}">Reabrir en Caja →</button>
       </div>`;
     }
 
@@ -947,10 +1045,11 @@
     }
 
     if (estado === "cobrar_entrega") {
+      const forma = (esUltimo && estChat.formaSugerida) || (/efectivo \$/i.test(parsed.pago || "") ? "Efectivo $" : /efectivo/i.test(parsed.pago || "") ? "Efectivo Bs" : /punto/i.test(parsed.pago || "") ? "Punto" : "Efectivo $");
       return `<div class="waPedCard">
         <div class="waPedTop"><b>Pedido · ${esc(parsed.id || "Web")} (${parsed.items.length} ítem${parsed.items.length > 1 ? "s" : ""})</b><b>${esc(totLinea)}</b></div>
-        <span class="waPedSub">💵 ${esc(parsed.pago || "Efectivo / Punto")}</span>
-        <button class="btn brand" data-wa="cargarMsg" data-mid="${m.id}">🛒 Pasar a Caja (cobra al entregar)</button>
+        <span class="waPedSub">💵 ${esc(forma)} · cobra al entregar</span>
+        <button class="btn brand" data-wa="usarEfectivo" data-mid="${m.id}" data-forma="${esc(forma)}">💵 Pasar a Caja (${esc(forma)})</button>
       </div>`;
     }
 
@@ -962,7 +1061,10 @@
           <button class="btn ghost waMini" data-wa="cobrarPedido" data-banco="venezuela" data-mid="${m.id}">↻ Venezuela</button>
           <button class="btn ghost waMini" data-wa="cobrarPedido" data-banco="bancamiga" data-mid="${m.id}">↻ Bancamiga</button>
         </div>
-        <button class="btn link waPedLink" data-wa="cargarMsg" data-mid="${m.id}">Pasar a Caja sin capture →</button>
+        <div class="waPedLinks">
+          <button class="btn link waPedLink" data-wa="cargarMsg" data-mid="${m.id}">Pasar sin capture →</button>
+          <button class="btn link waPedLink" data-wa="usarEfectivo" data-mid="${m.id}" data-forma="Efectivo $">💵 Efectivo $</button>
+        </div>
       </div>`;
     }
 
@@ -973,14 +1075,18 @@
         <button class="btn brand" data-wa="cobrarPedido" data-banco="venezuela" data-mid="${m.id}">🏦 Cobrar Venezuela</button>
         <button class="btn brand" data-wa="cobrarPedido" data-banco="bancamiga" data-mid="${m.id}">🏦 Cobrar Bancamiga</button>
       </div>
-      <button class="btn link waPedLink" data-wa="cargarMsg" data-mid="${m.id}">Ya pagó / pasar directo a Caja →</button>
+      <div class="waPedLinks">
+        <button class="btn link waPedLink" data-wa="cargarMsg" data-mid="${m.id}">Ya pagó →</button>
+        <button class="btn link waPedLink" data-wa="usarEfectivo" data-mid="${m.id}" data-forma="Efectivo $">💵 Efectivo $</button>
+        <button class="btn link waPedLink" data-wa="usarEfectivo" data-mid="${m.id}" data-forma="Efectivo Bs">Efectivo Bs</button>
+      </div>
     </div>`;
   }
 
   function waBurbujasHTML(msgs) {
     if (!msgs.length) return `<p class="note" style="text-align:center;margin-top:24px">Sin mensajes todavía en este chat.</p>`;
     const estChat = waEstadoPedidoChat(waActivoJid, msgs);
-    const hayPendiente = !!(estChat && estChat.estado !== "en_caja");
+    const hayPendiente = !!(estChat && estChat.estado !== "en_caja" && estChat.estado !== "cancelado");
     return msgs.map(m => {
       const esPed = m.direccion === "in" && /ID de venta:\s*\S+/i.test(m.texto || "");
       const parsed = esPed ? leerPedido(m.texto) : null;
@@ -992,7 +1098,9 @@
         const waitEl = src ? "" : mUrl === "err"
           ? `<button class="btn ghost" data-wa-wait="${esc(m.media_path)}" data-wa="reintentarImg" data-img="${esc(m.media_path)}">⚠️ No cargó · Toca para reintentar</button>`
           : `<span class="note" data-wa-wait="${esc(m.media_path)}">⏳ Cargando imagen…</span>`;
-        const btnTxt = hayPendiente ? "✅ Validar pago con este capture" : "📎 Usar como capture";
+        const btnTxt = hayPendiente
+          ? (estChat.estado === "cobrar_entrega" ? "📎 Usar como capture (Pago móvil)" : "✅ Validar pago con este capture")
+          : "📎 Usar como capture";
         mediaHTML = `<div class="waImgWrap">${waitEl}<img data-wa-img="${esc(m.media_path)}" src="${esc(src)}" alt="Imagen"${src ? "" : " hidden"} data-wa="zoom" data-dir="${esc(m.direccion)}" data-img="${esc(m.media_path)}">${m.direccion === "in" ? `<button class="waUseBtn" data-wa="usarCap" data-img="${esc(m.media_path)}">${btnTxt}</button>` : ""}</div>`;
       } else if (m.tipo === "audio" && m.media_path) {
         const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
@@ -1008,10 +1116,18 @@
       const ack = m.direccion === "out" ? `<i class="waAck${m.estado === "read" ? " leido" : ""}">${m.estado === "delivered" || m.estado === "read" ? "✓✓" : "✓"}</i>` : "";
       const pedCard = parsed && parsed.items.length ? waPedCardHTML(m, parsed, estChat) : "";
       let refBtn = "";
-      if (hayPendiente && m.direccion === "in" && m.tipo === "text" && !esPed && m.texto && window.PA_RECIBIR?.extraerDatosPagoTexto) {
-        const dRef = PA_RECIBIR.extraerDatosPagoTexto(m.texto);
-        if (dRef && dRef.ref) {
-          refBtn = `<button class="waUseBtn ok" data-wa="usarRef" data-mid="${m.id}">✅ Confirmar pago con Ref. ${esc(dRef.ref)}${dRef.montoBs ? ` (${fbs(dRef.montoBs)})` : ""}</button>`;
+      if (hayPendiente && m.direccion === "in" && m.tipo === "text" && !esPed && m.texto) {
+        if (window.PA_RECIBIR?.extraerDatosPagoTexto) {
+          const dRef = PA_RECIBIR.extraerDatosPagoTexto(m.texto);
+          if (dRef && dRef.ref) {
+            refBtn = `<button class="waUseBtn ok" data-wa="usarRef" data-mid="${m.id}">✅ Confirmar pago con Ref. ${esc(dRef.ref)}${dRef.montoBs ? ` (${fbs(dRef.montoBs)})` : ""}</button>`;
+          }
+        }
+        if (!refBtn) {
+          const dEf = waDetectarEfectivoTexto(m.texto);
+          if (dEf) {
+            refBtn = `<button class="waUseBtn" data-wa="usarEfectivo" data-mid="${estChat.orderMsg ? estChat.orderMsg.id : m.id}" data-forma="${esc(dEf.forma)}">💵 Cargar pedido en ${esc(dEf.etiqueta)}</button>`;
+          }
         }
       }
       return `<div class="waRow ${m.direccion}">
@@ -1028,13 +1144,15 @@
   function waChatHeaderHTML(activo) {
     const nom = activo.nombre || waTelCorto(activo.telefono);
     const tel = waTelCorto(activo.telefono);
-    const pedActivo = activo.ultimo_pedido_id ? pedidos[activo.ultimo_pedido_id] : null;
+    const pedReg = activo.ultimo_pedido_id ? pedidos[activo.ultimo_pedido_id] : null;
+    const pedActivo = pedReg && !waEsCancelado(pedReg) ? pedReg : null;
+    const pedCancelado = pedReg && waEsCancelado(pedReg) ? pedReg : null;
     const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
     return `
       <div class="waChatWho">
         ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">←</button>` : ""}
         ${waAvatarHTML(activo)}
-        <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
+        <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : pedCancelado ? ` · #${esc(pedCancelado.id)} (cancelado)` : ""}</small></div>
       </div>
       <div class="waChatBtns">
         ${pedActivo ? `<button class="btn ghost waPillBtn" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver</button>` : ""}
@@ -1121,6 +1239,9 @@
     waRenderCmdMenu();
   }
 
+  let waDescartarArmado = false;
+  let waDescartarTimer = null;
+
   function waBorradorBarHTML() {
     const rec = window.PA_RECIBIR;
     if (!rec || !rec.estaPausado()) return "";
@@ -1128,7 +1249,10 @@
     if (!res) return "";
     return `<div class="waBorradorBar" id="waBorradorBar">
       <span>📝 Tienes un pedido abierto <b>#${esc(res.id)}</b>${res.cliente ? ` · ${esc(res.cliente)}` : ""} (${res.items} ítem${res.items === 1 ? "" : "s"})</span>
-      <button type="button" class="btn brand waPillBtn" data-wa="reanudarBorrador">Continuar pedido →</button>
+      <div class="waBorradorActs">
+        <button type="button" class="btn brand waPillBtn" data-wa="reanudarBorrador">Continuar pedido →</button>
+        <button type="button" class="btn ghost waPillBtn waBarDescartar${waDescartarArmado ? " confirmar" : ""}" data-wa="descartarBorrador">${waDescartarArmado ? "Confirmar descartar" : "Descartar"}</button>
+      </div>
     </div>`;
   }
 
@@ -1230,11 +1354,44 @@
 
   async function waAvisarPagoVerificado(jid, p) {
     if (!waActivo() || (!jid && !p?.telefono)) return;
-    const texto = `¡Recibido${p?.cliente ? `, ${p.cliente}` : ""}! Ya verificamos tu pago del pedido #${p.id} y pasó a preparación. 🥟`;
+    const pc = typeof porCobrarDe === "function" ? porCobrarDe(p) : 0;
+    const nombre = p?.cliente ? `, ${p.cliente}` : "";
+    const tienePm = typeof vivos === "function" && vivos(p).some(x => x.forma === "Pago móvil");
+    const texto = pc > 0.01
+      ? `¡Recibido${nombre}! Tu pedido #${p.id} pasó a preparación (pagas ${fmt(pc)} al entregar). 🥟`
+      : tienePm
+        ? `¡Recibido${nombre}! Ya verificamos tu pago del pedido #${p.id} y pasó a preparación. 🥟`
+        : `¡Recibido${nombre}! Recibimos tu pago en físico del pedido #${p.id} y pasó a preparación. 🥟`;
     try {
       await waFetch("/api/wa/enviar", {
         method: "POST",
         body: JSON.stringify({ jid: jid || undefined, telefono: p?.telefono || undefined, nombre: p?.cliente || "", texto, pedidoId: p?.id }),
+      });
+    } catch (_) {}
+  }
+
+  async function waAvisarCancelacion(jid, p, opts = {}) {
+    if (!waActivo() || (!jid && !p?.telefono)) return;
+    const nombre = p?.cliente ? ` ${p.cliente}` : "";
+    const partes = [`Hola${nombre}, tu pedido #${p.id} de Pa'l Antojo fue cancelado.`];
+    if (opts.deliveryCancelado || p?.entrega === "Delivery") {
+      partes.push("El delivery también fue cancelado.");
+    }
+    if (opts.conDevolucion) {
+      partes.push("Ya registramos la devolución de tu pago.");
+    }
+    partes.push("Si necesitas ayuda o quieres hacer otro pedido, escríbenos por aquí.");
+    const texto = partes.join(" ");
+    try {
+      await waFetch("/api/wa/enviar", {
+        method: "POST",
+        body: JSON.stringify({
+          jid: jid || undefined,
+          telefono: p?.telefono || undefined,
+          nombre: p?.cliente || "",
+          texto,
+          pedidoId: p?.id,
+        }),
       });
     } catch (_) {}
   }
@@ -1271,7 +1428,31 @@
     if (a === "abrir") { waSeleccionarChat(b.dataset.jid); return; }
     if (a === "volverLista") { waSeleccionarChat(""); return; }
     if (a === "bajarScroll") { waBajarScroll(false); return; }
-    if (a === "reanudarBorrador") { if (window.PA_RECIBIR) PA_RECIBIR.reanudar(); return; }
+    if (a === "reanudarBorrador") {
+      waDescartarArmado = false;
+      if (waDescartarTimer) { clearTimeout(waDescartarTimer); waDescartarTimer = null; }
+      if (window.PA_RECIBIR) PA_RECIBIR.reanudar();
+      return;
+    }
+    if (a === "descartarBorrador") {
+      if (!waDescartarArmado) {
+        waDescartarArmado = true;
+        if (waDescartarTimer) clearTimeout(waDescartarTimer);
+        b.textContent = "Confirmar descartar";
+        b.classList.add("confirmar");
+        waDescartarTimer = setTimeout(() => {
+          waDescartarArmado = false;
+          waDescartarTimer = null;
+          const btn = document.querySelector('#waBorradorBar [data-wa="descartarBorrador"]');
+          if (btn) { btn.textContent = "Descartar"; btn.classList.remove("confirmar"); }
+        }, 4000);
+        return;
+      }
+      waDescartarArmado = false;
+      if (waDescartarTimer) { clearTimeout(waDescartarTimer); waDescartarTimer = null; }
+      if (window.PA_RECIBIR && PA_RECIBIR.descartar) PA_RECIBIR.descartar();
+      return;
+    }
     if (a === "enviar") { waEnviar(); return; }
     if (a === "enviarBanco") { waEnviarPagoBanco(b.dataset.banco); return; }
     if (a === "abrirCmds") {
@@ -1321,7 +1502,21 @@
     if (a === "cargarMsg") {
       const msgs = waMsgs.get(waActivoJid) || [];
       const m = msgs.find(x => String(x.id) === b.dataset.mid);
-      if (m) await waCargarPedidoDeChat(m.texto, waActivoJid);
+      if (m) {
+        const parsed = /ID de venta/i.test(m.texto || "") ? leerPedido(m.texto) : null;
+        if (parsed?.id) waDesmarcarDescartado(parsed.id);
+        await waCargarPedidoDeChat(m.texto, waActivoJid);
+      }
+      return;
+    }
+    if (a === "usarEfectivo") {
+      const msgs = waMsgs.get(waActivoJid) || [];
+      const m = msgs.find(x => String(x.id) === b.dataset.mid);
+      const est = waEstadoPedidoChat(waActivoJid, msgs);
+      const texto = (m && /ID de venta/i.test(m.texto || "")) ? m.texto : (est?.orderMsg?.texto || "");
+      const parsed = /ID de venta/i.test(texto || "") ? leerPedido(texto) : null;
+      if (parsed?.id) waDesmarcarDescartado(parsed.id);
+      await waCargarPedidoDeChat(texto, waActivoJid, null, null, b.dataset.forma || "Efectivo $");
       return;
     }
     if (a === "armarPed") { await waCargarPedidoDeChat("", waActivoJid); return; }
@@ -1336,7 +1531,7 @@
       const datos = rm && window.PA_RECIBIR?.extraerDatosPagoTexto ? PA_RECIBIR.extraerDatosPagoTexto(rm.texto) : null;
       const est = waEstadoPedidoChat(waActivoJid, msgs);
       const datosTxt = { texto: rm?.texto || "", datos: datos || {} };
-      if (est && est.estado !== "en_caja" && est.orderMsg) {
+      if (est && est.estado !== "en_caja" && est.estado !== "cancelado" && est.orderMsg) {
         await waCargarPedidoDeChat(est.orderMsg.texto, waActivoJid, null, datosTxt);
       } else {
         await waCargarPedidoDeChat("", waActivoJid, null, datosTxt);
@@ -1349,7 +1544,7 @@
       if (u && u !== "loading" && u !== "err" && typeof mostrarFoto === "function") {
         if (b.dataset.dir === "in") {
           const est = waEstadoPedidoChat(waActivoJid);
-          const hayPendiente = !!(est && est.estado !== "en_caja");
+          const hayPendiente = !!(est && est.estado !== "en_caja" && est.estado !== "cancelado");
           const espBs = est?.totBs || 0;
           const visor = mostrarFoto(u, {
             infoHTML: `<div style="font-weight:700">🔎 Leyendo datos y monto del capture (OCR)…</div>`,
@@ -1376,7 +1571,14 @@
     }
     if (a === "verPed") {
       const p = pedidos[b.dataset.id];
-      if (p) abrirBorrador(p, "editar");
+      if (!p) return;
+      if (waEsCancelado(p)) {
+        toast("Este pedido ya fue cancelado.");
+        waActualizarLista();
+        waActualizarChat({ soloMensajes: true, mantenerScroll: true });
+        return;
+      }
+      abrirBorrador(p, "editar");
       return;
     }
     if (a === "irQr") { tab = "ajustes"; LS.set("pa.tab", tab); pintar(); return; }
@@ -1552,6 +1754,8 @@
   document.head.insertAdjacentHTML("beforeend", `<style>
     .waShell { display:flex; flex-direction:column; flex:1; min-height:0; gap:8px; }
     .waBorradorBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:12px; background:var(--warnbg); border:1.5px solid #F2B705; font-size:.86rem; flex:none; }
+    .waBorradorActs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .waBarDescartar.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border-color:var(--bad) !important; font-weight:800; }
     .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f0f2f5; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e2ded3; --wa-fg:#111b21; --wa-muted:#54656f; --wa-sel:#f0f2f5;
       display:grid; grid-template-columns:minmax(270px,340px) minmax(0,1fr); flex:1; height:100%; min-height:0;
       border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); }
@@ -1591,6 +1795,7 @@
     .waTag.ok { background:var(--okbg); color:var(--ok); }
     .waTag.info { background:#dbeafe; color:#1e40af; }
     .waTag.warn { background:var(--warnbg); color:var(--fg); border:1px solid #F2B705; }
+    .waTag.bad { background:var(--badbg); color:var(--bad); }
     @media (prefers-color-scheme:dark) { .waTag.info { background:#1e3a8a; color:#bfdbfe; } }
     .waBadge { background:#25d366; color:#111b21; border-radius:999px; min-width:22px; height:22px; display:grid; place-items:center; padding:0 6px; font:800 .76rem var(--body); flex:none; }
     .waVacioLista { padding:24px 16px; text-align:center; display:grid; gap:12px; justify-items:center; }
@@ -1623,14 +1828,17 @@
     .waPedCard { background:rgba(242,183,5,.14); border:1.5px solid #F2B705; border-radius:12px; padding:10px; display:grid; gap:7px; font-size:.84rem; }
     .waPedCard.ok { background:var(--okbg); border-color:var(--ok); }
     .waPedCard.info { background:rgba(37,99,235,.1); border-color:#3b82f6; }
+    .waPedCard.bad { background:var(--badbg); border-color:var(--bad); }
     .waPedTop { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
     .waPedSub { font-size:.79rem; font-weight:700; color:var(--wa-muted); }
     .waPedSub.ok { color:var(--ok); }
     .waPedSub.info { color:#2563eb; }
+    .waPedSub.bad { color:var(--bad); }
     @media (prefers-color-scheme:dark) { .waPedSub.info { color:#93c5fd; } }
     .waPedGrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
     .waPedGrid .btn { padding:9px 8px; font-size:.82rem; }
     .waPedGrid .waMini { padding:7px 8px; font-size:.78rem; }
+    .waPedLinks { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
     .waPedLink { justify-self:start; padding:2px 0 !important; font-size:.79rem !important; color:var(--wa-muted) !important; }
     .waCompose { position:relative; background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px)); display:grid; gap:6px; flex:none; }
     .waCmdMenu { position:absolute; left:8px; right:8px; bottom:100%; margin-bottom:6px; background:var(--wa-panel); border:1.5px solid var(--wa-line); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.18); padding:6px; display:grid; gap:4px; max-height:240px; overflow-y:auto; z-index:20; }
@@ -1668,8 +1876,12 @@
     noLeidos: waNoLeidos,
     avisarPedido: waAvisarPedido,
     avisarPagoVerificado: waAvisarPagoVerificado,
+    avisarCancelacion: waAvisarCancelacion,
     activarPush: waActivarPush,
     avisosAuto: () => Boolean(waCfg.avisos_auto && waCfg.estado === "open"),
+    detectarEfectivoTexto: waDetectarEfectivoTexto,
+    marcarDescartado: waMarcarDescartado,
+    desmarcarDescartado: waDesmarcarDescartado,
     vincular: (jid, pedidoId) => jid && pedidoId ? waFetch("/api/wa/vincular", { method: "POST", body: JSON.stringify({ jid, pedidoId }) }).catch(() => {}) : null,
   };
 })();

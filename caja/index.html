@@ -1213,7 +1213,8 @@ function cambiarEstado(id, f) {
 let recienLlego = "";
 function pedidoCard(p) {
   const pc = porCobrarDe(p), hoy = ahoraCaracas().fecha;
-  const estado = p.estado === "devuelto" ? `<span class="pill r">Devuelto</span>` : p.estado === "entregado" ? `<span class="pill">Entregado</span>`
+  const yaCobrado = vivos(p).some(x => x.cobrado && x.usd > 0.01);
+  const estado = p.estado === "devuelto" ? `<span class="pill r">${p.pagos.some(x => x.forma === "Devolución") ? "Devuelto" : "Cancelado"}</span>` : p.estado === "entregado" ? `<span class="pill">Entregado</span>`
     : p.estado === "listo" ? `<span class="pill g">Listo</span>` : `<span class="pill w">Preparando</span>`;
   const pagos = vivos(p).map(x => `${esc(x.forma)}${x.ref ? ` ${esc(x.ref)}` : ""}${x.cobrado ? "" : " (por cobrar)"}`).join(" · ");
   const mapaUrl = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
@@ -1233,7 +1234,7 @@ function pedidoCard(p) {
       ${p.telefono && window.PA_WA && PA_WA.activo() && (p.estado === "cocina" || p.estado === "listo") ? `<button class="btn ghost" data-wa="avisarPed" data-id="${esc(p.id)}" data-est="${esc(p.estado)}">💬 Avisar</button>` : ""}
       <button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button>
       <button class="btn ghost" data-a="editar" data-id="${esc(p.id)}">Cambiar</button>
-      <button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button></div>`}
+      <button class="btn link" data-a="devolver" data-id="${esc(p.id)}">${yaCobrado ? "Cancelar y devolver" : "Cancelar pedido"}</button></div>`}
   </article>`;
 }
 function fechaAnterior(f) {
@@ -1928,7 +1929,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v75";
+const APP_VERSION = "v76";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2766,10 +2767,24 @@ $("#main").addEventListener("click", async e => {
     if (a === "dlvPedir") await dlvPedir(id, "", b);
     if (a === "dlvAsignar") { const sel = document.querySelector(`[data-dlvsel="${CSS.escape(id)}"]`); if (!sel || !sel.value) { toast("Elige a quién se lo asignas."); return; } await dlvPedir(id, sel.value, b); }
     if (a === "dlvCancelar") {
-      if (!confirm("¿Cancelar el delivery de este pedido? Al repartidor le llega el aviso.")) return;
+      if (b.dataset.dlvArmado !== "1") {
+        b.dataset.dlvArmado = "1";
+        b.textContent = "Confirmar cancelar";
+        b.style.color = "var(--bad)";
+        b.style.fontWeight = "800";
+        setTimeout(() => {
+          if (!b.isConnected || b.dataset.dlvArmado !== "1") return;
+          delete b.dataset.dlvArmado;
+          b.textContent = "Cancelar delivery";
+          b.style.color = "";
+          b.style.fontWeight = "";
+        }, 4000);
+        return;
+      }
+      delete b.dataset.dlvArmado;
       await dlvRpc("dlv_cancelar", { eid: id });
       if (pedidos[id] && pedidos[id].mototaxi) cambiarEstadoCallado(id, x => { x.mototaxi = ""; });
-      toast("Delivery cancelado."); await dlvTraer(true);
+      toast("Delivery cancelado y repartidor notificado."); await dlvTraer(true);
     }
     if (a === "dlvPagarRetiro") {
       if (!esAdmin()) { toast("Solo Administración puede confirmar retiros."); return; }
