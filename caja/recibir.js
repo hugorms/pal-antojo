@@ -9,6 +9,162 @@ let capModo = "normal"; // "normal" | "grande" | "mini"
 let verDatosPed = false;
 
 const REC_BANCOS_RAPIDOS = ["Venezuela", "Bancamiga", "Banesco", "Mercantil", "Provincial", "BNC"];
+const capturaMeta = new Map(); // blobUrl -> { mediaPath, ocr }
+
+const REC_CEDULAS_PROPIAS = new Set(["27853152"]);
+const REC_CODIGOS_BANCOS = new Set([
+  "0102", "0104", "0105", "0108", "0114", "0115", "0128", "0134", "0137", "0138",
+  "0146", "0151", "0156", "0157", "0163", "0166", "0168", "0169", "0171", "0172",
+  "0173", "0174", "0175", "0177", "0178", "0191",
+]);
+const REC_BANCOS_PATRONES = [
+  ["Venezuela", /\b(?:banco\s+de\s+venezuela|bdv|bdvenl[ií]nea|pagom[oó]vil\s*bdv|venezuela|0102)\b/i],
+  ["Bancamiga", /\b(?:bancamiga(?:\s*suite)?|banca\s+amiga|0172)\b/i],
+  ["Banesco", /\b(?:banesco(?:\s*m[oó]vil)?|0134)\b/i],
+  ["Mercantil", /\b(?:mercantil|t-?pago|0105)\b/i],
+  ["Provincial", /\b(?:provincial|bbva|dinero\s+r[aá]pido|0108)\b/i],
+  ["BNC", /\b(?:bnc|banco\s+nacional\s+de\s+cr[eé]dito|0191)\b/i],
+  ["Tesoro", /\b(?:tesoro|banco\s+del\s+tesoro|0163)\b/i],
+  ["Bicentenario", /\b(?:bicentenario|bdt|banco\s+digital\s+de\s+los\s+trabajadores|0175)\b/i],
+  ["Exterior", /\b(?:exterior|banco\s+exterior|0115)\b/i],
+  ["Plaza", /\b(?:plaza|banco\s+plaza|0138)\b/i],
+  ["Bancaribe", /\b(?:bancaribe|mi\s+pago\s+bancaribe|0114)\b/i],
+  ["BFC", /\b(?:bfc|fondo\s+com[uú]n|0151)\b/i],
+  ["Activo", /\b(?:banco\s+activo|activo|0171)\b/i],
+  ["Banplus", /\b(?:banplus|0174)\b/i],
+  ["Venezolano de Crédito", /\b(?:venezolano\s+de\s+cr[eé]dito|bvc|0104)\b/i],
+  ["100% Banco", /\b(?:100%\s*banco|cien\s+por\s+ciento\s+banco|0156)\b/i],
+  ["R4 / Mi Banco", /\b(?:mi\s*banco|r4|0169)\b/i],
+  ["Sofitasa", /\b(?:sofitasa|0137)\b/i],
+];
+
+function recParsearNumVe(raw) {
+  let s = String(raw || "").replace(/[^\d.,]/g, "");
+  if (!s) return 0;
+  const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
+  if (lc > -1 && ld > -1) {
+    s = lc > ld ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  } else if (lc > -1) {
+    const dec = s.length - lc - 1;
+    s = (dec === 1 || dec === 2) ? s.replace(",", ".") : s.replace(/,/g, "");
+  } else if (ld > -1) {
+    const pts = s.split(".");
+    if (!(pts.length === 2 && (pts[1].length === 1 || pts[1].length === 2))) s = s.replace(/\./g, "");
+  }
+  const n = parseFloat(s);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function recEsTelVe(d) {
+  return /^(?:0?4(?:12|14|24|16|26)\d{7}|584(?:12|14|24|16|26)\d{7})$/.test(d);
+}
+
+function recEsCedulaLinea(linea, d) {
+  if (REC_CEDULAS_PROPIAS.has(d)) return true;
+  return new RegExp(`(?:[VEJG]-?\\s*${d}|(?:c[eé]dula|c\\.?i\\.?|documento|rif|identificaci[oó]n)[:\\s-]*[VEJG]?-?\\s*${d})`, "i").test(linea);
+}
+
+function recDetectarBanco(txt) {
+  for (const [nom, re] of REC_BANCOS_PATRONES) if (re.test(String(txt || ""))) return nom;
+  return "";
+}
+
+function extraerDatosPagoTexto(texto) {
+  const raw = String(texto || "").replace(/\r/g, "");
+  const lineas = raw.split("\n").map(l => l.trim()).filter(Boolean);
+
+  let ref = "", refCompleta = "";
+  const labelRe = /(?:n[uú]mero\s+de\s+)?(?:referencia|ref\.?|operaci[oó]n|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|nro\.?\s*control)/i;
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (!labelRe.test(l)) continue;
+    const mSame = l.match(/(?:referencia|ref\.?|operaci[oó]n|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|control)[^\d]{0,16}(\d{6,16})/i);
+    if (mSame && !recEsTelVe(mSame[1]) && !recEsCedulaLinea(l, mSame[1])) {
+      ref = mSame[1].slice(-6); refCompleta = mSame[1]; break;
+    }
+    const sig = (lineas[i + 1] || "").trim();
+    const mNext = sig.match(/^[^\d]{0,6}(\d{6,16})\b/);
+    if (mNext && !recEsTelVe(mNext[1]) && !recEsCedulaLinea(sig, mNext[1])) {
+      ref = mNext[1].slice(-6); refCompleta = mNext[1]; break;
+    }
+  }
+  if (!ref) {
+    for (const l of lineas) {
+      if (/(?:tel[eé]fono|cel(?:ular)?|m[oó]vil|c[eé]dula|c\.?i\.?|rif|documento|fecha|hora|bs\.?|ves|monto|total|cuenta|tarjeta)/i.test(l)) continue;
+      for (const d of (l.match(/\b\d{6,14}\b/g) || [])) {
+        if (recEsTelVe(d) || recEsCedulaLinea(l, d) || REC_CODIGOS_BANCOS.has(d)) continue;
+        ref = d.slice(-6); refCompleta = d; break;
+      }
+      if (ref) break;
+    }
+  }
+  if (!ref) {
+    const limpio = raw.trim();
+    if (/^\d{6,14}$/.test(limpio) && !recEsTelVe(limpio) && !REC_CEDULAS_PROPIAS.has(limpio)) {
+      ref = limpio.slice(-6); refCompleta = limpio;
+    }
+  }
+
+  const ignorarRe = /(?:comisi[oó]n|saldo|disponible|iva|descuento|impuesto)/i;
+  const monedaRe = /(?:bs\.?s?|ves|bol[ií]vares)\s*[:.]?\s*([\d.,]+)|([\d.,]+)\s*(?:bs\.?s?|ves|bol[ií]vares)\b/ig;
+  const labelMontoRe = /(?:monto|total|importe|valor)\s*(?:a\s+pagar|pagado|en\s+bs\.?)?\s*[:.]?\s*(?:bs\.?s?|ves)?\s*([\d.,]+)/i;
+  const labelSoloRe = /^(?:monto|total|importe|valor)(?:\s+pagado)?\s*[:.]?$/i;
+  const prio = [], sec = [];
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (ignorarRe.test(l)) continue;
+    let hubo = false;
+    monedaRe.lastIndex = 0;
+    let m;
+    while ((m = monedaRe.exec(l)) !== null) {
+      const v = recParsearNumVe(m[1] || m[2]);
+      if (v > 0) { prio.push(v); hubo = true; }
+    }
+    const ml = l.match(labelMontoRe);
+    if (ml) { const v = recParsearNumVe(ml[1]); if (v > 0) { prio.push(v); hubo = true; } }
+    if (labelSoloRe.test(l) && lineas[i + 1]) {
+      const v = recParsearNumVe(lineas[i + 1]);
+      if (v > 0) { prio.push(v); hubo = true; }
+    }
+    if (!hubo && !/(?:fecha|hora|tel|c[eé]dula|ref|op|recibo|comprobante)/i.test(l)) {
+      const md = l.match(/(?:^|\s)(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?:\s|$)/);
+      if (md) { const v = recParsearNumVe(md[1]); if (v > 0) sec.push(v); }
+    }
+  }
+  const montosCandidatos = [...new Set([...prio, ...sec])];
+  const montoBs = montosCandidatos.length ? montosCandidatos[0] : null;
+
+  let banco = "";
+  for (let i = 0; i < lineas.length; i++) {
+    if (/banco\s*(?:de\s*)?origen|desde\s+el\s+banco|emisor/i.test(lineas[i])) {
+      banco = recDetectarBanco(lineas[i]) || recDetectarBanco(lineas[i + 1] || "");
+      if (banco) break;
+    }
+  }
+  if (!banco) {
+    for (const l of lineas.filter(x => !/(?:banco\s*)?(?:destino|beneficiario|receptor|afiliado)/i.test(x))) {
+      banco = recDetectarBanco(l);
+      if (banco) break;
+    }
+  }
+  if (!banco) banco = recDetectarBanco(raw);
+
+  return { ref, refCompleta, montoBs, montosCandidatos, banco };
+}
+
+function compararPagoConPedido(datos, esperadoBs) {
+  const esp = Number(esperadoBs) > 0 ? Math.round(Number(esperadoBs) * 100) / 100 : 0;
+  const cands = Array.isArray(datos?.montosCandidatos) && datos.montosCandidatos.length
+    ? datos.montosCandidatos
+    : (datos?.montoBs > 0 ? [datos.montoBs] : []);
+  if (!esp) return { estado: "sin_total", esperadoBs: 0, montoBs: cands[0] || null, diferenciaBs: 0 };
+  if (!cands.length) return { estado: "sin_monto", esperadoBs: esp, montoBs: null, diferenciaBs: 0 };
+  const tol = Math.max(1, esp * 0.01);
+  const elegido = cands.find(v => Math.abs(v - esp) <= tol) || cands[0];
+  const dif = Math.round((elegido - esp) * 100) / 100;
+  const estado = Math.abs(dif) <= tol ? "coincide" : (dif < 0 ? "falta" : "sobra");
+  return { estado, esperadoBs: esp, montoBs: elegido, diferenciaBs: dif };
+}
 
 function nuevoBorrador(base, modo = "nuevo") {
   const ah = ahoraCaracas();
@@ -164,6 +320,7 @@ function editorHTML() {
           ${!capturas.length ? `<label class="btn ghost recMiniBtn subir">📷 Subir capture<input type="file" accept="image/*" id="capSubir"></label>` : ""}
         </div>
         ${existe ? `<h4>Pagos ya registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
+        <div id="recOcrSlot">${recOcrBoxHTML()}</div>
         <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
         <div class="chips">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
         <div id="revision"></div>
@@ -319,9 +476,203 @@ function refrescarRevision() {
 }
 
 function despuesNuevo() {
-  if (borrador && !recibirPausado) refrescarRevision();
+  if (borrador && !recibirPausado) {
+    refrescarRevision();
+    if (capturas.length) {
+      const u = capturas[capIdx] || capturas[0];
+      const meta = capturaMeta.get(u);
+      if (!meta || !meta.ocr) setTimeout(() => recEjecutarOcr(capIdx, false), 0);
+    }
+  }
   if (!$("#bancos")) {
     document.body.insertAdjacentHTML("beforeend", `<datalist id="bancos">${["Banesco", "Venezuela", "Mercantil", "Provincial", "BNC", "Bancamiga", "Tesoro", "Bicentenario", "Exterior", "Plaza"].map(x => `<option value="${x}">`).join("")}</datalist>`);
+  }
+}
+
+function recEsperadoBs() {
+  if (!borrador) return 0;
+  const t = tasaHoy();
+  return t ? Math.round(totalDe(borrador.pedido) * t * 100) / 100 : 0;
+}
+
+function recOcrComparacionHTML(datos, espBs) {
+  const cmp = compararPagoConPedido(datos, espBs);
+  if (cmp.estado === "coincide") {
+    return `<div class="recOcrEstado ok">✅ Monto coincide exacto (${fbs(cmp.montoBs)})</div>`;
+  }
+  if (cmp.estado === "falta") {
+    return `<div class="recOcrEstado bad">❌ No coincide · Leyó ${fbs(cmp.montoBs)} y faltan ${fbs(Math.abs(cmp.diferenciaBs))}</div>`;
+  }
+  if (cmp.estado === "sobra") {
+    return `<div class="recOcrEstado warn">⚠️ Pagó de más · Leyó ${fbs(cmp.montoBs)} (+${fbs(cmp.diferenciaBs)})</div>`;
+  }
+  if (cmp.estado === "sin_monto") {
+    return `<div class="recOcrEstado warn">⚠️ No se detectó el monto — verifica visualmente en el capture</div>`;
+  }
+  return "";
+}
+
+function recAlertaRefRepetidaHTML(ref, excluirPedidoId) {
+  if (!/^\d{6}$/.test(ref || "") || typeof refsUsadas !== "function") return "";
+  const pedDup = refsUsadas(excluirPedidoId || "").get(ref);
+  if (!pedDup) return "";
+  return `<div class="recOcrEstado bad">🚨 Referencia ${esc(ref)} ya se usó en el pedido #${esc(pedDup)} (posible capture reenviado)</div>`;
+}
+
+function recOcrBoxHTML() {
+  if (!borrador) return "";
+  const u = capturas[capIdx];
+  const meta = u ? capturaMeta.get(u) : null;
+  const ocr = meta && meta.ocr ? meta.ocr : null;
+  const txtPago = borrador.datosTextoPago || null;
+  const espBs = recEsperadoBs();
+
+  if (ocr && ocr.cargando) {
+    return `<div class="recOcrBox loading">🔎 Leyendo referencia, banco y monto del capture (OCR)…</div>`;
+  }
+
+  if (ocr && ocr.error) {
+    return `<div class="recOcrBox err">
+      <div class="recOcrHead"><span>⚠️ ${esc(ocr.error)}</span><button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">Reintentar</button></div>
+    </div>`;
+  }
+
+  const datos = (ocr && ocr.datos) || (txtPago && txtPago.datos) || null;
+  if (!datos) return "";
+  const cmp = compararPagoConPedido(datos, espBs);
+  const montoFinal = cmp.montoBs || datos.montoBs;
+  const dupHtml = recAlertaRefRepetidaHTML(datos.ref, borrador.pedido.id);
+
+  return `<div class="recOcrBox ${dupHtml ? "bad" : cmp.estado === "coincide" ? "ok" : cmp.estado === "falta" ? "bad" : "warn"}">
+    <div class="recOcrHead">
+      <b>${ocr ? "🤖 Lectura del capture (OCR)" : "💬 Datos enviados por el cliente"}</b>
+      <div class="acts">
+        <button type="button" class="btn ghost recMiniBtn" data-rec="ocrAplicar">Aplicar datos</button>
+        ${u ? `<button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">↻ Releer</button>` : ""}
+      </div>
+    </div>
+    ${dupHtml}
+    ${recOcrComparacionHTML(datos, espBs)}
+    <div class="recOcrChips">
+      <span class="recOcrChip">Ref: <b>${datos.ref ? esc(datos.ref) : "Sin detectar"}</b></span>
+      <span class="recOcrChip">Monto: <b>${montoFinal ? fbs(montoFinal) : "Sin detectar"}</b></span>
+      <span class="recOcrChip">Banco: <b>${datos.banco ? esc(datos.banco) : "Sin detectar"}</b></span>
+    </div>
+    ${txtPago && txtPago.texto ? `<div class="recOcrQuote">“${esc(txtPago.texto)}”</div>` : ""}
+    ${ocr && ocr.texto ? `<details class="recOcrRaw"><summary>Ver texto leído del capture</summary><pre>${esc(ocr.texto)}</pre></details>` : ""}
+  </div>`;
+}
+
+function recVisorInfoHTML(u) {
+  const meta = u ? capturaMeta.get(u) : null;
+  const ocr = meta && meta.ocr ? meta.ocr : null;
+  if (!ocr) return "";
+  if (ocr.cargando) return `<div>🔎 Leyendo datos y monto del capture (OCR)…</div>`;
+  if (ocr.error) return `<div class="msg w">${esc(ocr.error)}</div>`;
+  const d = ocr.datos || {};
+  const espBs = recEsperadoBs();
+  const cmp = compararPagoConPedido(d, espBs);
+  const m = cmp.montoBs || d.montoBs;
+  const dupHtml = recAlertaRefRepetidaHTML(d.ref, borrador?.pedido?.id);
+  return `${dupHtml}${recOcrComparacionHTML(d, espBs)}
+    <div class="visorOcrChips">
+      <span class="visorOcrChip">Ref: ${d.ref ? esc(d.ref) : "—"}</span>
+      <span class="visorOcrChip">Monto: ${m ? fbs(m) : "—"}</span>
+      <span class="visorOcrChip">Banco: ${d.banco ? esc(d.banco) : "—"}</span>
+    </div>`;
+}
+
+function recAplicarDatosPago(datos, opts = {}) {
+  if (!borrador || !datos) return;
+  const x = borrador.pagos.find(y => y.forma === "Pago móvil");
+  if (!x) return;
+  const main = document.getElementById("main");
+  let cambio = false;
+
+  if (datos.ref && (opts.forzar || !x.ref)) {
+    x.ref = String(datos.ref).replace(/\D/g, "").slice(-6);
+    const inpRef = main?.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="ref"]`);
+    if (inpRef) {
+      inpRef.value = x.ref;
+      inpRef.classList.toggle("ok", /^\d{6}$/.test(x.ref));
+    }
+    cambio = true;
+  }
+
+  if (datos.banco && (opts.forzar || !x.banco)) {
+    x.banco = datos.banco;
+    const card = main?.querySelector(`[data-pago-card="${CSS.escape(x.id)}"]`);
+    const inpBanco = card?.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="banco"]`);
+    if (inpBanco) inpBanco.value = x.banco;
+    card?.querySelectorAll("[data-rec='setBanco']").forEach(c => {
+      c.setAttribute("aria-pressed", norm(c.dataset.banco) === norm(x.banco) ? "true" : "false");
+    });
+    cambio = true;
+  }
+
+  const cmp = compararPagoConPedido(datos, recEsperadoBs());
+  const montoUsar = cmp.montoBs || datos.montoBs;
+  if (montoUsar > 0 && (opts.forzar || !x._bsEditado)) {
+    x.bs = montoUsar;
+    const inpBs = main?.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="bs"]`);
+    if (inpBs) inpBs.value = String(montoUsar).replace(".", ",");
+    cambio = true;
+  }
+
+  if (cambio) {
+    guardarBorrador();
+    refrescarRevision();
+  }
+}
+
+function recBlobUrlABase64(url) {
+  return fetch(url).then(r => r.blob()).then(blob => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ base64: String(reader.result || ""), mime: blob.type || "image/png" });
+    reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+    reader.readAsDataURL(blob);
+  }));
+}
+
+async function recEjecutarOcr(idx = capIdx, forzar = false) {
+  const u = capturas[idx];
+  if (!u || !borrador || recibirPausado) return;
+  const prev = capturaMeta.get(u) || {};
+  if (!forzar && prev.ocr && (prev.ocr.cargando || prev.ocr.datos)) {
+    if (prev.ocr.datos) recAplicarDatosPago(prev.ocr.datos, { forzar: false });
+    return;
+  }
+  capturaMeta.set(u, { ...prev, ocr: { cargando: true } });
+  const slot = $("#recOcrSlot");
+  if (slot && idx === capIdx) slot.innerHTML = recOcrBoxHTML();
+
+  try {
+    const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
+    if (!s || !s.access_token) throw new Error("Inicia sesión para leer el capture.");
+    const espBs = recEsperadoBs();
+    const payload = prev.mediaPath
+      ? { mediaPath: prev.mediaPath, esperadoBs: espBs }
+      : { ...(await recBlobUrlABase64(u)), esperadoBs: espBs };
+
+    const r = await fetch(`${SB_URL}/api/wa/ocr`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d?.ok) throw new Error((d && d.message) || "No se pudo leer el capture.");
+    capturaMeta.set(u, { ...prev, ocr: { cargando: false, texto: d.texto, datos: d.datos, comparacion: d.comparacion } });
+    if (idx === capIdx) {
+      const s2 = $("#recOcrSlot");
+      if (s2) s2.innerHTML = recOcrBoxHTML();
+    }
+    recAplicarDatosPago(d.datos, { forzar });
+  } catch (err) {
+    capturaMeta.set(u, { ...prev, ocr: { cargando: false, error: err.message || "Error al leer OCR." } });
+    if (idx === capIdx) {
+      const s2 = $("#recOcrSlot");
+      if (s2) s2.innerHTML = recOcrBoxHTML();
+    }
   }
 }
 
@@ -450,7 +801,9 @@ function guardarPedido() {
 
 function agregarImagen(file) {
   if (!file || !file.type.startsWith("image/")) return false;
-  capturas.push(URL.createObjectURL(file));
+  const u = URL.createObjectURL(file);
+  capturas.push(u);
+  capturaMeta.set(u, { mediaPath: null, ocr: null });
   capIdx = capturas.length - 1;
   return true;
 }
@@ -511,6 +864,11 @@ window.PA_RECIBIR = {
   reanudar: () => { recibirPausado = false; tab = "nuevo"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); },
   limpiarPausa: () => { recibirPausado = false; },
   resumenBorrador: () => borrador ? { id: borrador.pedido.id, cliente: borrador.pedido.cliente, items: (borrador.pedido.items || []).length, total: totalDe(borrador.pedido) } : null,
+  extraerDatosPagoTexto,
+  compararPagoConPedido,
+  alertaRefRepetidaHTML: recAlertaRefRepetidaHTML,
+  registrarCapturaMeta: (url, meta) => { if (url) capturaMeta.set(url, meta || {}); },
+  aplicarDatosPago: (datos, opts) => recAplicarDatosPago(datos, opts),
 };
 
 function recActualizarTotalesUI(p) {
@@ -525,8 +883,12 @@ function recActualizarTotalesUI(p) {
 
 function recRefrescarCapDock() {
   const dock = $("#recCapDock");
-  if (!dock) return;
-  dock.outerHTML = recCaptureDockHTML();
+  if (dock) dock.outerHTML = recCaptureDockHTML();
+  const slot = $("#recOcrSlot");
+  if (slot) slot.innerHTML = recOcrBoxHTML();
+  const u = capturas[capIdx];
+  const meta = u ? capturaMeta.get(u) : null;
+  if (u && (!meta || !meta.ocr)) recEjecutarOcr(capIdx, false);
 }
 
 // Eventos propios de Recibir
@@ -592,10 +954,25 @@ document.addEventListener("DOMContentLoaded", () => {
         const restaUsd = Math.max(0, totalDe(p) - otros);
         const exactBs = Math.round(restaUsd * t * 100) / 100;
         x.bs = exactBs;
+        x._bsEditado = true;
         const inp = main.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="bs"]`);
         if (inp) inp.value = String(exactBs).replace(".", ",");
         guardarBorrador();
         refrescarRevision();
+        return;
+      }
+      if (act === "ocrReleer" && capturas[capIdx]) {
+        recEjecutarOcr(capIdx, true);
+        return;
+      }
+      if (act === "ocrAplicar" && borrador) {
+        const u = capturas[capIdx];
+        const meta = u ? capturaMeta.get(u) : null;
+        const datos = (meta && meta.ocr && meta.ocr.datos) || (borrador.datosTextoPago && borrador.datosTextoPago.datos);
+        if (datos) {
+          recAplicarDatosPago(datos, { forzar: true });
+          toast("Datos aplicados al pago.");
+        }
         return;
       }
     }
@@ -608,9 +985,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!["menos", "mas", "quitar", "add", "pago", "qpago", "descartar", "guardar", "verCap", "qCap"].includes(a)) return;
 
     const p = borrador.pedido;
-    if (a === "verCap") { const u = capturas[+b.dataset.k]; if (u) mostrarFoto(u); return; }
+    if (a === "verCap") { const u = capturas[+b.dataset.k]; if (u) mostrarFoto(u, { infoHTML: recVisorInfoHTML(u) }); return; }
     if (a === "qCap") {
-      capturas.splice(+b.dataset.k, 1);
+      const u = capturas.splice(+b.dataset.k, 1)[0];
+      if (u) {
+        capturaMeta.delete(u);
+        if (u.startsWith("blob:")) URL.revokeObjectURL(u);
+      }
       if (capIdx >= capturas.length) capIdx = Math.max(0, capturas.length - 1);
       pintar();
       return;
@@ -665,6 +1046,7 @@ document.addEventListener("DOMContentLoaded", () => {
         el.classList.toggle("ok", /^\d{6}$/.test(x.ref));
       } else {
         x[f] = el.value;
+        if (f === "bs") x._bsEditado = true;
         if (f === "banco") {
           const card = el.closest("[data-pago-card]");
           card?.querySelectorAll("[data-rec='setBanco']").forEach(c => {
@@ -813,4 +1195,19 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recMiniItems { display:flex; flex-wrap:wrap; gap:6px; }
   .recItemPill { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:.8rem; }
   .recSecBody { padding:0 12px 12px; display:grid; gap:10px; border-top:1px dashed var(--line); padding-top:10px; }
+  .recOcrBox { border:1.5px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:7px; background:var(--bg); font-size:.84rem; }
+  .recOcrBox.loading { background:var(--warnbg); border-color:#F2B705; font-weight:700; }
+  .recOcrBox.ok { border-color:var(--ok); background:var(--okbg); }
+  .recOcrBox.bad { border-color:var(--bad); background:var(--badbg); }
+  .recOcrBox.warn { border-color:#F2B705; background:var(--warnbg); }
+  .recOcrHead { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .recOcrEstado { font-weight:800; font-size:.88rem; }
+  .recOcrEstado.ok { color:var(--ok); }
+  .recOcrEstado.bad { color:var(--bad); }
+  .recOcrEstado.warn { color:var(--fg); }
+  .recOcrChips { display:flex; flex-wrap:wrap; gap:6px; }
+  .recOcrChip { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:.8rem; }
+  .recOcrQuote { background:var(--surface); border-left:3px solid #00a884; padding:6px 9px; border-radius:6px; font-size:.81rem; white-space:pre-wrap; }
+  .recOcrRaw summary { cursor:pointer; font-size:.76rem; color:var(--muted); font-weight:700; }
+  .recOcrRaw pre { margin:6px 0 0; white-space:pre-wrap; word-break:break-word; font-size:.74rem; max-height:140px; overflow:auto; background:var(--surface); padding:8px; border-radius:8px; border:1px solid var(--line); }
 </style>`);

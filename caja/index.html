@@ -177,8 +177,12 @@ textarea { font-weight: 600; resize: vertical; }
 .fotofac img { width: 64px; height: 86px; object-fit: cover; border-radius: 8px; border: 1.5px solid var(--line); }
 .subir { position: relative; overflow: hidden; }
 .subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-#visor { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
-#visor img { max-width: 100%; max-height: calc(100dvh - 110px); border-radius: 10px; background: #fff; object-fit: contain; }
+#visor { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; }
+#visor img { max-width: 100%; max-height: calc(100dvh - 200px); min-height: 140px; border-radius: 10px; background: #fff; object-fit: contain; }
+#visor .visorOcr { width: min(520px, 100%); background: var(--surface); color: var(--fg); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; font-size: .86rem; }
+#visor .visorOcr[hidden] { display: none; }
+#visor .visorOcrChips { display: flex; flex-wrap: wrap; gap: 6px; }
+#visor .visorOcrChip { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-weight: 700; font-size: .82rem; }
 #visor .visorActs { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 /* Buscador táctil para elegir ingredientes sin desplegables largos */
 .pickBtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; font: 700 .95rem var(--body); color: var(--fg); background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; min-width: 0; }
@@ -1541,10 +1545,11 @@ async function verFoto(ruta) {
 }
 const fotoSrcSegura = s => /^(data:image\/(png|jpe?g|webp|gif);base64,|blob:)/i.test(String(s || "")) ? s : "";
 function mostrarFoto(src, opts = {}) {
-  const safe = fotoSrcSegura(src); if (!safe) { toast("Formato de foto no válido."); return; }
+  const safe = fotoSrcSegura(src); if (!safe) { toast("Formato de foto no válido."); return null; }
   const v = document.createElement("div"); v.id = "visor";
+  let accionFn = typeof opts.onAccion === "function" ? opts.onAccion : null;
   const act = opts.accionLabel ? `<button type="button" class="btn brand" data-visor-act="1">${esc(opts.accionLabel)}</button>` : "";
-  v.innerHTML = `<img src="${esc(safe)}" alt="Foto"><div class="visorActs">${act}<button type="button" class="btn ghost" data-visor-cerrar="1">Cerrar</button></div>`;
+  v.innerHTML = `<img src="${esc(safe)}" alt="Foto"><div class="visorOcr"${opts.infoHTML ? "" : " hidden"}>${opts.infoHTML || ""}</div><div class="visorActs">${act}<button type="button" class="btn ghost" data-visor-cerrar="1">Cerrar</button></div>`;
   const cerrar = () => {
     v.remove();
     if (opts.revocar && safe.startsWith("blob:")) URL.revokeObjectURL(safe);
@@ -1552,12 +1557,27 @@ function mostrarFoto(src, opts = {}) {
   v.addEventListener("click", e => {
     if (e.target.closest("[data-visor-act]")) {
       cerrar();
-      if (typeof opts.onAccion === "function") opts.onAccion();
+      if (accionFn) accionFn();
       return;
     }
     if (e.target === v || e.target.closest("[data-visor-cerrar]")) cerrar();
   });
   document.body.appendChild(v);
+  return {
+    el: v,
+    cerrar,
+    setInfo(html) {
+      const box = v.querySelector(".visorOcr");
+      if (!box) return;
+      box.innerHTML = html || "";
+      box.hidden = !html;
+    },
+    setAccion(label, fn) {
+      if (typeof fn === "function") accionFn = fn;
+      const btn = v.querySelector("[data-visor-act]");
+      if (btn && label) btn.textContent = label;
+    },
+  };
 }
 const MAYOR = { g: ["kg", 1000], ml: ["L", 1000] };
 // En qué se puede escribir la cantidad de un ingrediente: su unidad, la mayor (kg, L) y su presentación
@@ -1908,7 +1928,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v73";
+const APP_VERSION = "v74";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

@@ -74,6 +74,7 @@
   let waStreamAbort = null;
   let waStreamTimer = 0;
   let waMediaCache = new Map();
+  let waOcrCache = new Map();
   let waBancos = [];
   let waBancosCargado = false;
   let waBancosCargando = false;
@@ -545,6 +546,43 @@
     if (sendBtn) sendBtn.disabled = waEnviando;
   }
 
+  async function waOcrMedia(mediaPath, esperadoBs = 0) {
+    if (!mediaPath) return null;
+    const hit = waOcrCache.get(mediaPath);
+    if (hit && hit.datos) {
+      const cmp = window.PA_RECIBIR ? PA_RECIBIR.compararPagoConPedido(hit.datos, esperadoBs) : null;
+      return { ok: true, texto: hit.texto, datos: hit.datos, comparacion: cmp };
+    }
+    const res = await waFetch("/api/wa/ocr", {
+      method: "POST",
+      body: JSON.stringify({ mediaPath, esperadoBs: Number(esperadoBs) || 0 }),
+    });
+    if (res?.datos) {
+      waOcrCache.set(mediaPath, { texto: res.texto || "", datos: res.datos });
+    }
+    return res;
+  }
+
+  function waVisorOcrHTML(res, esperadoBs) {
+    if (!res || !res.datos) return "";
+    const d = res.datos;
+    const cmp = window.PA_RECIBIR ? PA_RECIBIR.compararPagoConPedido(d, esperadoBs) : res.comparacion;
+    const m = cmp?.montoBs || d.montoBs;
+    const dupHTML = window.PA_RECIBIR?.alertaRefRepetidaHTML ? PA_RECIBIR.alertaRefRepetidaHTML(d.ref, "") : "";
+    let estadoHTML = "";
+    if (cmp) {
+      if (cmp.estado === "coincide") estadoHTML = `<div class="msg ok" style="margin:0">✅ Monto coincide exacto (${fbs(cmp.montoBs)})</div>`;
+      else if (cmp.estado === "falta") estadoHTML = `<div class="msg bad" style="margin:0">❌ No coincide · Leyó ${fbs(cmp.montoBs)} y faltan ${fbs(Math.abs(cmp.diferenciaBs))}</div>`;
+      else if (cmp.estado === "sobra") estadoHTML = `<div class="msg w" style="margin:0">⚠️ Pagó de más · Leyó ${fbs(cmp.montoBs)} (+${fbs(cmp.diferenciaBs)})</div>`;
+      else if (cmp.estado === "sin_monto") estadoHTML = `<div class="msg w" style="margin:0">⚠️ No se detectó el monto — verifica en la imagen</div>`;
+    }
+    return `${dupHTML}${estadoHTML}<div class="visorOcrChips">
+      <span class="visorOcrChip">Ref: ${d.ref ? esc(d.ref) : "—"}</span>
+      <span class="visorOcrChip">Monto: ${m ? fbs(m) : "—"}</span>
+      <span class="visorOcrChip">Banco: ${d.banco ? esc(d.banco) : "—"}</span>
+    </div>`;
+  }
+
   // ---------- 7. Estado de pedido y carga inteligente ----------
   function waEstadoPedidoChat(jid, msgsOpt) {
     const msgs = msgsOpt || waMsgs.get(jid) || [];
@@ -569,6 +607,17 @@
     const capMsg = [...despues].reverse().find(m => m.direccion === "in" && m.tipo === "image" && m.media_path) || null;
     const envioPago = despues.some(m => m.direccion === "out" && /Pago M[oó]vil|27853152/i.test(m.texto || ""));
     if (capMsg) return { estado: "capture_recibido", orderMsg, parsed, capMsg, totUsd, totBs };
+
+    if (window.PA_RECIBIR && PA_RECIBIR.extraerDatosPagoTexto) {
+      const refMsgs = [...despues].reverse().filter(m => m.direccion === "in" && m.tipo === "text" && m.texto && !/ID de venta/i.test(m.texto));
+      for (const rm of refMsgs) {
+        const d = PA_RECIBIR.extraerDatosPagoTexto(rm.texto);
+        if (d && d.ref) {
+          return { estado: "ref_recibida", orderMsg, parsed, refMsg: rm, refDatos: d, totUsd, totBs };
+        }
+      }
+    }
+
     if (/(efectivo|punto)/i.test(parsed.pago || "")) return { estado: "cobrar_entrega", orderMsg, parsed, totUsd, totBs };
     if (envioPago) return { estado: "esperando_pago", orderMsg, parsed, totUsd, totBs };
     return { estado: "falta_cobrar", orderMsg, parsed, totUsd, totBs };
@@ -583,6 +632,7 @@
     const est = waMsgs.has(c.jid) ? waEstadoPedidoChat(c.jid, waMsgs.get(c.jid)) : null;
     if (est) {
       if (est.estado === "capture_recibido") return `<i class="waTag ok">Mandó capture</i> `;
+      if (est.estado === "ref_recibida") return `<i class="waTag ok">Ref. ${esc(est.refDatos.ref)}</i> `;
       if (est.estado === "esperando_pago") return `<i class="waTag info">Esperando capture</i> `;
       if (est.estado === "falta_cobrar") return `<i class="waTag warn">Falta cobrar</i> `;
       if (est.estado === "cobrar_entrega") return `<i class="waTag warn">Por pasar</i> `;
@@ -599,7 +649,15 @@
       let cached = waMediaCache.get(img);
       if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
       if (cached && cached !== "loading" && cached !== "err") {
-        capturas.push(URL.createObjectURL(await (await fetch(cached)).blob()));
+        const blobUrl = URL.createObjectURL(await (await fetch(cached)).blob());
+        capturas.push(blobUrl);
+        if (window.PA_RECIBIR && PA_RECIBIR.registrarCapturaMeta) {
+          const ocrHit = waOcrCache.get(img);
+          PA_RECIBIR.registrarCapturaMeta(blobUrl, {
+            mediaPath: img,
+            ocr: ocrHit ? { cargando: false, texto: ocrHit.texto, datos: ocrHit.datos } : null,
+          });
+        }
         if (window.PA_RECIBIR) PA_RECIBIR.reanudar();
         else pintar();
       }
@@ -613,20 +671,28 @@
     }
   }
 
-  async function waCargarPedidoDeChat(textoPedido, jid, mediaExtra) {
+  async function waCargarPedidoDeChat(textoPedido, jid, mediaExtra, datosTextoPago) {
     const ch = waChats.find(x => x.jid === jid);
     const msgs = waMsgs.get(jid) || [];
     capturas.forEach(u => u.startsWith("blob:") && URL.revokeObjectURL(u));
     capturas = [];
 
-    const imgs = mediaExtra ? [mediaExtra] : msgs.filter(m => m.direccion === "in" && m.tipo === "image" && m.media_path).slice(-2).map(m => m.media_path);
+    const imgs = mediaExtra ? [mediaExtra] : (datosTextoPago ? [] : msgs.filter(m => m.direccion === "in" && m.tipo === "image" && m.media_path).slice(-2).map(m => m.media_path));
     for (const img of imgs) {
       let cached = waMediaCache.get(img);
       if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
       if (cached && cached !== "loading" && cached !== "err") {
         try {
           const blob = await (await fetch(cached)).blob();
-          capturas.push(URL.createObjectURL(blob));
+          const blobUrl = URL.createObjectURL(blob);
+          capturas.push(blobUrl);
+          if (window.PA_RECIBIR && PA_RECIBIR.registrarCapturaMeta) {
+            const ocrHit = waOcrCache.get(img);
+            PA_RECIBIR.registrarCapturaMeta(blobUrl, {
+              mediaPath: img,
+              ocr: ocrHit ? { cargando: false, texto: ocrHit.texto, datos: ocrHit.datos } : null,
+            });
+          }
         } catch (_) {}
       }
     }
@@ -644,8 +710,12 @@
           if (!borrador.pedido.delivery) borrador.pedido.delivery = waDeliveryDeKm(waKmLocal(lat, lng));
         }
         borrador.waJid = jid;
+        if (datosTextoPago) borrador.datosTextoPago = datosTextoPago;
         guardarBorrador();
         pintar();
+        if (datosTextoPago?.datos && window.PA_RECIBIR?.aplicarDatosPago) {
+          PA_RECIBIR.aplicarDatosPago(datosTextoPago.datos, { forzar: true });
+        }
       }
       return;
     }
@@ -663,8 +733,12 @@
     abrirBorrador(p, "nuevo");
     if (borrador) {
       borrador.waJid = jid;
+      if (datosTextoPago) borrador.datosTextoPago = datosTextoPago;
       guardarBorrador();
       pintar();
+      if (datosTextoPago?.datos && window.PA_RECIBIR?.aplicarDatosPago) {
+        PA_RECIBIR.aplicarDatosPago(datosTextoPago.datos, { forzar: true });
+      }
     }
   }
 
@@ -746,6 +820,19 @@
       </div>`;
     }
 
+    if (estado === "ref_recibida") {
+      const d = estChat.refDatos || {};
+      const cmp = window.PA_RECIBIR?.compararPagoConPedido ? PA_RECIBIR.compararPagoConPedido(d, totBs) : null;
+      const cmpTxt = cmp && cmp.montoBs
+        ? (cmp.estado === "coincide" ? ` · ${fbs(cmp.montoBs)} ✅` : cmp.estado === "falta" ? ` · ${fbs(cmp.montoBs)} (faltan ${fbs(Math.abs(cmp.diferenciaBs))})` : ` · ${fbs(cmp.montoBs)}`)
+        : "";
+      return `<div class="waPedCard ok">
+        <div class="waPedTop"><b>Pedido · ${esc(parsed.id || "Web")} (${parsed.items.length} ítem${parsed.items.length > 1 ? "s" : ""})</b><b>${esc(totLinea)}</b></div>
+        <span class="waPedSub ok">🟢 Ref. recibida: ${esc(d.ref)}${d.banco ? ` · ${esc(d.banco)}` : ""}${esc(cmpTxt)}</span>
+        <button class="btn brand" data-wa="usarRef" data-mid="${estChat.refMsg.id}">✅ Confirmar pago (Ref. ${esc(d.ref)})</button>
+      </div>`;
+    }
+
     if (estado === "cobrar_entrega") {
       return `<div class="waPedCard">
         <div class="waPedTop"><b>Pedido · ${esc(parsed.id || "Web")} (${parsed.items.length} ítem${parsed.items.length > 1 ? "s" : ""})</b><b>${esc(totLinea)}</b></div>
@@ -807,11 +894,18 @@
       }
       const ack = m.direccion === "out" ? `<i class="waAck${m.estado === "read" ? " leido" : ""}">${m.estado === "delivered" || m.estado === "read" ? "✓✓" : "✓"}</i>` : "";
       const pedCard = parsed && parsed.items.length ? waPedCardHTML(m, parsed, estChat) : "";
+      let refBtn = "";
+      if (hayPendiente && m.direccion === "in" && m.tipo === "text" && !esPed && m.texto && window.PA_RECIBIR?.extraerDatosPagoTexto) {
+        const dRef = PA_RECIBIR.extraerDatosPagoTexto(m.texto);
+        if (dRef && dRef.ref) {
+          refBtn = `<button class="waUseBtn ok" data-wa="usarRef" data-mid="${m.id}">✅ Confirmar pago con Ref. ${esc(dRef.ref)}${dRef.montoBs ? ` (${fbs(dRef.montoBs)})` : ""}</button>`;
+        }
+      }
       return `<div class="waRow ${m.direccion}">
         <div class="waBubble">
           ${mediaHTML}${locHTML}
           ${m.texto ? `<div class="waMsgTxt">${esc(m.texto)}</div>` : ""}
-          ${pedCard}
+          ${pedCard}${refBtn}
           <div class="waMeta">${esc(waHora(m.creado))}${ack}</div>
         </div>
       </div>`;
@@ -1115,6 +1209,19 @@
       await waUsarCaptureInteligente(b.dataset.img);
       return;
     }
+    if (a === "usarRef") {
+      const msgs = waMsgs.get(waActivoJid) || [];
+      const rm = msgs.find(x => String(x.id) === b.dataset.mid);
+      const datos = rm && window.PA_RECIBIR?.extraerDatosPagoTexto ? PA_RECIBIR.extraerDatosPagoTexto(rm.texto) : null;
+      const est = waEstadoPedidoChat(waActivoJid, msgs);
+      const datosTxt = { texto: rm?.texto || "", datos: datos || {} };
+      if (est && est.estado !== "en_caja" && est.orderMsg) {
+        await waCargarPedidoDeChat(est.orderMsg.texto, waActivoJid, null, datosTxt);
+      } else {
+        await waCargarPedidoDeChat("", waActivoJid, null, datosTxt);
+      }
+      return;
+    }
     if (a === "zoom") {
       const img = b.dataset.img;
       const u = waMediaCache.get(img);
@@ -1122,10 +1229,24 @@
         if (b.dataset.dir === "in") {
           const est = waEstadoPedidoChat(waActivoJid);
           const hayPendiente = !!(est && est.estado !== "en_caja");
-          mostrarFoto(u, {
+          const espBs = est?.totBs || 0;
+          const visor = mostrarFoto(u, {
+            infoHTML: `<div style="font-weight:700">🔎 Leyendo datos y monto del capture (OCR)…</div>`,
             accionLabel: hayPendiente ? "✅ Validar pago con este capture" : "📎 Usar como capture",
             onAccion: () => waUsarCaptureInteligente(img),
           });
+          if (visor) {
+            waOcrMedia(img, espBs).then(res => {
+              if (!visor.el.isConnected) return;
+              visor.setInfo(waVisorOcrHTML(res, espBs) || `<div class="note">No se pudo leer texto en la imagen.</div>`);
+              if (res?.datos?.ref) {
+                visor.setAccion(hayPendiente ? `✅ Validar con Ref. ${res.datos.ref}` : `📎 Usar capture (Ref. ${res.datos.ref})`);
+              }
+            }).catch(err => {
+              if (!visor.el.isConnected) return;
+              visor.setInfo(`<div class="msg w" style="margin:0">⚠️ ${esc(err.message || "No se pudo ejecutar OCR.")}</div>`);
+            });
+          }
         } else {
           mostrarFoto(u);
         }
@@ -1357,6 +1478,7 @@
     .waImgWrap { display:grid; gap:6px; }
     .waImgWrap img { max-width:230px; max-height:230px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
     .waUseBtn { border:0; border-radius:10px; padding:7px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
+    .waUseBtn.ok { background:var(--okbg); color:var(--ok); border:1px solid var(--ok); }
     .waLoc { background:rgba(0,0,0,.08); border-radius:10px; padding:8px; display:grid; gap:3px; font-size:.84rem; }
     .waPedCard { background:rgba(242,183,5,.14); border:1.5px solid #F2B705; border-radius:12px; padding:10px; display:grid; gap:7px; font-size:.84rem; }
     .waPedCard.ok { background:var(--okbg); border-color:var(--ok); }

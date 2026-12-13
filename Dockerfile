@@ -1,5 +1,7 @@
 FROM node:20-alpine
 
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-spa imagemagick
+
 WORKDIR /app
 
 # Dependencias del backend

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { crearGestorQrBancos, WA_BANCOS } = require("./qr");
+const { crearModuloOcr, compararPagoConPedido } = require("./ocr");
 
 const EVO_URL = (process.env.EVOLUTION_API_URL || "http://evolution-api:8080").replace(/\/+$/, "");
 const EVO_KEY = (process.env.EVOLUTION_API_KEY || "").trim();
@@ -88,6 +89,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
   const waDir = path.join(dataDir, "wa");
   fs.mkdirSync(waDir, { recursive: true });
   const qrBancos = crearGestorQrBancos(waDir);
+  const ocrMod = crearModuloOcr(waDir);
   const webhookSecret = obtenerWebhookSecret(dataDir);
   const suscriptores = new Set();
   const pfpChecked = new Map();
@@ -592,6 +594,27 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         await qrBancos.guardarQrCustom(body.banco, body.base64, body.mime);
       }
       return sendJson(res, 200, { ok: true, bancos: await qrBancos.listarBancos() });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/ocr") {
+      const body = await readJsonBody(req, 7 * 1024 * 1024);
+      let resOcr;
+      if (body.mediaPath) {
+        resOcr = await ocrMod.leerImagenArchivo(String(body.mediaPath));
+      } else if (body.base64) {
+        resOcr = await ocrMod.leerImagenBase64(body.base64, body.mime);
+      } else {
+        return sendJson(res, 400, { message: "Falta la imagen a analizar." });
+      }
+      const comparacion = compararPagoConPedido(resOcr.datos, Number(body.esperadoBs) || 0);
+      if (comparacion.montoBs) resOcr.datos.montoBs = comparacion.montoBs;
+      return sendJson(res, 200, {
+        ok: true,
+        texto: resOcr.texto,
+        datos: resOcr.datos,
+        comparacion,
+        motor: resOcr.motor,
+      });
     }
 
     if (req.method === "POST" && url.pathname === "/api/wa/vincular") {
