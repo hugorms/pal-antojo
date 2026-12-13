@@ -1,7 +1,7 @@
 // Caja Pa'l Antojo: funciona sin internet y recibe lo que se comparte desde WhatsApp (Android)
-const CACHE = "caja-v71";
+const CACHE = "caja-v72";
 const ARCHIVOS = [
-  "./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "./whatsapp.js", "../menu.js",
+  "./", "./index.html", "./acceso.js", "./personal.js", "./pantallas.js", "./recibir.js", "./whatsapp.js", "../menu.js",
   "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png",
   "../fotos/empanada-real.jpg", "../fotos/pastelitos.jpg", "../fotos/tequenos.jpg", "../fotos/jugos-domo.jpg",
   "../fotos/bebidas.jpg", "../fotos/cafe.jpg", "../fotos/cafe-frio-domo.jpg", "../fotos/postres.jpg",

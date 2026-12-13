@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { crearGestorQrBancos, WA_BANCOS } = require("./qr");
 
 const EVO_URL = (process.env.EVOLUTION_API_URL || "http://evolution-api:8080").replace(/\/+$/, "");
 const EVO_KEY = (process.env.EVOLUTION_API_KEY || "").trim();
@@ -86,6 +87,7 @@ function textoDeMensaje(msg) {
 function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody, sendJson, safeJoin, MIME }) {
   const waDir = path.join(dataDir, "wa");
   fs.mkdirSync(waDir, { recursive: true });
+  const qrBancos = crearGestorQrBancos(waDir);
   const webhookSecret = obtenerWebhookSecret(dataDir);
   const suscriptores = new Set();
   const pfpChecked = new Map();
@@ -372,6 +374,92 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     return { jid: destJid, mensaje: msgRow };
   }
 
+  async function enviarImagenAChat({ jid, telefono, nombre, buffer, mime, fileName, mediaPath, caption, creadoPor, pedidoId }) {
+    const destJid = jidDeTelefono(jid || telefono);
+    const num = normalizarTelefono(destJid);
+    if (!destJid || !num) throw Object.assign(new Error("Teléfono inválido para WhatsApp."), { status: 400 });
+    if (!Buffer.isBuffer(buffer) || !buffer.length) throw Object.assign(new Error("Falta la imagen a enviar."), { status: 400 });
+
+    const capTxt = String(caption || "").trim();
+    const evoRes = await evoFetch(`/message/sendMedia/${encodeURIComponent(EVO_INSTANCE)}`, {
+      method: "POST",
+      body: JSON.stringify({
+        number: destJid.endsWith("@lid") ? destJid : num,
+        mediatype: "image",
+        mimetype: mime || "image/png",
+        caption: capTxt,
+        media: buffer.toString("base64"),
+        fileName: fileName || "imagen.png",
+      }),
+    });
+    const waMsgId = evoRes?.key?.id ? String(evoRes.key.id) : null;
+    const preview = (capTxt || "📷 Imagen").slice(0, 200);
+
+    const client = await pool.connect();
+    let msgRow;
+    try {
+      await client.query("begin");
+      await client.query(
+        `insert into public.wa_chats (jid, telefono, nombre, ultimo_mensaje, ultimo_at, no_leidos, ultimo_pedido_id, actualizado)
+         values ($1, $2, $3, $4, now(), 0, $5, now())
+         on conflict (jid) do update set
+           nombre = case when excluded.nombre <> '' then excluded.nombre else public.wa_chats.nombre end,
+           ultimo_mensaje = excluded.ultimo_mensaje,
+           ultimo_at = now(),
+           no_leidos = 0,
+           ultimo_pedido_id = coalesce($5, public.wa_chats.ultimo_pedido_id),
+           actualizado = now()`,
+        [destJid, num, String(nombre || "").slice(0, 80), preview, pedidoId || null]
+      );
+      const { rows } = await client.query(
+        `insert into public.wa_mensajes (chat_jid, wa_msg_id, direccion, tipo, texto, media_path, estado, creado_por)
+         values ($1, $2, 'out', 'image', $3, $4, 'sent', $5)
+         on conflict (wa_msg_id) do update set texto = excluded.texto, media_path = coalesce(excluded.media_path, public.wa_mensajes.media_path) returning *`,
+        [destJid, waMsgId, capTxt, mediaPath || null, creadoPor || null]
+      );
+      msgRow = rows[0];
+      await client.query("commit");
+    } catch (err) {
+      await client.query("rollback").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    emitir({ tipo: "mensaje", jid: destJid, mensaje: msgRow, fromMe: true });
+    return { jid: destJid, mensaje: msgRow };
+  }
+
+  async function enviarPagoBancoAChat({ jid, telefono, nombre, banco, creadoPor, pedidoId }) {
+    const qr = await qrBancos.obtenerQrBanco(banco);
+    const caption = `Pago Móvil · ${qr.banco.nombre} (${qr.banco.codigo})`;
+    const imgRes = await enviarImagenAChat({
+      jid,
+      telefono,
+      nombre,
+      buffer: qr.buffer,
+      mime: qr.mime,
+      fileName: qr.fileName,
+      mediaPath: qr.mediaPath,
+      caption,
+      creadoPor,
+      pedidoId,
+    });
+    const txtRes = await enviarTextoAChat({
+      jid: imgRes.jid,
+      telefono,
+      nombre,
+      texto: qr.banco.linea,
+      creadoPor,
+      pedidoId,
+    });
+    return {
+      ok: true,
+      jid: txtRes.jid,
+      banco: qr.banco.id,
+      mensajes: [imgRes.mensaje, txtRes.mensaje],
+    };
+  }
+
   async function avisarEstadoSiAuto(eid, estado) {
     try {
       const { rows: cfg } = await pool.query("select estado, avisos_auto from public.wa_config where id = 1");
@@ -472,6 +560,34 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         pedidoId: body.pedidoId || null,
       });
       return sendJson(res, 200, resEnv);
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/enviar-pago") {
+      const body = await readJsonBody(req, 64 * 1024);
+      const resPago = await enviarPagoBancoAChat({
+        jid: body.jid,
+        telefono: body.telefono,
+        nombre: body.nombre,
+        banco: body.banco,
+        creadoPor: user.email,
+        pedidoId: body.pedidoId || null,
+      });
+      return sendJson(res, 200, resPago);
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/wa/bancos") {
+      return sendJson(res, 200, { bancos: await qrBancos.listarBancos() }, { "Cache-Control": "no-store" });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/wa/bancos-qr") {
+      if (!esAdmin) return sendJson(res, 403, { message: "Solo Administración puede configurar los QR de pago." });
+      const body = await readJsonBody(req, 4 * 1024 * 1024);
+      if (body.reset) {
+        await qrBancos.borrarQrCustom(body.banco);
+      } else {
+        await qrBancos.guardarQrCustom(body.banco, body.base64, body.mime);
+      }
+      return sendJson(res, 200, { ok: true, bancos: await qrBancos.listarBancos() });
     }
 
     if (req.method === "POST" && url.pathname === "/api/wa/vincular") {

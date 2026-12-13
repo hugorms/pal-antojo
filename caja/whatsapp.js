@@ -2,9 +2,62 @@
 "use strict";
 
 (function () {
+  // ---------- 1. Constantes y comandos rápidos ----------
   const WA_LOCAL = { lat: 10.0148284, lng: -68.1568891 };
   const WA_DELIV = { base: 1, kmBase: 3, porKm: 0.25, calles: 1.3 };
 
+  const WA_COMANDOS = [
+    {
+      cmd: "/venezuela",
+      aliases: ["/bdv", "/0102", "/vzla"],
+      tipo: "banco",
+      banco: "venezuela",
+      etiqueta: "Banco de Venezuela (0102)",
+      desc: "Envía QR + 27853152 0102 04127468216",
+    },
+    {
+      cmd: "/bancamiga",
+      aliases: ["/bancaamiga", "/ba", "/0172"],
+      tipo: "banco",
+      banco: "bancamiga",
+      etiqueta: "Bancamiga (0172)",
+      desc: "Envía QR + 27853152 0172 04127468217",
+    },
+    {
+      cmd: "/verificado",
+      aliases: ["/ok", "/confirmado"],
+      tipo: "texto",
+      etiqueta: "Pago verificado",
+      desc: "Confirma el pago y avisa que pasó a preparación",
+      texto: "¡Recibido! Ya verificamos tu pago y tu pedido pasó a preparación. 🥟",
+    },
+    {
+      cmd: "/camino",
+      aliases: ["/delivery", "/moto"],
+      tipo: "texto",
+      etiqueta: "Va en camino",
+      desc: "Avisa que el pedido salió con el repartidor",
+      texto: "¡Tu pedido ya salió del local con el repartidor! En minutos llega. 🛵",
+    },
+    {
+      cmd: "/ubicacion",
+      aliases: ["/ubi", "/gps"],
+      tipo: "texto",
+      etiqueta: "Pedir ubicación",
+      desc: "Solicita la ubicación actual o punto de referencia",
+      texto: "¿Nos compartes tu ubicación actual de WhatsApp o punto de referencia para el delivery? 📍",
+    },
+    {
+      cmd: "/menu",
+      aliases: ["/enlace", "/carta"],
+      tipo: "texto",
+      etiqueta: "Enlace del menú",
+      desc: "Envía el enlace para pedir directo",
+      texto: "Aquí tienes nuestro menú para pedir directo: https://palantojo.piramide.com.ve 🥟",
+    },
+  ];
+
+  // ---------- 2. Estado ----------
   let waCfg = { estado: "close", numero: "", avisos_auto: false, instancia: "palantojo", habilitado: false };
   let waChats = [];
   let waMsgs = new Map();
@@ -15,13 +68,22 @@
   let waCargado = false;
   let waCargando = false;
   let waEnviando = false;
+  let waEnviandoPago = "";
   let waQrUrl = "";
   let waQrCargando = false;
   let waStreamAbort = null;
   let waStreamTimer = 0;
   let waMediaCache = new Map();
+  let waBancos = [];
+  let waBancosCargado = false;
+  let waBancosCargando = false;
+  let waDrafts = new Map();
+  let waCmdIdx = 0;
+  let waCmdForzado = false;
 
   const waActivo = () => typeof ES_LOCAL !== "undefined" && !!ES_LOCAL;
+  const waEstaMontado = () => !!document.getElementById("waWrap");
+  const waEnVistaChat = () => tab === "nuevo" && (!borrador || (window.PA_RECIBIR && PA_RECIBIR.estaPausado())) && !waModoManual;
   const waNoLeidos = () => waChats.reduce((a, c) => a + (+c.no_leidos || 0), 0);
 
   function waKmLocal(lat, lng) {
@@ -54,6 +116,7 @@
     return f.toLocaleDateString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short" });
   }
 
+  // ---------- 3. Red y media ----------
   async function waFetch(ruta, opts = {}) {
     const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
     if (!s || !s.access_token) throw new Error("Vuelve a entrar para conectar WhatsApp.");
@@ -74,8 +137,7 @@
     if (!nombre) return null;
     const cur = waMediaCache.get(nombre);
     if (cur && cur !== "loading" && cur !== "err") return cur;
-    if (cur === "loading" && !forzar) return null;
-    if (cur === "err" && !forzar) return null;
+    if ((cur === "loading" || cur === "err") && !forzar) return null;
     waMediaCache.set(nombre, "loading");
     try {
       const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
@@ -93,8 +155,27 @@
     } catch (_) {
       waMediaCache.set(nombre, "err");
       setTimeout(() => { if (waMediaCache.get(nombre) === "err") waMediaCache.delete(nombre); }, 4000);
-      if (tab === "nuevo" && !borrador && !waEscribiendo()) pintar();
       return null;
+    }
+  }
+
+  async function waCargarBancos(forzar) {
+    if (!waActivo() || waBancosCargando || (waBancosCargado && !forzar)) return;
+    waBancosCargando = true;
+    try {
+      const d = await waFetch("/api/wa/bancos");
+      if (Array.isArray(d?.bancos)) {
+        waBancos = d.bancos;
+        waBancos.forEach(b => { if (b.mediaPath) waCargarMedia(b.mediaPath, !!forzar); });
+      }
+      waBancosCargado = true;
+      if (tab === "ajustes") {
+        const box = document.getElementById("waBancosAjustes");
+        if (box) box.innerHTML = waBancosTarjetasHTML();
+      }
+    } catch (_) {
+    } finally {
+      waBancosCargando = false;
     }
   }
 
@@ -113,7 +194,10 @@
         waSeleccionarChat(waChats[0].jid, true);
       }
       pintarTabs();
-      if (tab === "nuevo" && !borrador && !waModoManual && !waEscribiendo()) pintar();
+      if (waEnVistaChat()) {
+        if (waEstaMontado()) waActualizarLista();
+        else pintar();
+      }
     } catch (e) {
       if (!silencioso) toast(e.message);
     } finally {
@@ -122,12 +206,27 @@
   }
 
   async function waSeleccionarChat(jid, sinPintar) {
+    if (waActivoJid && waActivoJid !== jid) {
+      const txt = $("#waTxt");
+      if (txt) waDrafts.set(waActivoJid, txt.value);
+    }
     waActivoJid = jid || "";
+    waCmdForzado = false;
+    waCmdIdx = 0;
     try { sessionStorage.setItem("pa.wa.jid", waActivoJid); } catch (_) {}
-    if (!jid) { if (!sinPintar) pintar(); return; }
+    if (!jid) {
+      if (!sinPintar) {
+        if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ cambioChat: true }); }
+        else pintar();
+      }
+      return;
+    }
     const ch = waChats.find(x => x.jid === jid);
     if (ch) ch.no_leidos = 0;
-    if (!sinPintar) pintar();
+    if (!sinPintar) {
+      if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ cambioChat: true, forzarAbajo: true }); }
+      else pintar();
+    }
     try {
       const d = await waFetch(`/api/wa/mensajes?jid=${encodeURIComponent(jid)}&leer=1`);
       if (Array.isArray(d?.mensajes)) {
@@ -135,27 +234,39 @@
         d.mensajes.forEach(m => { if (m.media_path) waCargarMedia(m.media_path); });
       }
       pintarTabs();
-      if (tab === "nuevo" && !borrador && !waModoManual) {
-        pintar();
-        waBajarScroll();
+      if (waEnVistaChat() && waActivoJid === jid) {
+        if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ soloMensajes: true, forzarAbajo: true }); }
+        else { pintar(); waBajarScroll(true); }
       }
     } catch (e) {
       toast(e.message);
     }
   }
 
-  function waBajarScroll() {
+  // ---------- 4. Scroll inteligente ----------
+  function waCercaDeAbajo() {
+    const el = $("#waMsgsScroll");
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }
+
+  function waBajarScroll(instantaneo) {
     requestAnimationFrame(() => {
       const el = $("#waMsgsScroll");
-      if (el) el.scrollTop = el.scrollHeight;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior: instantaneo ? "auto" : "smooth" });
+      }
+      const btn = $("#waNuevosBtn");
+      if (btn) btn.hidden = true;
     });
   }
 
-  const waEscribiendo = () => {
-    const a = document.activeElement;
-    return !!(a && (a.id === "waTxt" || a.id === "waBuscar"));
-  };
+  function waMostrarBotonNuevos(mostrar) {
+    const btn = $("#waNuevosBtn");
+    if (btn) btn.hidden = !mostrar;
+  }
 
+  // ---------- 5. SSE Tiempo real ----------
   function waConectarStream() {
     if (!waActivo() || waStreamAbort) return;
     clearTimeout(waStreamTimer);
@@ -190,6 +301,16 @@
     })();
   }
 
+  function waAgregarMensajeLocal(jid, m) {
+    if (!waMsgs.has(jid)) waMsgs.set(jid, []);
+    const lista = waMsgs.get(jid);
+    const existe = lista.some(x => (m.wa_msg_id && x.wa_msg_id === m.wa_msg_id) || (m.id && x.id === m.id));
+    if (!existe) {
+      lista.push(m);
+      if (m.media_path) waCargarMedia(m.media_path);
+    }
+  }
+
   function waProcesarEvento(ev) {
     if (!ev || !ev.tipo) return;
     if (ev.tipo === "hola") {
@@ -202,13 +323,23 @@
       if (ev.qr_base64 !== undefined) waQrUrl = ev.qr_base64 || "";
       if (ev.numero) waCfg.numero = ev.numero;
       if (ev.estado === "open") waCargarChats(true);
-      if ((tab === "nuevo" && !borrador && !waModoManual) || tab === "ajustes") pintar();
+      if (waEnVistaChat()) {
+        if (waEstaMontado()) waActualizarLista();
+        else pintar();
+      } else if (tab === "ajustes") {
+        pintar();
+      }
       return;
     }
     if (ev.tipo === "ack" && ev.jid && waMsgs.has(ev.jid)) {
       const lista = waMsgs.get(ev.jid);
       const m = lista.find(x => x.wa_msg_id === ev.wa_msg_id);
-      if (m) { m.estado = ev.estado; if (tab === "nuevo" && waActivoJid === ev.jid && !borrador && !waEscribiendo()) pintar(); }
+      if (m) {
+        m.estado = ev.estado;
+        if (waEnVistaChat() && waActivoJid === ev.jid && waEstaMontado()) {
+          waActualizarChat({ soloMensajes: true, mantenerScroll: true });
+        }
+      }
       return;
     }
     if (ev.tipo === "avatar" && ev.jid) {
@@ -216,85 +347,205 @@
       if (ch) {
         ch.foto_path = ev.foto_path || null;
         if (ch.foto_path) waCargarMedia(ch.foto_path);
-        if (tab === "nuevo" && !borrador && !waModoManual && !waEscribiendo()) pintar();
+        if (waEnVistaChat() && waEstaMontado()) waActualizarLista();
       }
       return;
     }
     if (ev.tipo === "vinculado" && ev.jid) {
       const ch = waChats.find(x => x.jid === ev.jid);
       if (ch) ch.ultimo_pedido_id = ev.pedidoId;
-      if (tab === "nuevo" && !borrador && !waModoManual && !waEscribiendo()) pintar();
+      if (waEnVistaChat() && waEstaMontado()) {
+        waActualizarLista();
+        if (waActivoJid === ev.jid) waActualizarChat({ soloHeader: true });
+      }
       return;
     }
     if (ev.tipo === "mensaje" && ev.mensaje) {
       const m = ev.mensaje, jid = ev.jid;
+      const preview = m.texto || (m.tipo === "image" ? "📷 Imagen" : m.tipo === "audio" ? "🎤 Nota de voz" : "Mensaje");
       let ch = waChats.find(x => x.jid === jid);
       if (!ch) {
-        ch = { jid, telefono: jid.split("@")[0], nombre: ev.nombre || "", ultimo_mensaje: m.texto, ultimo_at: m.creado, no_leidos: 0 };
+        ch = { jid, telefono: jid.split("@")[0], nombre: ev.nombre || "", ultimo_mensaje: preview, ultimo_at: m.creado, no_leidos: 0 };
         waChats.unshift(ch);
       } else {
         if (ev.nombre) ch.nombre = ev.nombre;
-        ch.ultimo_mensaje = m.texto;
+        ch.ultimo_mensaje = preview;
         ch.ultimo_at = m.creado;
         waChats = [ch, ...waChats.filter(x => x.jid !== jid)];
       }
-      if (!ev.fromMe && (tab !== "nuevo" || waActivoJid !== jid || borrador)) {
+      const chatAbierto = waEnVistaChat() && waActivoJid === jid;
+      if (!ev.fromMe && !chatAbierto) {
         ch.no_leidos = (+ch.no_leidos || 0) + 1;
         if (typeof avisar === "function") avisar();
-      } else if (tab === "nuevo" && waActivoJid === jid && !borrador && !ev.fromMe) {
+      } else if (chatAbierto && !ev.fromMe) {
         waFetch("/api/wa/leer", { method: "POST", body: JSON.stringify({ jid }) }).catch(() => {});
       }
-      if (waMsgs.has(jid)) {
-        const lista = waMsgs.get(jid);
-        if (!lista.some(x => (m.wa_msg_id && x.wa_msg_id === m.wa_msg_id) || x.id === m.id)) {
-          lista.push(m);
-          if (m.media_path) waCargarMedia(m.media_path);
-        }
+      if (waMsgs.has(jid) || chatAbierto) {
+        waAgregarMensajeLocal(jid, m);
       }
       pintarTabs();
-      if (tab === "nuevo" && !borrador && !waModoManual) {
-        if (!waEscribiendo()) {
-          pintar();
-          if (waActivoJid === jid) waBajarScroll();
+      if (waEnVistaChat()) {
+        if (waEstaMontado()) {
+          waActualizarLista();
+          if (waActivoJid === jid) {
+            const estabaAbajo = ev.fromMe || waCercaDeAbajo();
+            waActualizarChat({ soloMensajes: true, forzarAbajo: estabaAbajo, mantenerScroll: !estabaAbajo });
+            if (!estabaAbajo && !ev.fromMe) waMostrarBotonNuevos(true);
+          }
         } else {
-          // Si está escribiendo, solo refrescar lista lateral + burbujas sin tocar el textarea
-          waCargarChats(true);
+          pintar();
         }
       }
     }
   }
 
-  async function waEnviar(texto) {
+  // ---------- 6. Comandos slash y envío ----------
+  function waBuscarComandoExacto(raw) {
+    const q = String(raw || "").trim().toLowerCase();
+    if (!q.startsWith("/")) return null;
+    return WA_COMANDOS.find(c => c.cmd === q || c.aliases.includes(q)) || null;
+  }
+
+  function waCoincidirComandos(raw) {
+    const val = String(raw || "");
+    if (!val.startsWith("/") && !waCmdForzado) return [];
+    const q = val.trim().toLowerCase();
+    if (q === "/" || (!q && waCmdForzado)) return WA_COMANDOS;
+    return WA_COMANDOS.filter(c => {
+      if (c.cmd.includes(q)) return true;
+      if (c.aliases.some(a => a.includes(q))) return true;
+      if (norm(c.etiqueta).includes(norm(q.slice(1)))) return true;
+      return false;
+    });
+  }
+
+  function waRenderCmdMenu() {
+    const menu = $("#waCmdMenu");
+    const txt = $("#waTxt");
+    if (!menu || !txt) return;
+    const lista = waCoincidirComandos(txt.value);
+    if (!lista.length || (!txt.value.startsWith("/") && !waCmdForzado)) {
+      menu.hidden = true;
+      menu.innerHTML = "";
+      return;
+    }
+    if (waCmdIdx >= lista.length) waCmdIdx = 0;
+    if (waCmdIdx < 0) waCmdIdx = lista.length - 1;
+    menu.hidden = false;
+    menu.innerHTML = lista.map((c, idx) => `
+      <button type="button" class="waCmdItem${idx === waCmdIdx ? " on" : ""}" data-wa="ejCmd" data-cmd="${esc(c.cmd)}">
+        <span class="waCmdTop"><b>${esc(c.cmd)}</b><small>${esc(c.etiqueta)}</small></span>
+        <span class="waCmdDesc">${esc(c.desc)}</span>
+      </button>`).join("");
+  }
+
+  function waEjecutarComando(cmd) {
+    if (!cmd) return;
+    const txt = $("#waTxt");
+    if (txt) {
+      txt.value = "";
+      txt.style.height = "40px";
+    }
+    if (waActivoJid) waDrafts.delete(waActivoJid);
+    waCmdForzado = false;
+    waCmdIdx = 0;
+    waRenderCmdMenu();
+    if (cmd.tipo === "banco") {
+      waEnviarPagoBanco(cmd.banco);
+    } else {
+      waEnviar(cmd.texto);
+    }
+  }
+
+  async function waEnviarPagoBanco(bancoId) {
     const jid = waActivoJid;
     if (!jid || waEnviando) return;
-    const msg = String(texto ?? ($("#waTxt")?.value || "")).trim();
-    if (!msg) return;
     waEnviando = true;
+    waEnviandoPago = bancoId;
+    waActualizarComposerEstado();
     const ch = waChats.find(x => x.jid === jid);
-    const prev = $("#waTxt")?.value || "";
-    if ($("#waTxt")) $("#waTxt").value = "";
     try {
-      const res = await waFetch("/api/wa/enviar", {
+      const res = await waFetch("/api/wa/enviar-pago", {
         method: "POST",
-        body: JSON.stringify({ jid, nombre: ch?.nombre || "", texto: msg }),
+        body: JSON.stringify({ jid, nombre: ch?.nombre || "", banco: bancoId }),
       });
-      if (res?.mensaje) waProcesarEvento({ tipo: "mensaje", jid, mensaje: res.mensaje, fromMe: true });
-      waBajarScroll();
+      if (Array.isArray(res?.mensajes)) {
+        res.mensajes.forEach(m => waProcesarEvento({ tipo: "mensaje", jid, mensaje: m, fromMe: true }));
+      }
+      waBajarScroll(false);
+      toast(bancoId === "venezuela" ? "Enviado Pago Móvil Venezuela + QR" : "Enviado Pago Móvil Bancamiga + QR");
     } catch (e) {
-      if ($("#waTxt")) $("#waTxt").value = prev;
       toast(e.message);
     } finally {
       waEnviando = false;
+      waEnviandoPago = "";
+      waActualizarComposerEstado();
     }
   }
 
+  async function waEnviar(textoOpcional) {
+    const jid = waActivoJid;
+    if (!jid || waEnviando) return;
+    const txtEl = $("#waTxt");
+    const msgRaw = String(textoOpcional ?? (txtEl ? txtEl.value : "")).trim();
+    if (!msgRaw) return;
+
+    const cmdExacto = waBuscarComandoExacto(msgRaw);
+    if (cmdExacto) {
+      waEjecutarComando(cmdExacto);
+      return;
+    }
+
+    waEnviando = true;
+    waActualizarComposerEstado();
+    const ch = waChats.find(x => x.jid === jid);
+    const usarInput = textoOpcional === undefined;
+    const prev = txtEl ? txtEl.value : "";
+    if (usarInput && txtEl) {
+      txtEl.value = "";
+      txtEl.style.height = "40px";
+      waDrafts.delete(jid);
+      waCmdForzado = false;
+      waRenderCmdMenu();
+    }
+    try {
+      const res = await waFetch("/api/wa/enviar", {
+        method: "POST",
+        body: JSON.stringify({ jid, nombre: ch?.nombre || "", texto: msgRaw }),
+      });
+      if (res?.mensaje) waProcesarEvento({ tipo: "mensaje", jid, mensaje: res.mensaje, fromMe: true });
+      waBajarScroll(false);
+    } catch (e) {
+      if (usarInput && txtEl) {
+        txtEl.value = prev;
+        waDrafts.set(jid, prev);
+      }
+      toast(e.message);
+    } finally {
+      waEnviando = false;
+      waActualizarComposerEstado();
+    }
+  }
+
+  function waActualizarComposerEstado() {
+    document.querySelectorAll("[data-wa='enviarBanco']").forEach(btn => {
+      const bid = btn.dataset.banco;
+      btn.disabled = waEnviando;
+      btn.textContent = waEnviandoPago === bid
+        ? "Enviando QR…"
+        : (bid === "venezuela" ? "🏦 Venezuela + QR" : "🏦 Bancamiga + QR");
+    });
+    const sendBtn = $("#waBtnEnviar");
+    if (sendBtn) sendBtn.disabled = waEnviando;
+  }
+
+  // ---------- 7. Cargar pedido desde chat ----------
   async function waCargarPedidoDeChat(textoPedido, jid, mediaExtra) {
     const ch = waChats.find(x => x.jid === jid);
     const msgs = waMsgs.get(jid) || [];
     capturas.forEach(u => u.startsWith("blob:") && URL.revokeObjectURL(u));
     capturas = [];
 
-    // Busca imágenes recientes del cliente en este chat (o la imagen específica tocada) para adjuntar como capture
     const imgs = mediaExtra ? [mediaExtra] : msgs.filter(m => m.direccion === "in" && m.tipo === "image" && m.media_path).slice(-2).map(m => m.media_path);
     for (const img of imgs) {
       let cached = waMediaCache.get(img);
@@ -307,7 +558,6 @@
       }
     }
 
-    // Busca última ubicación GPS enviada en el chat
     const locMsg = [...msgs].reverse().find(m => m.ubicacion && Number.isFinite(+m.ubicacion.lat));
 
     if (textoPedido && /ID de venta/i.test(textoPedido)) {
@@ -327,11 +577,10 @@
       return;
     }
 
-    // Pedido armado a mano desde el chat del cliente
     const p = pedidoVacio("enlace");
     p.cliente = ch?.nombre || "";
     p.telefono = ch ? waTelCorto(ch.telefono) : "";
-    p.entrega = locMsg ? "Delivery" : "Delivery";
+    p.entrega = "Delivery";
     if (locMsg) {
       const { lat, lng } = locMsg.ubicacion;
       p.ubicacion = `https://maps.google.com/?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
@@ -346,19 +595,7 @@
     }
   }
 
-  function waChipsRapidos() {
-    const t = tasaHoy();
-    const msgPago = t
-      ? `Nuestros datos de Pago Móvil (tasa ${String(t.toFixed(2)).replace(".", ",")} Bs/$): envíanos el capture apenas realices el pago para confirmar tu pedido.`
-      : `Envíanos por favor el capture de tu Pago Móvil y los últimos 6 dígitos de la referencia.`;
-    return [
-      ["Datos Pago Móvil", msgPago],
-      ["Pago verificado ✓", "¡Recibido! Ya verificamos tu pago y tu pedido pasó a preparación. 🥟"],
-      ["Va en camino 🛵", "¡Tu pedido ya salió del local con el repartidor! En minutos llega. 🛵"],
-      ["Pedir ubicación 📍", "¿Nos compartes tu ubicación actual de WhatsApp o punto de referencia para el delivery?"],
-    ];
-  }
-
+  // ---------- 8. Renderizado quirúrgico del DOM ----------
   function waEstadoChip() {
     if (!waCfg.habilitado) return `<span class="pill">Sin API Evolution</span>`;
     if (waCfg.estado === "open") return `<span class="pill g">WhatsApp conectado</span>`;
@@ -375,10 +612,191 @@
     return `<span class="waAv">${esc(ini)}${fp ? `<img data-wa-img="${esc(fp)}" src="${esc(src)}"${src ? "" : " hidden"} alt="" onerror="this.hidden=true">` : ""}</span>`;
   }
 
+  function waListaFiltrada() {
+    const q = norm(waBuscar);
+    return waChats.filter(c => {
+      if (waFiltro === "noleidos" && !(+c.no_leidos > 0)) return false;
+      if (waFiltro === "pedidos" && !c.ultimo_pedido_id && !/ID de venta/i.test(c.ultimo_mensaje || "")) return false;
+      if (!q) return true;
+      return norm(`${c.nombre} ${c.telefono} ${waTelCorto(c.telefono)} ${c.ultimo_mensaje} ${c.ultimo_pedido_id || ""}`).includes(q);
+    });
+  }
+
+  function waListaItemsHTML() {
+    const lista = waListaFiltrada();
+    if (!lista.length) {
+      return `<div class="waVacioLista"><p class="note">${waCfg.estado === "open" ? "No hay chats todavía. Cuando te escriban por WhatsApp aparecerán aquí en tiempo real." : "Conecta tu WhatsApp Business en <b>Ajustes › WhatsApp Web</b> escaneando el QR."}</p>${esAdmin() && waCfg.estado !== "open" ? `<button class="btn brand" data-wa="irQr">Conectar WhatsApp (QR)</button>` : ""}</div>`;
+    }
+    return lista.map(c => {
+      const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
+      const nom = c.nombre || waTelCorto(c.telefono) || "Cliente";
+      const sinLeer = +c.no_leidos > 0;
+      return `<button class="waChatItem${c.jid === waActivoJid ? " on" : ""}${sinLeer ? " unread" : ""}" data-wa="abrir" data-jid="${esc(c.jid)}">
+        ${waAvatarHTML(c)}
+        <span class="waChatMid">
+          <b><span>${esc(nom)}</span><small>${esc(waHora(c.ultimo_at))}</small></b>
+          <span class="waPrev">${p ? `<i class="waTag">${esc(p.estado === "entregado" ? "Entregado" : p.estado === "listo" ? "Listo" : "En caja")}</i> ` : ""}${esc(c.ultimo_mensaje || "Sin mensajes")}</span>
+        </span>
+        ${sinLeer ? `<span class="waBadge">${+c.no_leidos}</span>` : ""}
+      </button>`;
+    }).join("");
+  }
+
+  function waBurbujasHTML(msgs) {
+    if (!msgs.length) return `<p class="note" style="text-align:center;margin-top:24px">Sin mensajes todavía en este chat.</p>`;
+    return msgs.map(m => {
+      const esPed = m.direccion === "in" && /ID de venta:\s*\S+/i.test(m.texto || "");
+      const parsed = esPed ? leerPedido(m.texto) : null;
+      const ya = parsed?.id && pedidos[parsed.id];
+      const mUrl = m.media_path ? waMediaCache.get(m.media_path) : "";
+      if (m.media_path && !mUrl) setTimeout(() => waCargarMedia(m.media_path), 0);
+      let mediaHTML = "";
+      if (m.tipo === "image" && m.media_path) {
+        const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
+        const waitEl = src ? "" : mUrl === "err"
+          ? `<button class="btn ghost" data-wa-wait="${esc(m.media_path)}" data-wa="reintentarImg" data-img="${esc(m.media_path)}">⚠️ No cargó · Toca para reintentar</button>`
+          : `<span class="note" data-wa-wait="${esc(m.media_path)}">⏳ Cargando imagen…</span>`;
+        mediaHTML = `<div class="waImgWrap">${waitEl}<img data-wa-img="${esc(m.media_path)}" src="${esc(src)}" alt="Imagen"${src ? "" : " hidden"} data-wa="zoom" data-img="${esc(m.media_path)}">${m.direccion === "in" ? `<button class="waUseBtn" data-wa="usarCap" data-img="${esc(m.media_path)}">📎 Usar como capture</button>` : ""}</div>`;
+      } else if (m.tipo === "audio" && m.media_path) {
+        const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
+        mediaHTML = `<audio controls data-wa-aud="${esc(m.media_path)}" src="${esc(src)}"${src ? "" : " hidden"}></audio>`;
+      }
+      let locHTML = "";
+      if (m.ubicacion && Number.isFinite(+m.ubicacion.lat)) {
+        const { lat, lng } = m.ubicacion;
+        const km = waKmLocal(lat, lng), env = waDeliveryDeKm(km);
+        const maps = `https://maps.google.com/?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
+        locHTML = `<div class="waLoc"><a href="${esc(maps)}" target="_blank" rel="noopener">📍 Ver ubicación en mapa ↗</a>${km != null ? `<small>A ~${km.toFixed(1).replace(".", ",")} km · envío sugerido ${fmt(env)}</small>` : ""}</div>`;
+      }
+      const ack = m.direccion === "out" ? `<i class="waAck${m.estado === "read" ? " leido" : ""}">${m.estado === "delivered" || m.estado === "read" ? "✓✓" : "✓"}</i>` : "";
+      const pedCard = parsed && parsed.items.length ? `<div class="waPedCard">
+        <b>Pedido detectado · ${esc(parsed.id || "Web")} (${parsed.items.length} ítem${parsed.items.length > 1 ? "s" : ""})</b>
+        ${ya ? `<button class="btn ghost" data-wa="verPed" data-id="${esc(parsed.id)}">✓ Ya está en Caja · Ver / Cambiar</button>`
+             : `<button class="btn brand" data-wa="cargarMsg" data-mid="${m.id}">🛒 Cargar en Caja (1 toque)</button>`}
+      </div>` : "";
+      return `<div class="waRow ${m.direccion}">
+        <div class="waBubble">
+          ${mediaHTML}${locHTML}
+          ${m.texto ? `<div class="waMsgTxt">${esc(m.texto)}</div>` : ""}
+          ${pedCard}
+          <div class="waMeta">${esc(waHora(m.creado))}${ack}</div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  function waChatHeaderHTML(activo) {
+    const nom = activo.nombre || waTelCorto(activo.telefono);
+    const tel = waTelCorto(activo.telefono);
+    const pedActivo = activo.ultimo_pedido_id ? pedidos[activo.ultimo_pedido_id] : null;
+    const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
+    return `
+      <div class="waChatWho">
+        ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">←</button>` : ""}
+        ${waAvatarHTML(activo)}
+        <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
+      </div>
+      <div class="waChatBtns">
+        ${pedActivo ? `<button class="btn ghost waPillBtn" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver</button>` : ""}
+        <button class="btn brand waPillBtn" data-wa="armarPed">+ Pedido</button>
+      </div>`;
+  }
+
+  function waChatPaneHTML(activo) {
+    if (!activo) {
+      return `<div><h3>WhatsApp Web · Pa'l Antojo</h3><p class="note">Selecciona un chat a la izquierda para responder directo, enviar Pago Móvil con QR o cargar pedidos en 1 toque.</p></div>`;
+    }
+    const nom = activo.nombre || waTelCorto(activo.telefono);
+    const msgs = waMsgs.has(activo.jid) ? (waMsgs.get(activo.jid) || []) : null;
+    const draft = waDrafts.get(activo.jid) || "";
+    return `
+      <header class="waChatHdr" id="waChatHdr">${waChatHeaderHTML(activo)}</header>
+      <div class="waMsgsWrap">
+        <div class="waMsgsScroll" id="waMsgsScroll">${msgs ? waBurbujasHTML(msgs) : `<p class="note" style="text-align:center;margin-top:24px">Cargando conversación…</p>`}</div>
+        <button type="button" class="waNuevosBtn" id="waNuevosBtn" data-wa="bajarScroll" hidden>↓ Mensajes nuevos</button>
+      </div>
+      <footer class="waCompose">
+        <div class="waCmdMenu" id="waCmdMenu" hidden></div>
+        <div class="waRapidos">
+          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="venezuela"${waEnviando ? " disabled" : ""}>${waEnviandoPago === "venezuela" ? "Enviando QR…" : "🏦 Venezuela + QR"}</button>
+          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="bancamiga"${waEnviando ? " disabled" : ""}>${waEnviandoPago === "bancamiga" ? "Enviando QR…" : "🏦 Bancamiga + QR"}</button>
+          <button type="button" data-wa="abrirCmds">⚡ Comandos (/)</button>
+          <button type="button" data-wa="rapidoCmd" data-cmd="/verificado">✓ Pago verificado</button>
+          <button type="button" data-wa="rapidoCmd" data-cmd="/camino">🛵 Va en camino</button>
+          <button type="button" data-wa="rapidoCmd" data-cmd="/ubicacion">📍 Pedir ubicación</button>
+        </div>
+        <div class="waInputRow">
+          <textarea id="waTxt" rows="1" placeholder="Escribe un mensaje o /venezuela, /bancamiga…">${esc(draft)}</textarea>
+          <button class="btn brand waSendBtn" data-wa="enviar" id="waBtnEnviar" aria-label="Enviar"${waEnviando ? " disabled" : ""}>➤</button>
+        </div>
+      </footer>`;
+  }
+
+  function waActualizarLista() {
+    const slotEstado = $("#waEstadoSlot");
+    if (slotEstado) slotEstado.innerHTML = waEstadoChip();
+    document.querySelectorAll("[data-wa='filtro']").forEach(btn => {
+      btn.setAttribute("aria-pressed", btn.dataset.k === waFiltro ? "true" : "false");
+    });
+    const scroll = $("#waChatsScroll");
+    if (!scroll) return;
+    const prevTop = scroll.scrollTop;
+    scroll.innerHTML = waListaItemsHTML();
+    scroll.scrollTop = prevTop;
+  }
+
+  function waActualizarChat(opts = {}) {
+    const wrap = $("#waWrap");
+    const listaEl = $("#waLista");
+    const pane = $("#waChatPane");
+    if (!wrap || !pane || !listaEl) return;
+
+    const activo = waChats.find(c => c.jid === waActivoJid) || null;
+    const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
+    listaEl.classList.toggle("oculta", !!(mov && activo));
+    pane.className = activo ? `waChat${mov && !activo ? " oculta" : ""}` : `waPanelVacio${mov ? " oculta" : ""}`;
+
+    if (opts.soloHeader && activo) {
+      const hdr = $("#waChatHdr");
+      if (hdr) hdr.innerHTML = waChatHeaderHTML(activo);
+      return;
+    }
+
+    if (opts.soloMensajes && activo) {
+      const msgsScroll = $("#waMsgsScroll");
+      if (msgsScroll) {
+        const prevTop = msgsScroll.scrollTop;
+        const msgs = waMsgs.get(activo.jid) || [];
+        msgsScroll.innerHTML = waBurbujasHTML(msgs);
+        if (opts.forzarAbajo) waBajarScroll(true);
+        else if (opts.mantenerScroll) msgsScroll.scrollTop = prevTop;
+        const hdr = $("#waChatHdr");
+        if (hdr) hdr.innerHTML = waChatHeaderHTML(activo);
+        return;
+      }
+    }
+
+    pane.innerHTML = waChatPaneHTML(activo);
+    if (activo && (opts.forzarAbajo || opts.cambioChat)) waBajarScroll(true);
+    waRenderCmdMenu();
+  }
+
+  function waBorradorBarHTML() {
+    const rec = window.PA_RECIBIR;
+    if (!rec || !rec.estaPausado()) return "";
+    const res = rec.resumenBorrador();
+    if (!res) return "";
+    return `<div class="waBorradorBar" id="waBorradorBar">
+      <span>📝 Tienes un pedido abierto <b>#${esc(res.id)}</b>${res.cliente ? ` · ${esc(res.cliente)}` : ""} (${res.items} ítem${res.items === 1 ? "" : "s"})</span>
+      <button type="button" class="btn brand waPillBtn" data-wa="reanudarBorrador">Continuar pedido →</button>
+    </div>`;
+  }
+
   function waRenderRecibir() {
     if (!waCargado && !waCargando) setTimeout(() => { waCargarChats(true); waConectarStream(); }, 0);
     if (waModoManual) {
       return `
+        ${waBorradorBarHTML()}
         <div class="acts" style="margin-bottom:10px">
           <button class="btn brand" data-wa="modo" data-k="chats">← Volver a WhatsApp Web</button>
           <button class="btn ghost" data-a="mostrador">+ Venta de mostrador</button>
@@ -392,24 +810,14 @@
         </section>`;
     }
 
-    const q = norm(waBuscar);
-    const lista = waChats.filter(c => {
-      if (waFiltro === "noleidos" && !(+c.no_leidos > 0)) return false;
-      if (waFiltro === "pedidos" && !c.ultimo_pedido_id && !/ID de venta/i.test(c.ultimo_mensaje || "")) return false;
-      if (!q) return true;
-      return norm(`${c.nombre} ${c.telefono} ${waTelCorto(c.telefono)} ${c.ultimo_mensaje} ${c.ultimo_pedido_id || ""}`).includes(q);
-    });
-
     const activo = waChats.find(c => c.jid === waActivoJid) || null;
-    const msgs = activo ? (waMsgs.get(activo.jid) || []) : [];
-    const pedActivo = activo?.ultimo_pedido_id ? pedidos[activo.ultimo_pedido_id] : null;
     const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
 
     const listaHTML = `
-      <aside class="waLista${mov && activo ? " oculta" : ""}">
+      <aside class="waLista${mov && activo ? " oculta" : ""}" id="waLista">
         <div class="waTopBar">
           <div class="waTopTit">
-            <div style="display:flex;align-items:center;gap:8px"><b>WhatsApp</b>${waEstadoChip()}</div>
+            <div style="display:flex;align-items:center;gap:8px"><b>WhatsApp</b><span id="waEstadoSlot">${waEstadoChip()}</span></div>
             <div style="display:flex;align-items:center;gap:6px">
               <button class="btn ghost waIcoBtn" data-wa="refrescar" title="Actualizar chats" aria-label="Actualizar chats">↻</button>
               <button class="btn ghost waPillBtn" data-wa="modo" data-k="manual" title="Pegar pedido manual">Manual</button>
@@ -423,97 +831,41 @@
               `<button data-wa="filtro" data-k="${k}" aria-pressed="${waFiltro === k}">${l}</button>`).join("")}
           </div>
         </div>
-        <div class="waChatsScroll">
-          ${lista.length ? lista.map(c => {
-            const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
-            const nom = c.nombre || waTelCorto(c.telefono) || "Cliente";
-            const sinLeer = +c.no_leidos > 0;
-            return `<button class="waChatItem${c.jid === waActivoJid ? " on" : ""}${sinLeer ? " unread" : ""}" data-wa="abrir" data-jid="${esc(c.jid)}">
-              ${waAvatarHTML(c)}
-              <span class="waChatMid">
-                <b><span>${esc(nom)}</span><small>${esc(waHora(c.ultimo_at))}</small></b>
-                <span class="waPrev">${p ? `<i class="waTag">${esc(p.estado === "entregado" ? "Entregado" : p.estado === "listo" ? "Listo" : "En caja")}</i> ` : ""}${esc(c.ultimo_mensaje || "Sin mensajes")}</span>
-              </span>
-              ${sinLeer ? `<span class="waBadge">${+c.no_leidos}</span>` : ""}
-            </button>`;
-          }).join("") : `<div class="waVacioLista"><p class="note">${waCfg.estado === "open" ? "No hay chats todavía. Cuando te escriban por WhatsApp aparecerán aquí en tiempo real." : "Conecta tu WhatsApp Business en <b>Ajustes › WhatsApp Web</b> escaneando el QR."}</p>${esAdmin() && waCfg.estado !== "open" ? `<button class="btn brand" data-wa="irQr">Conectar WhatsApp (QR)</button>` : ""}</div>`}
-        </div>
+        <div class="waChatsScroll" id="waChatsScroll">${waListaItemsHTML()}</div>
       </aside>`;
 
-    let chatHTML = "";
-    if (!activo) {
-      chatHTML = `<section class="waPanelVacio${mov ? " oculta" : ""}"><div><h3>WhatsApp Web · Pa'l Antojo</h3><p class="note">Selecciona un chat a la izquierda para responder directo o pasar pedidos a Caja en 1 toque.</p></div></section>`;
-    } else {
-      const nom = activo.nombre || waTelCorto(activo.telefono);
-      const tel = waTelCorto(activo.telefono);
-      const burbujas = msgs.map(m => {
-        const esPed = m.direccion === "in" && /ID de venta:\s*\S+/i.test(m.texto || "");
-        const parsed = esPed ? leerPedido(m.texto) : null;
-        const ya = parsed?.id && pedidos[parsed.id];
-        const mUrl = m.media_path ? waMediaCache.get(m.media_path) : "";
-        if (m.media_path && !mUrl) setTimeout(() => waCargarMedia(m.media_path), 0);
-        let mediaHTML = "";
-        if (m.tipo === "image" && m.media_path) {
-          const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
-          const waitEl = src ? "" : mUrl === "err"
-            ? `<button class="btn ghost" data-wa-wait="${esc(m.media_path)}" data-wa="reintentarImg" data-img="${esc(m.media_path)}">⚠️ No cargó · Toca para reintentar</button>`
-            : `<span class="note" data-wa-wait="${esc(m.media_path)}">⏳ Cargando imagen…</span>`;
-          mediaHTML = `<div class="waImgWrap">${waitEl}<img data-wa-img="${esc(m.media_path)}" src="${esc(src)}" alt="Imagen"${src ? "" : " hidden"} data-wa="zoom" data-img="${esc(m.media_path)}">${m.direccion === "in" ? `<button class="waUseBtn" data-wa="usarCap" data-img="${esc(m.media_path)}">📎 Usar como capture</button>` : ""}</div>`;
-        } else if (m.tipo === "audio" && m.media_path) {
-          const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
-          mediaHTML = `<audio controls data-wa-aud="${esc(m.media_path)}" src="${esc(src)}"${src ? "" : " hidden"}></audio>`;
-        }
-        let locHTML = "";
-        if (m.ubicacion && Number.isFinite(+m.ubicacion.lat)) {
-          const { lat, lng } = m.ubicacion;
-          const km = waKmLocal(lat, lng), env = waDeliveryDeKm(km);
-          const maps = `https://maps.google.com/?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
-          locHTML = `<div class="waLoc"><a href="${esc(maps)}" target="_blank" rel="noopener">📍 Ver ubicación en mapa ↗</a>${km != null ? `<small>A ~${km.toFixed(1).replace(".", ",")} km · envío sugerido ${fmt(env)}</small>` : ""}</div>`;
-        }
-        const ack = m.direccion === "out" ? `<i class="waAck${m.estado === "read" ? " leido" : ""}">${m.estado === "delivered" || m.estado === "read" ? "✓✓" : "✓"}</i>` : "";
-        const pedCard = parsed && parsed.items.length ? `<div class="waPedCard">
-          <b>Pedido detectado · ${esc(parsed.id || "Web")} (${parsed.items.length} ítem${parsed.items.length > 1 ? "s" : ""})</b>
-          ${ya ? `<button class="btn ghost" data-wa="verPed" data-id="${esc(parsed.id)}">✓ Ya está en Caja · Ver / Cambiar</button>`
-               : `<button class="btn brand" data-wa="cargarMsg" data-mid="${m.id}">🛒 Cargar en Caja (1 toque)</button>`}
-        </div>` : "";
-        return `<div class="waRow ${m.direccion}">
-          <div class="waBubble">
-            ${mediaHTML}${locHTML}
-            ${m.texto ? `<div class="waMsgTxt">${esc(m.texto)}</div>` : ""}
-            ${pedCard}
-            <div class="waMeta">${esc(waHora(m.creado))}${ack}</div>
-          </div>
-        </div>`;
-      }).join("") || `<p class="note" style="text-align:center;margin-top:24px">Cargando conversación…</p>`;
+    const paneCls = activo ? `waChat${mov && !activo ? " oculta" : ""}` : `waPanelVacio${mov ? " oculta" : ""}`;
+    setTimeout(() => { if (activo) waBajarScroll(true); }, 0);
+    return `<div class="waShell">${waBorradorBarHTML()}<div class="waWrap" id="waWrap">${listaHTML}<section class="${paneCls}" id="waChatPane">${waChatPaneHTML(activo)}</section></div></div>`;
+  }
 
-      chatHTML = `<section class="waChat${mov && !activo ? " oculta" : ""}">
-        <header class="waChatHdr">
-          <div class="waChatWho">
-            ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">←</button>` : ""}
-            ${waAvatarHTML(activo)}
-            <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : ""}</small></div>
+  // ---------- 9. Ajustes de WhatsApp y QRs bancarios ----------
+  function waBancosTarjetasHTML() {
+    if (!waBancos.length) return `<p class="note">Cargando datos de Pago Móvil…</p>`;
+    return `<div class="waBancosGrid">${waBancos.map(b => {
+      const mUrl = b.mediaPath ? waMediaCache.get(b.mediaPath) : "";
+      if (b.mediaPath && !mUrl) setTimeout(() => waCargarMedia(b.mediaPath), 0);
+      const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
+      return `<div class="waBancoCard">
+        <div class="waBancoInfo">
+          <div class="oh"><b>${esc(b.nombre)} (${esc(b.codigo)})</b><span class="pill ${b.personalizado || b.oficial ? "g" : ""}">${b.personalizado ? "QR personalizado" : b.oficial ? "QR oficial" : "QR automático"}</span></div>
+          <code>${esc(b.linea)}</code>
+          <small class="note">Comando: <b>/${esc(b.id)}</b>${b.id === "venezuela" ? " · /bdv · /0102" : " · /ba · /0172"}</small>
+        </div>
+        <div class="waBancoQr">
+          ${b.mediaPath ? `<img data-wa-img="${esc(b.mediaPath)}" src="${esc(src)}"${src ? "" : " hidden"} alt="QR ${esc(b.nombre)}" class="waBancoImg">` : `<span class="note">Sin QR</span>`}
+          <div class="acts">
+            <label class="btn ghost waPillBtn subir">📷 Subir QR<input type="file" accept="image/png,image/jpeg,image/webp" data-wa-qr-banco="${esc(b.id)}"></label>
+            ${b.personalizado ? `<button type="button" class="btn link" data-wa="resetBancoQr" data-banco="${esc(b.id)}">Restaurar oficial</button>` : ""}
           </div>
-          <div class="waChatBtns">
-            ${pedActivo ? `<button class="btn ghost waPillBtn" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver</button>` : ""}
-            <button class="btn brand waPillBtn" data-wa="armarPed">+ Pedido</button>
-          </div>
-        </header>
-        <div class="waMsgsScroll" id="waMsgsScroll">${burbujas}</div>
-        <footer class="waCompose">
-          <div class="waRapidos">${waChipsRapidos().map(([tit, txt], idx) => `<button type="button" data-wa="rapido" data-k="${idx}">${esc(tit)}</button>`).join("")}</div>
-          <div class="waInputRow">
-            <textarea id="waTxt" rows="1" placeholder="Mensaje a ${esc(nom)}…"></textarea>
-            <button class="btn brand waSendBtn" data-wa="enviar" id="waBtnEnviar" aria-label="Enviar">➤</button>
-          </div>
-        </footer>
-      </section>`;
-    }
-
-    return `<div class="waWrap">${listaHTML}${chatHTML}</div>`;
+        </div>
+      </div>`;
+    }).join("")}</div>`;
   }
 
   function waAjustesHTML() {
     if (!waActivo() || !esAdmin()) return "";
+    if (!waBancosCargado && !waBancosCargando) setTimeout(() => waCargarBancos(false), 0);
     return `<section class="card"><h3>💬 WhatsApp Web (Evolution API)</h3>
       <div class="oh"><span>Estado de la línea</span>${waEstadoChip()}</div>
       ${!waCfg.habilitado ? `<p class="msg w">Falta configurar <b>EVOLUTION_API_KEY</b> en Dokploy para activar el escaneo QR.</p>` : `
@@ -525,6 +877,10 @@
         <button class="btn ghost" data-wa="estado">Comprobar estado</button>
       </div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando un pedido pasa a Listo o En camino</label>`}
+      <hr style="border:0;border-top:1px dashed var(--line);margin:8px 0">
+      <h3>🏦 Pago Móvil · Códigos QR (/venezuela y /bancamiga)</h3>
+      <p class="hint">Al usar el botón o escribir el comando en un chat, se envía la imagen QR y enseguida la línea exacta para copiar y pegar.</p>
+      <div id="waBancosAjustes">${waBancosTarjetasHTML()}</div>
     </section>`;
   }
 
@@ -544,20 +900,50 @@
     }
   }
 
-  // Eventos del módulo
+  // ---------- 10. Eventos ----------
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-wa]");
     if (!b) return;
     const a = b.dataset.wa;
+
     if (a === "modo") { waModoManual = b.dataset.k === "manual"; pintar(); return; }
     if (a === "refrescar") { waCargarChats(false); if (waActivoJid) waSeleccionarChat(waActivoJid, false); return; }
-    if (a === "filtro") { waFiltro = b.dataset.k; pintar(); return; }
+    if (a === "filtro") { waFiltro = b.dataset.k; waActualizarLista(); return; }
     if (a === "abrir") { waSeleccionarChat(b.dataset.jid); return; }
-    if (a === "volverLista") { waActivoJid = ""; pintar(); return; }
+    if (a === "volverLista") { waSeleccionarChat(""); return; }
+    if (a === "bajarScroll") { waBajarScroll(false); return; }
+    if (a === "reanudarBorrador") { if (window.PA_RECIBIR) PA_RECIBIR.reanudar(); return; }
     if (a === "enviar") { waEnviar(); return; }
-    if (a === "rapido") {
-      const chip = waChipsRapidos()[+b.dataset.k];
-      if (chip) { const t = $("#waTxt"); if (t) { t.value = chip[1]; t.focus(); } }
+    if (a === "enviarBanco") { waEnviarPagoBanco(b.dataset.banco); return; }
+    if (a === "abrirCmds") {
+      waCmdForzado = !waCmdForzado;
+      waCmdIdx = 0;
+      const t = $("#waTxt");
+      if (t) {
+        if (waCmdForzado && !t.value.startsWith("/")) t.value = "/";
+        else if (!waCmdForzado && t.value === "/") t.value = "";
+        t.focus();
+      }
+      waRenderCmdMenu();
+      return;
+    }
+    if (a === "ejCmd") {
+      const cmd = waBuscarComandoExacto(b.dataset.cmd);
+      if (cmd) waEjecutarComando(cmd);
+      return;
+    }
+    if (a === "rapidoCmd") {
+      const cmd = waBuscarComandoExacto(b.dataset.cmd);
+      if (cmd && cmd.texto) {
+        const t = $("#waTxt");
+        if (t) {
+          t.value = cmd.texto;
+          if (waActivoJid) waDrafts.set(waActivoJid, t.value);
+          t.focus();
+          waCmdForzado = false;
+          waRenderCmdMenu();
+        }
+      }
       return;
     }
     if (a === "cargarMsg") {
@@ -567,7 +953,7 @@
       return;
     }
     if (a === "armarPed") { await waCargarPedidoDeChat("", waActivoJid); return; }
-    if (a === "reintentarImg") { await waCargarMedia(b.dataset.img, true); pintar(); return; }
+    if (a === "reintentarImg") { await waCargarMedia(b.dataset.img, true); waActualizarChat({ soloMensajes: true, mantenerScroll: true }); return; }
     if (a === "usarCap") {
       const img = b.dataset.img;
       if (borrador) {
@@ -575,7 +961,8 @@
         if (!cached || cached === "loading" || cached === "err") cached = await waCargarMedia(img, true);
         if (cached && cached !== "loading" && cached !== "err") {
           capturas.push(URL.createObjectURL(await (await fetch(cached)).blob()));
-          pintar();
+          if (window.PA_RECIBIR) PA_RECIBIR.reanudar();
+          else pintar();
         }
       } else {
         await waCargarPedidoDeChat("", waActivoJid, img);
@@ -615,19 +1002,44 @@
       catch (err) { toast(err.message); }
       return;
     }
+    if (a === "resetBancoQr") {
+      try {
+        const d = await waFetch("/api/wa/bancos-qr", { method: "POST", body: JSON.stringify({ banco: b.dataset.banco, reset: true }) });
+        if (Array.isArray(d?.bancos)) waBancos = d.bancos;
+        waBancos.forEach(x => { if (x.mediaPath) waCargarMedia(x.mediaPath, true); });
+        const box = $("#waBancosAjustes");
+        if (box) box.innerHTML = waBancosTarjetasHTML();
+        toast("QR automático restaurado.");
+      } catch (err) { toast(err.message); }
+      return;
+    }
     if (a === "avisarPed") { await waAvisarPedido(b.dataset.id, b.dataset.est || "listo"); return; }
   });
 
   document.addEventListener("input", e => {
-    if (e.target.id === "waBuscar") { waBuscar = e.target.value; pintar(); setTimeout(() => { const el = $("#waBuscar"); if (el) { el.focus(); el.setSelectionRange(waBuscar.length, waBuscar.length); } }, 0); }
+    if (e.target.id === "waBuscar") {
+      waBuscar = e.target.value;
+      waActualizarLista();
+      return;
+    }
     if (e.target.id === "waTxt") {
       e.target.style.height = "auto";
       e.target.style.height = Math.min(92, Math.max(40, e.target.scrollHeight)) + "px";
+      if (waActivoJid) waDrafts.set(waActivoJid, e.target.value);
+      if (!e.target.value.startsWith("/")) waCmdForzado = false;
+      waCmdIdx = 0;
+      waRenderCmdMenu();
     }
   });
 
+  document.addEventListener("scroll", e => {
+    if (e.target && e.target.id === "waMsgsScroll" && waCercaDeAbajo()) {
+      waMostrarBotonNuevos(false);
+    }
+  }, true);
+
   document.addEventListener("focusin", e => {
-    if (e.target.id === "waTxt") setTimeout(waBajarScroll, 180);
+    if (e.target.id === "waTxt") setTimeout(() => waBajarScroll(true), 180);
   });
 
   document.addEventListener("change", async e => {
@@ -637,11 +1049,72 @@
         waCfg.avisos_auto = Boolean(d.avisos_auto);
         toast(waCfg.avisos_auto ? "Avisos automáticos por WhatsApp activados." : "Avisos automáticos desactivados.");
       } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+      return;
+    }
+    if (e.target.dataset && e.target.dataset.waQrBanco) {
+      const banco = e.target.dataset.waQrBanco;
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const d = await waFetch("/api/wa/bancos-qr", {
+            method: "POST",
+            body: JSON.stringify({ banco, base64: String(reader.result || ""), mime: f.type || "image/png" }),
+          });
+          if (Array.isArray(d?.bancos)) waBancos = d.bancos;
+          waBancos.forEach(x => { if (x.mediaPath) waCargarMedia(x.mediaPath, true); });
+          const box = $("#waBancosAjustes");
+          if (box) box.innerHTML = waBancosTarjetasHTML();
+          toast("QR guardado.");
+        } catch (err) { toast(err.message); }
+      };
+      reader.readAsDataURL(f);
     }
   });
 
   document.addEventListener("keydown", e => {
-    if (e.target.id === "waTxt" && e.key === "Enter" && !e.shiftKey) {
+    if (e.target.id !== "waTxt") return;
+    const menu = $("#waCmdMenu");
+    const menuAbierto = menu && !menu.hidden;
+    if (menuAbierto) {
+      const lista = waCoincidirComandos(e.target.value);
+      if (e.key === "ArrowDown" && lista.length) {
+        e.preventDefault();
+        waCmdIdx = (waCmdIdx + 1) % lista.length;
+        waRenderCmdMenu();
+        return;
+      }
+      if (e.key === "ArrowUp" && lista.length) {
+        e.preventDefault();
+        waCmdIdx = (waCmdIdx - 1 + lista.length) % lista.length;
+        waRenderCmdMenu();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        waCmdForzado = false;
+        menu.hidden = true;
+        return;
+      }
+      if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && lista.length) {
+        const exacto = waBuscarComandoExacto(e.target.value);
+        const sel = exacto || lista[waCmdIdx] || lista[0];
+        if (sel && (e.key === "Tab" || e.target.value.trim().startsWith("/"))) {
+          e.preventDefault();
+          if (e.key === "Tab") {
+            e.target.value = sel.cmd;
+            if (waActivoJid) waDrafts.set(waActivoJid, sel.cmd);
+            waRenderCmdMenu();
+          } else {
+            waEjecutarComando(sel);
+          }
+          return;
+        }
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       waEnviar();
     }
@@ -650,14 +1123,28 @@
   window.addEventListener("pa-sesion", () => {
     if (waActivo()) { waCargarChats(true); waConectarStream(); }
   });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && waActivo()) {
+      waConectarStream();
+      waCargarChats(true);
+    }
+  });
+  window.addEventListener("online", () => {
+    if (waActivo()) {
+      waConectarStream();
+      waCargarChats(true);
+    }
+  });
 
-  // Estilos estilo WhatsApp Web integrados
+  // ---------- 11. Estilos ----------
   document.head.insertAdjacentHTML("beforeend", `<style>
+    .waShell { display:flex; flex-direction:column; flex:1; min-height:0; gap:8px; }
+    .waBorradorBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:12px; background:var(--warnbg); border:1.5px solid #F2B705; font-size:.86rem; flex:none; }
     .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f0f2f5; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e2ded3; --wa-fg:#111b21; --wa-muted:#54656f; --wa-sel:#f0f2f5;
       display:grid; grid-template-columns:minmax(270px,340px) minmax(0,1fr); flex:1; height:100%; min-height:0;
       border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); }
     @media (prefers-color-scheme:dark) { .waWrap { --wa-bg:#0b141a; --wa-panel:#111b21; --wa-hdr:#202c33; --wa-in:#202c33; --wa-out:#005c4b; --wa-line:#2a3942; --wa-fg:#e9edef; --wa-muted:#8696a0; --wa-sel:#2a3942; } }
-    @media (max-width:899px) { .waWrap { grid-template-columns:1fr; border:0; border-radius:0; } .waWrap .oculta { display:none !important; } }
+    @media (max-width:899px) { .waWrap { grid-template-columns:1fr; border:0; border-radius:0; } .waWrap .oculta { display:none !important; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
     .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); height:100%; min-height:0; overflow:hidden; }
     .waTopBar { padding:10px 12px; background:var(--wa-hdr); display:grid; gap:8px; border-bottom:1px solid var(--wa-line); flex:none; }
     .waTopTit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
@@ -694,7 +1181,9 @@
     .waWhoTxt small, .waWhoTxt small a { display:block; color:var(--wa-muted); text-decoration:none; font-size:.77rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .waBack { padding:6px 10px !important; font-size:1.15rem !important; min-width:36px; border-radius:50% !important; line-height:1; }
     .waChatBtns { display:flex; gap:6px; flex:none; }
+    .waMsgsWrap { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
     .waMsgsScroll { flex:1; overflow-y:auto; padding:12px 10px; display:flex; flex-direction:column; gap:8px; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+    .waNuevosBtn { position:absolute; bottom:10px; right:14px; border:0; border-radius:999px; padding:7px 13px; background:#00a884; color:#fff; font:800 .8rem var(--body); box-shadow:0 3px 10px rgba(0,0,0,.22); cursor:pointer; z-index:4; }
     .waRow { display:flex; }
     .waRow.in { justify-content:flex-start; }
     .waRow.out { justify-content:flex-end; }
@@ -708,19 +1197,37 @@
     .waUseBtn { border:0; border-radius:10px; padding:7px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
     .waLoc { background:rgba(0,0,0,.08); border-radius:10px; padding:8px; display:grid; gap:3px; font-size:.84rem; }
     .waPedCard { background:rgba(242,183,5,.16); border:1.5px solid #F2B705; border-radius:10px; padding:9px; display:grid; gap:7px; font-size:.84rem; }
-    .waCompose { background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px)); display:grid; gap:6px; flex:none; }
+    .waCompose { position:relative; background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px)); display:grid; gap:6px; flex:none; }
+    .waCmdMenu { position:absolute; left:8px; right:8px; bottom:100%; margin-bottom:6px; background:var(--wa-panel); border:1.5px solid var(--wa-line); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.18); padding:6px; display:grid; gap:4px; max-height:240px; overflow-y:auto; z-index:20; }
+    .waCmdMenu[hidden] { display:none !important; }
+    .waCmdItem { width:100%; border:0; background:transparent; color:var(--wa-fg); text-align:left; padding:8px 10px; border-radius:10px; cursor:pointer; display:grid; gap:2px; }
+    .waCmdItem:hover, .waCmdItem.on { background:var(--wa-sel); }
+    .waCmdTop { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .waCmdTop b { color:#00a884; font-size:.88rem; }
+    .waCmdTop small { color:var(--wa-muted); font-weight:700; font-size:.76rem; }
+    .waCmdDesc { color:var(--wa-muted); font-size:.78rem; }
     .waRapidos { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
     .waRapidos button { flex:none; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); border-radius:999px; padding:6px 11px; font:700 .78rem var(--body); cursor:pointer; }
+    .waRapidos button.waRapBanco { border-color:#F2B705; background:rgba(242,183,5,.16); }
+    .waRapidos button:disabled { opacity:.5; cursor:not-allowed; }
     .waInputRow { display:flex; gap:7px; align-items:flex-end; }
     .waInputRow textarea { flex:1; min-height:40px; max-height:92px; resize:none; border-radius:20px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:9px 14px; font:600 .95rem/1.3 var(--body); }
     .waSendBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; font-size:1.05rem; }
     .waQrBox { margin:10px 0; display:grid; gap:8px; justify-items:center; background:#fff; color:#1a1a1a; padding:14px; border-radius:12px; max-width:280px; }
     .waQrBox img { width:220px; height:220px; object-fit:contain; }
+    .waBancosGrid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
+    .waBancoCard { border:1px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:8px; }
+    .waBancoInfo { display:grid; gap:4px; }
+    .waBancoInfo code { font-size:.92rem; font-weight:800; background:var(--line); padding:4px 8px; border-radius:8px; width:fit-content; }
+    .waBancoQr { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .waBancoImg { width:72px; height:72px; object-fit:contain; background:#fff; border-radius:8px; border:1px solid var(--line); padding:3px; }
   </style>`);
 
   window.PA_WA = {
     activo: waActivo,
     enManual: () => waModoManual,
+    estaMontado: waEstaMontado,
+    refrescarEstados: waActualizarLista,
     renderRecibir: waRenderRecibir,
     ajustesHTML: waAjustesHTML,
     noLeidos: waNoLeidos,
