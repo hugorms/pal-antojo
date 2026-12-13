@@ -36,6 +36,7 @@ jobs:
           DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
           DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
           REPO_FULL_NAME: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           BASE_URL="${DOKPLOY_URL%/}"
@@ -65,7 +66,8 @@ jobs:
             echo "Desplegando vía Webhook de Dokploy..."
             CODE=$(curl -sS -o /tmp/dokploy.out -w "%{http_code}" -X POST "$DOKPLOY_WEBHOOK_URL" \
               -H "Content-Type: application/json" \
-              -d "{\"ref\":\"refs/heads/main\",\"repository\":{\"full_name\":\"$REPO_FULL_NAME\"}}")
+              -H "X-GitHub-Event: push" \
+              -d "{\"ref\":\"refs/heads/main\",\"repository\":{\"full_name\":\"$REPO_FULL_NAME\"},\"head_commit\":{\"id\":\"$GITHUB_SHA\"}}")
             cat /tmp/dokploy.out || true
             echo ""
             if [ "$CODE" -lt 200 ] || [ "$CODE" -ge 300 ]; then
