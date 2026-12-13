@@ -1005,7 +1005,7 @@ const menuOk = m => Array.isArray(m) && m.length > 0 && m.every(c => c && c.cat 
 const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Array.isArray(v) ? v.map(limpiarMenu)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
 let menuVenta = (() => { const m = LS.get("pa.menu", null); return limpiarMenu(menuOk(m) ? m : (typeof MENU_BASE !== "undefined" ? MENU_BASE : [])); })();
-const FOTO_VER = "3";
+const FOTO_VER = "4";
 const fotoUrlVer = src => {
   const s = String(src || "").trim();
   if (!s) return "";
@@ -1065,20 +1065,21 @@ function filasVenta(c) {
   return out;
 }
 function opcionesVenta(it, f) {
-  const tams = it.sizes && it.sizes.length ? it.sizes : [[null, it.price]];
+  const tams = it.sizes && it.sizes.length ? it.sizes : [[null, it.price, it.priceBs]];
   const ex = it.extras || [], out = [];
-  const esBs = !(it.sizes && it.sizes.length) && Number(it.priceBs) > 0;
   const t = tasaHoy() || 939.3233;
-  tams.forEach(([tam, p]) => {
+  tams.forEach(([tam, p, pBs]) => {
+    const baseBs = Number(pBs) > 0 ? Number(pBs) : 0;
     for (let m = 0; m < (1 << ex.length); m++) {
       const parts = [], usados = ex.filter((_, i) => m & (1 << i));
       if (f) parts.push(f); if (tam) parts.push(tam); usados.forEach(e => parts.push(e.label.toLowerCase()));
       let precioUsd = Number(p) || 0, bsFijo = 0;
-      if (esBs && usados.every(e => Number(e.priceBs) > 0)) {
-        bsFijo = Number(it.priceBs) + usados.reduce((a, e) => a + Number(e.priceBs), 0);
+      const extrasCompatBs = usados.every(e => Number(e.priceBs) > 0 || ((Number(e.priceBs) || 0) === 0 && (Number(e.price) || 0) === 0));
+      if (baseBs > 0 && extrasCompatBs) {
+        bsFijo = baseBs + usados.reduce((a, e) => a + (Number(e.priceBs) || 0), 0);
         precioUsd = bsFijo / t;
       } else {
-        precioUsd = (esBs ? Number(it.priceBs) / t : precioUsd) + usados.reduce((a, e) => a + (Number(e.priceBs) > 0 ? Number(e.priceBs) / t : (Number(e.price) || 0)), 0);
+        precioUsd = (baseBs > 0 ? baseBs / t : precioUsd) + usados.reduce((a, e) => a + (Number(e.priceBs) > 0 ? Number(e.priceBs) / t : (Number(e.price) || 0)), 0);
       }
       out.push({ d: parts.join(" · "), p: precioUsd, bsFijo, etiqueta: [tam, ...usados.map(e => e.label)].filter(Boolean).join(" + ") || "Normal" });
     }
@@ -2165,7 +2166,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v69";
+const APP_VERSION = "v70";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

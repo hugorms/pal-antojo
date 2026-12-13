@@ -51,9 +51,9 @@ const MENU_BASE = [
   {"id":"cesar-camarones","name":"Ensalada César con camarones","desc":"La César con camarones rebozados","price":6}
  ]},
  {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","turnos":["dia","noche"], "items": [
-  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Mango, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Mango","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1],["16 oz",1.5]],"extras":[{"label":"Frapé","price":0.5}]},
-  {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.5],["16 oz",2]],"extras":[{"label":"Frapé","price":0.5}]},
-  {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Verde","Fresa-naranja","Mango-parchita","Lechosa-naranja","Patilla-limón con hierbabuena","Mora-fresa"],"sizes":[["12 oz",1.75],["16 oz",2.25]],"extras":[{"label":"Frapé","price":0.5}]}
+  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Mango, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Mango","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé","price":0,"priceBs":0}]},
+  {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé","price":0,"priceBs":0}]},
+  {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Verde","Fresa-naranja","Mango-parchita","Lechosa-naranja","Patilla-limón","Mora-fresa"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé","price":0,"priceBs":0}]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.25,"fotoUrl":"/fotos/bebidas/malta-250.jpg"},
