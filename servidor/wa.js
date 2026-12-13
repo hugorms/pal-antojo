@@ -575,7 +575,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       const { rows } = await client.query(
         `insert into public.wa_mensajes (chat_jid, wa_msg_id, direccion, tipo, texto, estado, creado_por)
          values ($1, $2, 'out', 'text', $3, 'sent', $4)
-         on conflict (wa_msg_id) do update set texto = excluded.texto returning *`,
+         on conflict (wa_msg_id) do update set texto = excluded.texto, creado_por = coalesce(excluded.creado_por, public.wa_mensajes.creado_por) returning *`,
         [destJid, waMsgId, msgTxt, creadoPor || null]
       );
       msgRow = rows[0];
@@ -631,7 +631,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       const { rows } = await client.query(
         `insert into public.wa_mensajes (chat_jid, wa_msg_id, direccion, tipo, texto, media_path, estado, creado_por)
          values ($1, $2, 'out', 'image', $3, $4, 'sent', $5)
-         on conflict (wa_msg_id) do update set texto = excluded.texto, media_path = coalesce(excluded.media_path, public.wa_mensajes.media_path) returning *`,
+         on conflict (wa_msg_id) do update set texto = excluded.texto, media_path = coalesce(excluded.media_path, public.wa_mensajes.media_path), creado_por = coalesce(excluded.creado_por, public.wa_mensajes.creado_por) returning *`,
         [destJid, waMsgId, capTxt, mediaPath || null, creadoPor || null]
       );
       msgRow = rows[0];

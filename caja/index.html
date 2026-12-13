@@ -1232,7 +1232,7 @@ function confirmarVenta() {
   // Se guarda lo que queda en la caja: lo recibido menos el vuelto
   p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => ({ id: uid(), forma: x.forma, ref: x.ref || "", banco: x.banco || "",
     bs: x.forma === "Efectivo $" ? 0 : Math.round(aplica * t * 100) / 100, tasa: t, usd: Math.round(aplica * 100) / 100, cobrado: true, quien, hora: ah.hora, fecha: ah.fecha }));
-  Object.assign(p, { creado: Date.now(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "cocina", impreso: false, rev: 1, actualizado: Date.now() });
+  Object.assign(p, { creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "cocina", impreso: false, rev: 1, actualizado: Date.now() });
   const enBs = !!c.vueltoEnBs;
   const completada = { items: [], pagos: [], paso: "listo", cat: null, elegir: null,
     ultima: { id: p.id, total: c.tot, vuelto: c.vueltoUsd, vueltoTxt: enBs && t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd) } };
@@ -1809,27 +1809,64 @@ function formasDe(x, u) {
   if (x && x.pres && num(x.presC) > 0) f.push(["pres", `${x.pres} (${cant(num(x.presC))} ${u})`, num(x.presC)]);
   return f;
 }
+function factorUnidad(uEntrada, y) {
+  if (!y) return 1;
+  const uIn = uEntrada || y.u;
+  if (uIn === y.u) return 1;
+  const f = formasDe(y, y.u).find(item => item[0] === uIn);
+  if (f) return f[2];
+  if (MAYOR[uIn] && MAYOR[uIn][0] === y.u) return 1 / MAYOR[uIn][1];
+  return null;
+}
 // Lo que va a sumar cada línea, ya pasado a la unidad del ingrediente
 function resumenLinea(l) {
   if (!(num(l.c) > 0)) return null;
   const x = insumoDe(l.ins), n = x ? x.n : String(l.nombre || "").trim(); if (!n) return null;
   const u = x ? x.u : l.u, forma = formasDe(x, u).find(f => f[0] === l.en) || [u, u, 1];
   const y = x || inv.insumos.find(z => norm(z.n) === norm(n));
+  if (!x && y) {
+    const uEntrada = forma[0];
+    const facConv = factorUnidad(uEntrada, y);
+    if (facConv === null) {
+      return { n: y.n, c: 0, u: y.u, nuevo: false, errorUnidad: `Ya existe "${y.n}" en ${y.u} (no en ${uEntrada}). Elígelo arriba.` };
+    }
+    const c = Math.round(num(l.c) * facConv * 1e6) / 1e6;
+    const como = facConv !== 1 ? `${cant(num(l.c))} ${uEntrada}` : "";
+    return { n: y.n, c, u: y.u, nuevo: false, como };
+  }
   return { n: y ? y.n : n, c: num(l.c) * forma[2], u: y ? y.u : u, nuevo: !y, como: forma[2] !== 1 ? `${cant(num(l.c))} ${forma[0] === "pres" ? x.pres : forma[0]}` : "" };
 }
-const sumaHTML = l => { const r = resumenLinea(l); return r ? `Suma: <b>${cant(r.c)} ${esc(r.u)}</b> a ${esc(r.n)}${r.nuevo ? " (nuevo)" : ""}` : ""; };
+const sumaHTML = l => {
+  const r = resumenLinea(l);
+  if (!r) return "";
+  if (r.errorUnidad) return `<span class="msg bad" style="display:inline-block;margin:0">${esc(r.errorUnidad)}</span>`;
+  return `Suma: <b>${cant(r.c)} ${esc(r.u)}</b> a ${esc(r.n)}${r.nuevo ? " (nuevo)" : ""}`;
+};
 const resumenFac = () => fac.lineas.map(resumenLinea).filter(Boolean);
 function confirmarFactura() {
-  const nuevos = [], sumados = [], t = Date.now(), foto = fac.foto ? `${ahoraCaracas().fecha}/${uid()}${uid()}.jpg` : "";
+  const errU = resumenFac().find(r => r.errorUnidad);
+  if (errU) { toast(errU.errorUnidad); return; }
+  const nuevos = [], sumados = [], t = ahoraReal().getTime(), foto = fac.foto ? `${ahoraCaracas().fecha}/${uid()}${uid()}.jpg` : "";
   fac.lineas.forEach((l, i) => {
     if (!(num(l.c) > 0)) return;
-    let x = insumoDe(l.ins);
+    let x = insumoDe(l.ins), c = 0;
     if (!x) {
       const n = String(l.nombre || "").trim(); if (!n) return;
       x = inv.insumos.find(y => norm(y.n) === norm(n));
-      if (!x) { x = { id: "i" + uid(), n, u: l.u, min: "" }; inv.insumos.push(x); nuevos.push(x.n); }
+      if (x) {
+        const uEntrada = (formasDe(null, l.u).find(f => f[0] === l.en) || [l.u])[0];
+        const facConv = factorUnidad(uEntrada, x);
+        if (facConv === null) return;
+        c = Math.round(num(l.c) * facConv * 1e6) / 1e6;
+      } else {
+        x = { id: "i" + uid(), n, u: l.u, min: "" };
+        inv.insumos.push(x); nuevos.push(x.n);
+      }
     }
-    const forma = formasDe(x, x.u).find(f => f[0] === l.en) || [x.u, x.u, 1], c = num(l.c) * forma[2];
+    if (!c) {
+      const forma = formasDe(x, x.u).find(f => f[0] === l.en) || [x.u, x.u, 1];
+      c = num(l.c) * forma[2];
+    }
     const m = { id: uid() + uid(), ins: x.id, tipo: "entrada", c, t: t + i, nota: "Factura" + (fac.prov.trim() ? " " + fac.prov.trim() : ""), quien: cfg.equipo || "", rev: 1 };
     if (foto) m.foto = foto;
     movs[m.id] = m; cola.push("mov:" + m.id); sumados.push({ n: x.n, c, u: x.u });
@@ -2054,9 +2091,11 @@ $("#main").addEventListener("click", e => {
   if (a === "parte") { const r = recetaSel(); if (!inv.insumos.length) { toast("Primero anota ingredientes."); return; } r.partes.push({ i: "", c: "" }); tocarInv(); }
   if (a === "qparte") { const r = recetaSel(); if (!r) return; r.partes.splice(+k, 1); tocarInv(); }
   if (a === "mov") {
-    const insId = $("#mv-ins")?.value || mvIns, c = num($("#mv-c").value), tipo = $("#mv-tipo").value;
-    if (!insId || (tipo === "conteo" ? c < 0 : !(c > 0))) { toast("Pon una cantidad válida."); return; }
-    const m = { id: uid() + uid(), ins: insId, tipo, c, t: Date.now(), nota: $("#mv-nota").value.trim(), quien: cfg.equipo || "", rev: 1 };
+    const rawC = String($("#mv-c")?.value || "").trim(), c = num(rawC), tipo = $("#mv-tipo").value;
+    if (!$("#mv-ins")?.value && !mvIns) { toast("Elige un ingrediente."); return; }
+    const insId = $("#mv-ins")?.value || mvIns;
+    if (!insId || !rawC || !/\d/.test(rawC) || (tipo === "conteo" ? c < 0 : !(c > 0))) { toast("Pon una cantidad válida."); return; }
+    const m = { id: uid() + uid(), ins: insId, tipo, c, t: ahoraReal().getTime(), nota: $("#mv-nota").value.trim(), quien: cfg.equipo || "", rev: 1 };
     movs[m.id] = m; LS.set("pa.movs", movs); cola.push("mov:" + m.id); LS.set("pa.cola", cola); sincronizar(); toast("Anotado.");
   }
   if (a === "fsinfoto") { fac.foto = ""; guardarFac(); }
@@ -2064,7 +2103,13 @@ $("#main").addEventListener("click", e => {
   if (a === "verfoto") { verFoto(k); return; }
   if (a === "flinea") { fac.lineas.push(lineaVacia()); guardarFac(); }
   if (a === "fquitar") { fac.lineas.splice(+k, 1); guardarFac(); }
-  if (a === "frevisar") { if (!resumenFac().length) { toast("Pon el ingrediente y la cantidad de al menos una línea."); return; } fac.revisar = true; window.scrollTo(0, 0); }
+  if (a === "frevisar") {
+    const resF = resumenFac();
+    if (!resF.length) { toast("Pon el ingrediente y la cantidad de al menos una línea."); return; }
+    const errU = resF.find(r => r.errorUnidad);
+    if (errU) { toast(errU.errorUnidad); return; }
+    fac.revisar = true; window.scrollTo(0, 0);
+  }
   if (a === "fcorregir") fac.revisar = false;
   if (a === "fconfirmar") { if (!fac.revisar) return; fac.revisar = false; confirmarFactura(); }
   if (a === "flisto") fac.hecho = null;
@@ -2150,7 +2195,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v79";
+const APP_VERSION = "v80";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -2812,7 +2857,7 @@ async function dlvTraer(forzar) {
       dlv.antes[e.id] = e.estado;
       // El pedido de la caja se entera de quién lo lleva, y si ya estaba pagado se marca entregado cuando el repartidor lo entrega
       const p = pedidos[e.id];
-      if (p && e.repartidor && ["asignado", "en_camino", "entregado"].includes(e.estado)) {
+      if (p && !p.devuelto && p.estado !== "devuelto" && e.repartidor && ["asignado", "en_camino", "entregado"].includes(e.estado)) {
         const n = dlvNombreDe(d, e.repartidor);
         const entregar = e.estado === "entregado" && (p.estado === "cocina" || p.estado === "listo") && porCobrarDe(p) <= 0.01;
         if (p.mototaxi !== n || entregar) cambiarEstadoCallado(e.id, x => { x.mototaxi = n; if (entregar) x.estado = "entregado"; });
@@ -2832,7 +2877,14 @@ const dlvNombreDe = (d, email) => { const r = (d.repartidores || []).find(x => x
 const escribiendo = () => { const a = document.activeElement; return (a && $("#main").contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!$("#main details[open]"); };
 function cambiarEstadoCallado(id, f) {
   const p = pedidos[id]; if (!p) return; f(p); p.rev = (p.rev || 0) + 1; p.actualizado = Date.now(); cola.push(id); guardarTodo();
-  if (tab !== "delivery") pintar();
+  if (tab === "nuevo" && window.PA_WA && PA_WA.estaMontado && PA_WA.estaMontado()) {
+    pintarTabs();
+    PA_WA.refrescarEstados();
+  } else if (tab !== "delivery" && !escribiendo() && (tab !== "nuevo" || !borrador)) {
+    pintar();
+  } else {
+    pintarTabs();
+  }
 }
 function dlvDatosPedido(p, quien) {
   const notaCompleta = [p.nota, vueltoTextoDe(p)].filter(Boolean).join(" · ");
@@ -2849,7 +2901,8 @@ async function dlvPedir(id, quien, b) {
     const r = await dlvRpc("dlv_pedir", { p: datosP });
     toast(r.estado === "buscando" ? `Se le ofreció a ${dlvNombre(r.oferta_a)} (el más cerca).` : r.estado === "asignado" ? `Asignado a ${dlvNombre(r.repartidor)}.` : "No hay repartidores disponibles ahora.");
   } catch (x) { toast(x.message); }
-  await dlvTraer(true); pintar();
+  await dlvTraer(true);
+  if (!escribiendo() && (tab !== "nuevo" || !borrador)) pintar(); else pintarTabs();
 }
 const dlvKm = k => k == null ? "—" : String(k).replace(".", ",") + " km";
 const dlvHace = t => { if (!t) return "nunca"; const m = Math.round((Date.now() + (dlv.desfase || 0) - Date.parse(t)) / 60000); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };

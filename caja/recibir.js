@@ -883,7 +883,7 @@ function guardarPedido() {
     return;
   }
   const p = Object.assign({}, b.pedido);
-  if (!anterior) { p.creado = Date.now(); p.fecha = ah.fecha; p.hora = ah.hora; p.turno = turnoDe(ah.h); p.por = quien; p.estado = "cocina"; }
+  if (!anterior) { p.creado = typeof ahoraReal === "function" ? ahoraReal().getTime() : Date.now(); p.fecha = ah.fecha; p.hora = ah.hora; p.turno = turnoDe(ah.h); p.por = quien; p.estado = "cocina"; }
   const nuevos = b.pagos.map(x => {
     const forma = x.forma === "Devolución" ? "Devolución" : x.forma;
     const usdVal = Math.round(usdDe(x) * 100) / 100;

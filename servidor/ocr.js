@@ -272,17 +272,23 @@ async function execMagick(args, timeout = 10000) {
 }
 
 async function preprocesarParaOcr(imgPath) {
+  let tmpDir = "";
   try {
-    const meanRaw = await execMagick([imgPath, "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"], 5000);
+    const imgFrame0 = `${imgPath}[0]`;
+    const meanRaw = await execMagick([imgFrame0, "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"], 5000);
     const mean = parseFloat(String(meanRaw || "").trim());
     const modoOscuro = Number.isFinite(mean) && mean < 0.48;
-    const tmpPre = path.join(os.tmpdir(), `pa-ocr-pre-${Date.now()}-${crypto.randomBytes(5).toString("hex")}.png`);
-    const args = [imgPath, "-colorspace", "Gray", "-resize", "1400x1400<"];
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pa-ocr-"));
+    const tmpPre = path.join(tmpDir, "pre.png");
+    const args = [imgFrame0, "-colorspace", "Gray", "-resize", "1400x1400<"];
     if (modoOscuro) args.push("-negate");
     args.push("-normalize", "-sharpen", "0x1", tmpPre);
     await execMagick(args, 10000);
-    if (fs.existsSync(tmpPre)) return tmpPre;
+    if (fs.existsSync(tmpPre)) return { tmpPre, tmpDir };
   } catch (_) {}
+  if (tmpDir) {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+  }
   return null;
 }
 
@@ -300,8 +306,8 @@ function mezclarDatos(base, extra) {
 }
 
 async function correrOcrEnArchivo(imgPath) {
-  const tmpPre = await preprocesarParaOcr(imgPath);
-  const rutaOcr = tmpPre || imgPath;
+  const pre = await preprocesarParaOcr(imgPath);
+  const rutaOcr = pre?.tmpPre || imgPath;
   try {
     let texto = "";
     try {
@@ -322,7 +328,7 @@ async function correrOcrEnArchivo(imgPath) {
       } catch (_) {}
     }
 
-    if (tmpPre && (!datos.ref || !datos.montoBs)) {
+    if (pre && (!datos.ref || !datos.montoBs)) {
       try {
         const t3 = await ejecutarTesseract(imgPath, "spa+eng", 6).catch(() => ejecutarTesseract(imgPath, "eng", 6));
         mezclarDatos(datos, extraerDatosPagoTexto(t3));
@@ -331,8 +337,8 @@ async function correrOcrEnArchivo(imgPath) {
 
     return { ok: true, texto: texto.trim(), datos, motor: "tesseract" };
   } finally {
-    if (tmpPre) {
-      try { fs.unlinkSync(tmpPre); } catch (_) {}
+    if (pre?.tmpDir) {
+      try { fs.rmSync(pre.tmpDir, { recursive: true, force: true }); } catch (_) {}
     }
   }
 }

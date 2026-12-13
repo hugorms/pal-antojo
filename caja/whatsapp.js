@@ -4,7 +4,7 @@
 (function () {
   // ---------- 1. Constantes y comandos rápidos ----------
   const WA_LOCAL = { lat: 10.0148284, lng: -68.1568891 };
-  const WA_DELIV = { base: 1, kmBase: 3, porKm: 0.25, calles: 1.3 };
+  const WA_DELIV = { base: 1, kmBase: 3, porKm: 0.25, kmMax: 10, calles: 1.3 };
 
   const WA_COMANDOS = [
     {
@@ -107,8 +107,7 @@
 
   function waDeliveryDeKm(km) {
     if (km == null) return 0;
-    const extra = Math.max(0, km - WA_DELIV.kmBase) * WA_DELIV.porKm;
-    return Math.round((WA_DELIV.base + extra) * 4) / 4;
+    return WA_DELIV.base + Math.max(0, Math.ceil(km - WA_DELIV.kmBase)) * WA_DELIV.porKm;
   }
 
   function waTelCorto(tel) {
@@ -1936,6 +1935,7 @@
     enManual: () => waModoManual,
     estaMontado: waEstaMontado,
     chatAbierto: () => Boolean(waActivoJid),
+    deliveryDeKm: waDeliveryDeKm,
     refrescarEstados: waActualizarLista,
     renderRecibir: waRenderRecibir,
     ajustesHTML: waAjustesHTML,

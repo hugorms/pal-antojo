@@ -246,8 +246,10 @@ async function tvSubirLaminas(archivos) {
     for (const f of archivos) {
       const nombreBase = (f.name || "imagen").replace(/\.[^.]+$/, "");
       const blob = await tvAchicarImagen(f);
-      const ruta = `pantallas/${tvSlug(nombreBase)}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}.jpg`;
-      const url = await tvSubirBucket(ruta, blob, "image/jpeg");
+      const mimeOut = /png/i.test(blob.type || "") ? "image/png" : /webp/i.test(blob.type || "") ? "image/webp" : "image/jpeg";
+      const extOut = mimeOut === "image/png" ? "png" : mimeOut === "image/webp" ? "webp" : "jpg";
+      const ruta = `pantallas/${tvSlug(nombreBase)}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}.${extOut}`;
+      const url = await tvSubirBucket(ruta, blob, mimeOut);
       tv.laminas.push({
         id: "l-" + Math.random().toString(36).slice(2, 8),
         titulo: nombreBase.replace(/[_-]+/g, " ").trim().slice(0, 50) || "Promo",

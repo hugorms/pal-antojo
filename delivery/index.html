@@ -261,6 +261,7 @@ async function salir() {
 let finTurno = Number(LS.get("dlv.finTurno", 0));
 let horasTurno = Number(LS.get("dlv.horasTurno", 8));
 let disponible = LS.get("dlv.disponible", false);
+let sincronizarDisponible = false;
 let datos = null, error = "", gps = null, gpsError = "", vigia = null, ultimaOferta = LS.get("dlv.ultimaOferta", ""), avisoPermiso = typeof Notification !== "undefined" ? Notification.permission : "no";
 let entregando = {}, ocupado = false, pantalla = null;
 // Cuenta del repartidor: registrado (mandó su perfil), aprobado (la tienda lo aceptó), activo, borrado
@@ -344,10 +345,12 @@ async function latido(forzar) {
           actualizarGps();
           reprogramar();
         }
-        const p = { disponible };
-        if (disponible && finTurno) p.turno_hasta = new Date(finTurno).toISOString();
+        const soloLeerDisp = sincronizarDisponible;
+        const p = soloLeerDisp ? {} : { disponible };
+        if (!soloLeerDisp && disponible && finTurno) p.turno_hasta = new Date(finTurno).toISOString();
         if (necesitaGps() && gps && Date.now() - gps.t < 120000) Object.assign(p, { lat: gps.lat, lng: gps.lng, precision: gps.precision });
         datos = await rpc("dlv_yo", { p });
+        if (soloLeerDisp) sincronizarDisponible = false;
         if (!latidoRehacer && datos && datos.yo && typeof datos.yo.disponible === "boolean" && datos.yo.disponible !== disponible) {
           disponible = datos.yo.disponible;
           LS.set("dlv.disponible", disponible);
@@ -430,6 +433,7 @@ function cierreLocal(ms) {
   return local.getTime() + 4 * 3600000;
 }
 async function cambiarDisponible() {
+  sincronizarDisponible = false;
   if (!disponible) {
     const ahora = Date.now() + desfase, cierre = cierreLocal(ahora);
     if (!cierre) { toast("El local está cerrado. Los turnos empiezan a las 6:00 a. m."); return; }
@@ -646,7 +650,7 @@ document.addEventListener("visibilitychange", async () => {
   if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); pintar(); } catch (_) { }
 });
 window.addEventListener("online", latido);
-const DLV_VERSION = "v15";
+const DLV_VERSION = "v16";
 let nuevaVerDlv = "", avisoOcultoDlv = "", avisoNatDlv = "", actualizandoDlv = false;
 function pintarAvisoVersionDlv() {
   const b = $("#avisoApp"); if (!b) return;
@@ -735,7 +739,9 @@ window.addEventListener("pa-sesion", e => {
   const em = (e?.detail?.email || "").toLowerCase();
   if (em !== dlvEmail) {
     dlvEmail = em; datos = null; cuenta = null; billetera = null; clearInterval(reloj); soltarGps();
-    if (em) { if (disponible) vigilarGps(); latido(); reprogramar(); }
+    disponible = false; finTurno = 0; ultimaOferta = ""; entregando = {}; sincronizarDisponible = true;
+    LS.set("dlv.disponible", false); LS.set("dlv.finTurno", 0); LS.set("dlv.ultimaOferta", "");
+    if (em) { latido(true); reprogramar(); }
   }
 });
 (function arrancar() { if (document.documentElement.classList.contains("bloqueado") || !LS.get("pa.admin.ses", null)) return setTimeout(arrancar, 500);

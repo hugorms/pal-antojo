@@ -463,18 +463,21 @@ const fotoDe = (g, it) => g.fotoPorProducto && it ? (it.fotoUrl || "") : (g.foto
 const bloqueada = g => !siempre(g) && !puedePedir(turno);
 // Cada sabor es una fila: los productos con sabores (jugos, pastelitos, café) se abren en una fila por sabor
 function filas(g) {
-  const conSub = g.items.length > 1 && g.items.every(it => it.flavors);
+  const conSub = g.items.length > 1 && g.items.every(it => Array.isArray(it.flavors) && it.flavors.length);
   const out = [];
   g.items.forEach(it => {
-    if (it.flavors) it.flavors.forEach((f, fi) => out.push({ key: it.id + ":" + fi, it, fi, label: f, desc: "", sub: conSub ? it : null }));
+    if (Array.isArray(it.flavors) && it.flavors.length) it.flavors.forEach((f, fi) => out.push({ key: it.id + ":" + fi, it, fi, label: f, desc: "", sub: conSub ? it : null }));
     else out.push({ key: it.id, it, fi: null, label: it.name, desc: it.desc || "", sub: null });
   });
   return out;
 }
 function claveCarrito(f, sel) {
   const it = f.it, parts = [];
-  if (it.flavors) parts.push(it.flavors[f.fi]);
-  if (it.sizes) parts.push(it.sizes[sel.size][0]);
+  if (Array.isArray(it.flavors) && it.flavors.length && f.fi != null && it.flavors[f.fi] !== undefined) parts.push(it.flavors[f.fi]);
+  if (Array.isArray(it.sizes) && it.sizes.length) {
+    const sz = it.sizes[sel.size] || it.sizes[0];
+    if (sz) parts.push(sz[0]);
+  }
   (it.extras || []).forEach((e, i) => { if (sel.extras[i]) parts.push(e.label.toLowerCase()); });
   return { key: it.id + "|" + parts.join("|"), parts };
 }
@@ -541,9 +544,10 @@ function renderMenu() {
     fs.forEach(f => {
       if (f.sub && f.sub !== ultimoSub) {
         ultimoSub = f.sub;
-        html += `<p class="subh"><span>${esc(f.sub.name)}</span><span>${f.sub.agotado ? "Agotado" : f.sub.sizes ? f.sub.sizes.map(s => sizeBs(s) > 0 ? `${esc(s[0])} ${fbs(sizeBs(s))}` : `${esc(s[0])} ${fmt(s[1])}`).join(" · ") : fmt(f.sub.price)}</span></p>`;
+        html += `<p class="subh"><span>${esc(f.sub.name)}</span><span>${f.sub.agotado ? "Agotado" : (f.sub.sizes && f.sub.sizes.length) ? f.sub.sizes.map(s => sizeBs(s) > 0 ? `${esc(s[0])} ${fbs(sizeBs(s))}` : `${esc(s[0])} ${fmt(s[1])}`).join(" · ") : fmt(f.sub.price)}</span></p>`;
       }
       const sel = selFila[f.key] || (selFila[f.key] = { size: 0, extras: [] });
+      if (Array.isArray(f.it.sizes) && f.it.sizes.length && sel.size >= f.it.sizes.length) sel.size = 0;
       const agotado = !!f.it.agotado;
       const abre = abierta === f.key && !off && !agotado;
       const n = qtyFila(f);

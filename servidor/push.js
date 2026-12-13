@@ -81,8 +81,12 @@ async function enviarPush(sub, datos, env) {
 }
 
 let drenando = false;
+let drenarPendiente = false;
 async function drenarColaPush(pool) {
-  if (drenando) return;
+  if (drenando) {
+    drenarPendiente = true;
+    return;
+  }
   const privada = (process.env.VAPID_PRIVADA || "").trim();
   const publica = (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim();
   const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@palantojo.app").trim();
@@ -90,21 +94,25 @@ async function drenarColaPush(pool) {
 
   drenando = true;
   try {
-    const { rows } = await pool.query(
-      "delete from public.dlv_avisos_cola where id in (select id from public.dlv_avisos_cola order by id limit 25) returning *"
-    );
-    for (const a of rows) {
-      const sub = a.sub;
-      if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) continue;
-      try {
-        const res = await enviarPush(sub, { titulo: a.titulo, cuerpo: a.cuerpo, tag: a.etiqueta }, { publica, privada, contacto });
-        if (res.status === 404 || res.status === 410) {
-          await pool.query("update public.repartidores set push = null where email = $1 and push->>'endpoint' = $2", [a.para, sub.endpoint]).catch(() => {});
+    do {
+      drenarPendiente = false;
+      const { rows } = await pool.query(
+        "delete from public.dlv_avisos_cola where id in (select id from public.dlv_avisos_cola order by id limit 25) returning *"
+      );
+      if (rows.length === 25) drenarPendiente = true;
+      for (const a of rows) {
+        const sub = a.sub;
+        if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) continue;
+        try {
+          const res = await enviarPush(sub, { titulo: a.titulo, cuerpo: a.cuerpo, tag: a.etiqueta }, { publica, privada, contacto });
+          if (res.status === 404 || res.status === 410) {
+            await pool.query("update public.repartidores set push = null where email = $1 and push->>'endpoint' = $2", [a.para, sub.endpoint]).catch(() => {});
+          }
+        } catch (_) {
+          // Un fallo de red push nunca detiene al resto
         }
-      } catch (_) {
-        // Un fallo de red push nunca detiene al resto
       }
-    }
+    } while (drenarPendiente);
   } finally {
     drenando = false;
   }
