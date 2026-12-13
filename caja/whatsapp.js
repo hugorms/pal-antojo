@@ -227,16 +227,22 @@
     try { sessionStorage.setItem("pa.wa.jid", waActivoJid); } catch (_) {}
     if (!jid) {
       if (!sinPintar) {
-        if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ cambioChat: true }); }
-        else pintar();
+        if (waEstaMontado()) {
+          waActualizarLista();
+          waActualizarChat({ cambioChat: true });
+          if (typeof actualizarNavMovil === "function") actualizarNavMovil();
+        } else pintar();
       }
       return;
     }
     const ch = waChats.find(x => x.jid === jid);
     if (ch) ch.no_leidos = 0;
     if (!sinPintar) {
-      if (waEstaMontado()) { waActualizarLista(); waActualizarChat({ cambioChat: true, forzarAbajo: true }); }
-      else pintar();
+      if (waEstaMontado()) {
+        waActualizarLista();
+        waActualizarChat({ cambioChat: true, forzarAbajo: true });
+        if (typeof actualizarNavMovil === "function") actualizarNavMovil();
+      } else pintar();
     }
     try {
       const d = await waFetch(`/api/wa/mensajes?jid=${encodeURIComponent(jid)}&leer=1`);
@@ -1892,6 +1898,7 @@
     activo: waActivo,
     enManual: () => waModoManual,
     estaMontado: waEstaMontado,
+    chatAbierto: () => Boolean(waActivoJid),
     refrescarEstados: waActualizarLista,
     renderRecibir: waRenderRecibir,
     ajustesHTML: waAjustesHTML,

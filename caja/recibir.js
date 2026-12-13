@@ -271,6 +271,7 @@ function pagoNuevo(forma, usd) {
     bs: forma === "Pago móvil" || forma === "Punto" || forma === "Efectivo Bs" ? (t ? Math.round(usd * t * 100) / 100 : "") : "",
     usdIn: forma === "Efectivo $" || forma === "Devolución" ? Math.round(usd * 100) / 100 : "",
     cobrado: forma !== "Efectivo $" && forma !== "Efectivo Bs",
+    pagaCon: 0,
     visto: false,
     medio: "Pago móvil",
   };
@@ -424,6 +425,7 @@ function editorHTML() {
         <div class="chips">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
         <div id="revision"></div>
         ${puedeAvisar ? `<label class="recAvisoCard${b.avisarPago ? " on" : ""}"><input type="checkbox" id="e-avisarPago"${b.avisarPago ? " checked" : ""}><span>${avisoTexto}</span></label>` : ""}
+        ${b.modo === "nuevo" && p.entrega === "Delivery" && typeof dlvPedir === "function" ? `<label class="recAvisoCard${b.pedirDelivery ? " on" : ""}"><input type="checkbox" id="e-pedirDelivery"${b.pedirDelivery ? " checked" : ""}><span>🛵 Buscar repartidor automáticamente al confirmar</span></label>` : ""}
         <div class="recAcciones">
           <button class="btn brand big recGuardarBtn" data-a="guardar" id="btnGuardar">${cfg.imprime ? "✅ Guardar e imprimir" : "✅ Confirmar y pasar a Cocina"}</button>
           ${existe
@@ -522,9 +524,18 @@ function pagoHTML(x) {
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option></select></label></div></div>`;
   if (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") {
     const usd = x.forma === "Efectivo $";
+    const montoUsd = usd ? num(x.usdIn) : 0;
+    const pagaCon = usd ? num(x.pagaCon) : 0;
+    const billetes = usd ? [0, 5, 10, 20, 50, 100].filter(v => v === 0 || v > montoUsd + 0.01) : [];
+    const vuelto = usd && pagaCon > montoUsd + 0.01 ? Math.round((pagaCon - montoUsd) * 100) / 100 : 0;
     return `<div class="pago"><div class="oh"><b>💵 ${x.forma}</b>${quitar}</div><div class="fields">
       <label>Monto (${usd ? "$" : "Bs"})<div class="recBsRow"><input data-p="${k}" data-f="${usd ? "usdIn" : "bs"}" inputmode="decimal" value="${esc(String(usd ? x.usdIn : x.bs).replace(".", ","))}">${usd || tasaHoy() ? `<button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto">= Exacto</button>` : ""}</div></label>
-      <label>Estado<select data-p="${k}" data-f="cobrado"><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option></select></label></div></div>`;
+      <label>Estado<select data-p="${k}" data-f="cobrado"><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option></select></label></div>
+      ${usd && billetes.length ? `<div class="recVueltoBloque">
+        <span class="recLbl">¿Con qué billete paga?</span>
+        <div class="recBancoChips">${billetes.map(v => `<button type="button" class="recBancoChip" data-rec="setPagaCon" data-id="${k}" data-val="${v}" aria-pressed="${pagaCon === v}">${v === 0 ? "Exacto" : `$${v}`}</button>`).join("")}</div>
+        ${vuelto > 0.01 ? `<div class="recVueltoRes">💵 Paga con <b>${fmt(pagaCon)}</b> → llevar <b>${fmt(vuelto)}</b> de vuelto</div>` : ""}
+      </div>` : ""}</div>`;
   }
   return `<div class="pago"><div class="oh"><b>↩️ Devolución al cliente</b>${quitar}</div><div class="fields">
       <label>Monto ($)<input data-p="${k}" data-f="usdIn" inputmode="decimal" value="${esc(String(x.usdIn).replace(".", ","))}"></label>
@@ -793,6 +804,7 @@ function abrirBorrador(pedido, modo, opts = {}) {
   const b = nuevoBorrador(JSON.parse(JSON.stringify(pedido)), modo);
   b.avisarPago = modo === "nuevo" && pedido.origen !== "mostrador";
   b.avisarCancelacion = modo === "devolver" && pedido.origen !== "mostrador";
+  b.pedirDelivery = modo === "nuevo" && pedido.entrega === "Delivery" && typeof dlvPedir === "function" && (typeof dlv === "undefined" || !dlv.sinSQL);
   verDatosPed = modo === "editar" || !pedido.items.length || !String(pedido.cliente || "").trim();
   if (modo === "nuevo") {
     const formaRaw = opts.forma || pedido.pago || "";
@@ -868,6 +880,8 @@ function guardarPedido() {
   if (!anterior) { p.creado = Date.now(); p.fecha = ah.fecha; p.hora = ah.hora; p.turno = turnoDe(ah.h); p.por = quien; p.estado = "cocina"; }
   const nuevos = b.pagos.map(x => {
     const forma = x.forma === "Devolución" ? "Devolución" : x.forma;
+    const usdVal = Math.round(usdDe(x) * 100) / 100;
+    const pagaCon = forma === "Efectivo $" && num(x.pagaCon) > usdVal + 0.01 ? num(x.pagaCon) : 0;
     return {
       id: x.id,
       forma,
@@ -876,8 +890,9 @@ function guardarPedido() {
       banco: x.banco,
       bs: num(x.bs),
       tasa: tasaHoy(),
-      usd: Math.round(usdDe(x) * 100) / 100,
+      usd: usdVal,
       cobrado: x.forma === "Pago móvil" || x.forma === "Devolución" ? true : !!x.cobrado,
+      ...(pagaCon ? { pagaCon, vuelto: Math.round((pagaCon - usdVal) * 100) / 100 } : {}),
       quien,
       hora: ah.hora,
       fecha: ah.fecha,
@@ -910,6 +925,8 @@ function guardarPedido() {
   p.actualizado = Date.now();
   const waJid = b.waJid;
   const avisarPago = Boolean(b.avisarPago && b.modo === "nuevo");
+  const pedirDlv = Boolean(b.pedirDelivery && b.modo === "nuevo" && p.entrega === "Delivery" && !p.mototaxi && typeof dlvPedir === "function");
+  const volverAWa = Boolean(waJid && b.modo === "nuevo" && window.PA_WA && PA_WA.activo());
   if (!registrarPedido(p, { "pa.borrador": null })) return;
   if (waJid && window.PA_WA) PA_WA.vincular(waJid, p.id);
   if (b.modo === "devolver") {
@@ -928,6 +945,7 @@ function guardarPedido() {
         if (res.cancelado) toast(res.habiaRepartidor ? "Delivery cancelado y repartidor notificado." : "Delivery cancelado.");
       });
     }
+    if (pedirDlv) dlvPedir(p.id, "").catch(() => {});
     if (avisarPago && window.PA_WA && PA_WA.avisarPagoVerificado) PA_WA.avisarPagoVerificado(waJid, p);
   }
   if (window.PA_WA && PA_WA.refrescarEstados) PA_WA.refrescarEstados();
@@ -937,12 +955,23 @@ function guardarPedido() {
   capturas = [];
   capIdx = 0;
   limpiarCompartidos();
-  toast(b.modo === "devolver" ? `${p.id} cancelado.` : anterior ? `${p.id} cambiado.` : `${p.id} registrado.`);
   if (cfg.imprime && b.modo !== "devolver") imprimir([p]);
-  tab = "cocina";
-  LS.set("pa.tab", tab);
   recienLlego = p.id;
-  pintar();
+  if (volverAWa) {
+    tab = "nuevo";
+    LS.set("pa.tab", tab);
+    pintar();
+    toast(`${p.id} enviado a Cocina${pedirDlv ? " · buscando repartidor" : ""}.`, {
+      accionLabel: "Ver Pedidos",
+      ms: 4500,
+      onAccion: () => { tab = "cocina"; LS.set("pa.tab", tab); pintar(); },
+    });
+  } else {
+    toast(b.modo === "devolver" ? `${p.id} cancelado.` : anterior ? `${p.id} cambiado.` : `${p.id} registrado.`);
+    tab = "cocina";
+    LS.set("pa.tab", tab);
+    pintar();
+  }
   sincronizar();
 }
 
@@ -1093,6 +1122,14 @@ function iniciarEventosRecibir() {
         }
         guardarBorrador();
         refrescarRevision();
+        return;
+      }
+      if (act === "setPagaCon" && borrador) {
+        const x = borrador.pagos.find(y => y.id === recBtn.dataset.id);
+        if (!x) return;
+        x.pagaCon = Number(recBtn.dataset.val) || 0;
+        guardarBorrador();
+        pintar();
         return;
       }
       if ((act === "bsExacto" || act === "montoExacto") && borrador) {
@@ -1266,6 +1303,12 @@ function iniciarEventosRecibir() {
         guardarBorrador();
         return;
       }
+      if (k === "pedirDelivery") {
+        borrador.pedirDelivery = el.checked;
+        el.closest(".recAvisoCard")?.classList.toggle("on", borrador.pedirDelivery);
+        guardarBorrador();
+        return;
+      }
       if (k === "delivery") {
         p.delivery = Math.max(0, num(el.value));
         guardarBorrador();
@@ -1273,7 +1316,13 @@ function iniciarEventosRecibir() {
         refrescarRevision();
         return;
       }
-      if (k === "entrega") { p[k] = el.value; guardarBorrador(); pintar(); return; }
+      if (k === "entrega") {
+        p[k] = el.value;
+        if (borrador.modo === "nuevo") borrador.pedirDelivery = el.value === "Delivery" && typeof dlvPedir === "function" && (typeof dlv === "undefined" || !dlv.sinSQL);
+        guardarBorrador();
+        pintar();
+        return;
+      }
       if (k === "merma") borrador.merma = el.checked;
       else p[k] = el.value;
       guardarBorrador();
@@ -1389,6 +1438,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recBancoChips { display:flex; flex-wrap:wrap; gap:6px; }
   .recBancoChip { border:1px solid var(--line); background:var(--surface); color:var(--fg); border-radius:999px; padding:6px 11px; font:700 .8rem var(--body); cursor:pointer; }
   .recBancoChip[aria-pressed="true"] { background:var(--brand); color:var(--onbrand); border-color:var(--brand); }
+  .recVueltoBloque { display:grid; gap:6px; padding-top:4px; border-top:1px dashed var(--line); }
+  .recVueltoRes { background:var(--warnbg); color:var(--fg); border:1px solid #F2B705; border-radius:8px; padding:6px 9px; font-size:.83rem; }
   .recVistoCard { display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:12px; border:1.5px solid var(--line); background:var(--surface); cursor:pointer; font-weight:800; transition:background .15s, border-color .15s; }
   .recVistoCard input { width:22px; height:22px; accent-color:var(--ok); flex:none; }
   .recVistoCard.on { border-color:var(--ok); background:var(--okbg); color:var(--ok); }
