@@ -58,6 +58,7 @@ const ALLOWED_MIME_MEDIA = new Set(["application/json", "image/jpeg", "image/png
 
 fs.mkdirSync(path.join(DATA_DIR, "menu"), { recursive: true });
 fs.mkdirSync(path.join(DATA_DIR, "facturas"), { recursive: true });
+fs.mkdirSync(path.join(DATA_DIR, "pagos"), { recursive: true });
 
 function obtenerJwtSecret() {
   const env = (process.env.JWT_SECRET || "").trim();
@@ -786,6 +787,24 @@ async function manejarStorage(req, res, url) {
     return true;
   }
 
+  if (req.method === "GET" && sub.startsWith("authenticated/pagos/")) {
+    const ok = await conSesionPg(user, async (c) => (await c.query("select public.puede_entrar() as ok")).rows[0]?.ok);
+    if (!ok) return sendJson(res, 403, { message: "No tienes permiso para ver comprobantes de pago." });
+    const ruta = decodeURIComponent(sub.slice("authenticated/pagos/".length));
+    const file = safeJoin(path.join(DATA_DIR, "pagos"), ruta);
+    if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      return sendJson(res, 404, { message: "Comprobante no encontrado." });
+    }
+    const ext = path.extname(file).toLowerCase();
+    streamArchivo(file, res, 200, {
+      "Content-Type": MIME[ext] || "image/jpeg",
+      "Cache-Control": "private, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
+    });
+    return true;
+  }
+
   if ((req.method === "POST" || req.method === "PUT" || req.method === "DELETE") && sub.startsWith("menu/")) {
     const ruta = decodeURIComponent(sub.slice("menu/".length));
     const menuRoot = path.join(DATA_DIR, "menu");
@@ -831,6 +850,22 @@ async function manejarStorage(req, res, url) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, body);
     return sendJson(res, 200, { Key: `facturas/${ruta}` });
+  }
+
+  if ((req.method === "POST" || req.method === "PUT") && sub.startsWith("pagos/")) {
+    const ok = await conSesionPg(user, async (c) => (await c.query("select public.puede_entrar() as ok")).rows[0]?.ok);
+    if (!ok) return sendJson(res, 403, { message: "No tienes permiso para subir comprobantes de pago." });
+    const ruta = decodeURIComponent(sub.slice("pagos/".length));
+    const file = safeJoin(path.join(DATA_DIR, "pagos"), ruta);
+    if (!file) return sendJson(res, 400, { message: "Ruta inválida." });
+    const ctype = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(ctype)) {
+      return sendJson(res, 400, { message: "Solo se permiten imágenes JPG/PNG/WebP." });
+    }
+    const body = await readRawBody(req, MAX_MEDIA_BYTES);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+    return sendJson(res, 200, { Key: `pagos/${ruta}` });
   }
 
   return sendJson(res, 404, { message: "Ruta de almacenamiento no soportada." });

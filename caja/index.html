@@ -147,6 +147,14 @@ main.ancho { max-width: 1200px; }
 .qrPagoDatos { font: 700 .95rem var(--body); color: #333333; background: #FBF8EF; border: 1px solid #E6E0CF; border-radius: 10px; padding: 7px 12px; }
 .qrPagoCard .acts { justify-content: center; width: 100%; }
 .qrPagoCard .btn.ghost { background: #EFECE2; color: #1A1A1A; }
+.vpmFotoBox { display: grid; gap: 8px; padding: 10px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); }
+.vpmFotoPrev { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.vpmFotoThumbBtn { width: 62px; height: 82px; padding: 0; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); overflow: hidden; cursor: pointer; display: grid; place-items: center; font-size: 1.5rem; flex: none; }
+.vpmFotoThumbBtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vpmFotoBody { display: grid; gap: 5px; min-width: 0; }
+.vpmFotoActs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vpmFotoActs .btn { padding: 6px 10px; font-size: .82rem; }
+@media (max-width: 400px) { .vpmFotoPrev { grid-template-columns: 1fr; justify-items: start; } }
 .vmonto { font-size: 1.3rem !important; max-width: 200px; }
 .vfalta { font: 700 1.2rem var(--display); color: var(--bad); }
 .vvuelto { background: var(--okbg); color: var(--ok); border-radius: 14px; padding: 10px 14px; font: 700 1.2rem var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 8px 0; }
@@ -1152,6 +1160,8 @@ function erroresCobro() {
       else if (usadas.has(x.ref)) e.push(`La referencia ${x.ref} ya se usó en ${usadas.get(x.ref)}.`);
       else if (vistas.has(x.ref)) e.push(`La referencia ${x.ref} está repetida en esta venta.`);
       else vistas.add(x.ref);
+      const telDig = String(x.telefono || "").replace(/\D/g, "");
+      if (telDig.length < 10) e.push("Escribe el teléfono de quien hizo el pago móvil (ej. 04141234567).");
       if (!x.visto) e.push("Marca \"Ya lo vi en el banco\".");
     }
   });
@@ -1284,6 +1294,96 @@ function mostrarQrPago(bancoId, montoBs) {
   document.addEventListener("keydown", onKey);
   document.body.appendChild(v);
 }
+const ventaFotoPreview = new Map();
+const ventaFotoOcr = new Map();
+const ventaFotoHidratando = new Set();
+function hidratarFotoPagoVenta(ruta) {
+  if (!ruta || ventaFotoPreview.has(ruta) || ventaFotoHidratando.has(ruta)) return;
+  ventaFotoHidratando.add(ruta);
+  fotosDB.leer(ruta).then(d => {
+    if (d && !ventaFotoPreview.has(ruta)) {
+      ventaFotoPreview.set(ruta, d);
+      if (tab === "vender" && venta.paso === "cobrar") pintar();
+    }
+  }).catch(() => {}).finally(() => ventaFotoHidratando.delete(ruta));
+}
+async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt) {
+  if (!ruta) return;
+  const x = venta.pagos[k] || venta.pagos.find(p => p.foto === ruta);
+  if (!x) return;
+  const prevOcr = ventaFotoOcr.get(ruta);
+  if (prevOcr && prevOcr.cargando) return;
+  const dataUrl = dataUrlOpt || ventaFotoPreview.get(ruta) || await fotosDB.leer(ruta).catch(() => null);
+  if (!dataUrl) { toast("No encontré la imagen para leer."); return; }
+  ventaFotoOcr.set(ruta, { cargando: true });
+  if (tab === "vender" && venta.paso === "cobrar") pintar();
+  try {
+    const s = await sesionViva();
+    if (!s || !s.access_token) throw new Error("Inicia sesión para leer el comprobante.");
+    const r = await fetch(`${SB_URL}/api/wa/ocr`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+      body: JSON.stringify({ base64: dataUrl, mime: "image/jpeg", esperadoBs: num(x.monto) }),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d?.ok) throw new Error((d && d.message) || "No se pudo leer el comprobante.");
+    const target = venta.pagos.find(p => p.foto === ruta) || venta.pagos[k];
+    const datos = d.datos || {};
+    const llenados = [];
+    if (target && target.forma === "Pago móvil") {
+      if (/^\d{6}$/.test(datos.ref || "")) {
+        target.ref = datos.ref;
+        llenados.push(`Ref. ${datos.ref}`);
+      }
+      const tel = String(datos.telefono || "").replace(/\D/g, "").slice(0, 11);
+      if (tel.length >= 10) {
+        target.telefono = tel;
+        llenados.push(`Telf. ${tel}`);
+      }
+      if (datos.banco && !target.banco) {
+        target.banco = datos.banco;
+        llenados.push(datos.banco);
+      }
+      if (Number(datos.montoBs) > 0 && !(num(target.monto) > 0)) {
+        target.monto = String(datos.montoBs).replace(".", ",");
+        llenados.push(`Bs. ${String(datos.montoBs).replace(".", ",")}`);
+      }
+    }
+    ventaFotoOcr.set(ruta, { cargando: false, error: "", datos, comparacion: d.comparacion || null });
+    guardarVenta();
+    if (tab === "vender" && venta.paso === "cobrar") pintar();
+    toast(llenados.length ? `Capture guardado · ${llenados.join(" · ")}` : "Capture guardado. Completa los datos manualmente.");
+  } catch (err) {
+    ventaFotoOcr.set(ruta, { cargando: false, error: err?.message || "No se pudo leer el capture." });
+    if (tab === "vender" && venta.paso === "cobrar") pintar();
+    toast("Capture guardado. Completa los datos manualmente.");
+  }
+}
+async function procesarFotoPagoVenta(k, file) {
+  const x = venta.pagos[k];
+  if (!x || !file || !file.type.startsWith("image/")) return;
+  try {
+    const dataUrl = await achicarFoto(file);
+    const ruta = `pagos/${ahoraCaracas().fecha}/${uid()}.jpg`;
+    const cur = venta.pagos[k];
+    if (!cur || cur.forma !== "Pago móvil") return;
+    const ant = cur.foto;
+    if (ant) {
+      ventaFotoPreview.delete(ant);
+      ventaFotoOcr.delete(ant);
+      fotosDB.quitar(ant).catch(() => {});
+    }
+    await fotosDB.poner(ruta, dataUrl);
+    ventaFotoPreview.set(ruta, dataUrl);
+    cur.foto = ruta;
+    guardarVenta();
+    if (tab === "vender" && venta.paso === "cobrar") pintar();
+    subirFotos();
+    await ejecutarOcrPagoVenta(k, ruta, dataUrl);
+  } catch (_) {
+    toast("No se pudo guardar esa imagen.");
+  }
+}
 function vCobrar() {
   const c = cuentaVenta(), t = tasaHoy(), errs = erroresCobro();
   const pagoHTMLv = (p, k) => {
@@ -1315,11 +1415,52 @@ function vCobrar() {
             <small>C.I. ${esc(q.cedula)} · ${esc(q.telefonoFmt)}</small>
           </button>`;
         }).join("")}</div>`}</div>`;
+    let fotoBoxHTML = "";
+    if (x.forma === "Pago móvil") {
+      if (x.foto) {
+        if (!ventaFotoPreview.has(x.foto)) hidratarFotoPagoVenta(x.foto);
+        const srcPrev = fotoSrcSegura(ventaFotoPreview.get(x.foto) || "");
+        const ocr = ventaFotoOcr.get(x.foto);
+        let ocrEstadoHTML = `<span class="meta">📷 Comprobante guardado.</span>`;
+        if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w">🔎 Leyendo comprobante…</span>`;
+        else if (ocr?.error) ocrEstadoHTML = `<span class="meta">📷 Comprobante guardado · ${esc(ocr.error)}</span>`;
+        else if (ocr?.datos) {
+          const cmp = ocr.comparacion;
+          const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
+          const difBs = mOcr > 0 && num(x.monto) > 0 ? Math.abs(mOcr - num(x.monto)) : 0;
+          const montoMsg = cmp?.estado === "coincide" ? ` · Monto coincide (${fbs(mOcr)})`
+            : cmp?.estado === "falta" ? ` · Leído ${fbs(mOcr)} (faltan ${fbs(Math.abs(cmp.diferenciaBs || 0))})`
+            : cmp?.estado === "sobra" ? ` · Leído ${fbs(mOcr)} (+${fbs(Math.abs(cmp.diferenciaBs || 0))})`
+            : mOcr > 0 ? ` · Leído ${fbs(mOcr)}` : "";
+          const cls = cmp?.estado === "coincide" ? "ok" : cmp?.estado === "falta" ? "bad" : "ok";
+          ocrEstadoHTML = `<span class="msg ${cls}">✓ Comprobante leído${esc(montoMsg)}</span>`
+            + (mOcr > 0 && difBs > 0.5 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fbs(mOcr))}</button>` : "");
+        }
+        fotoBoxHTML = `<div class="vpmFotoBox"><div class="vpmFotoPrev">
+          <button type="button" class="vpmFotoThumbBtn" data-v="pmFotoVer" data-k="${k}" aria-label="Ver foto del comprobante">${srcPrev ? `<img src="${esc(srcPrev)}" alt="Comprobante">` : "📷"}</button>
+          <div class="vpmFotoBody">${ocrEstadoHTML}
+            <div class="vpmFotoActs">
+              <button type="button" class="btn ghost" data-v="pmFotoVer" data-k="${k}">👁️ Ver</button>
+              <button type="button" class="btn ghost" data-v="pmFotoOcr" data-k="${k}">🤖 Releer</button>
+              <label class="btn ghost subir">📷 Otra<input type="file" accept="image/*" capture="environment" data-vpfoto="${k}"></label>
+              <button type="button" class="btn link" data-v="pmFotoQuitar" data-k="${k}">× Quitar</button>
+            </div>
+          </div>
+        </div></div>`;
+      } else {
+        fotoBoxHTML = `<div class="vpmFotoBox">
+          <div class="acts"><label class="btn brand subir">📷 Tomar foto del comprobante<input type="file" accept="image/*" capture="environment" data-vpfoto="${k}"></label><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
+          <small class="hint">Al tomar la foto se guarda el comprobante y llena los campos automáticamente.</small>
+        </div>`;
+      }
+    }
     return `<div class="card vpago"><div class="oh"><b>${{ "Efectivo $": "💵 Efectivo $", "Efectivo Bs": "💴 Efectivo Bs", "Pago móvil": "📱 Pago móvil", "Punto": "💳 Punto" }[x.forma]}</b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
       ${qrBoxHTML}
+      ${fotoBoxHTML}
       <label>${(x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
       ${rapidos.length ? `<div class="chips">${rapidos.map(([l, n]) => `<button data-v="rapido" data-k="${k}" data-n="${n}">${l}</button>`).join("")}</div>` : ""}
       ${x.forma === "Pago móvil" ? `<div class="fields"><label>Últimos 6 dígitos de la ref.<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}"></label>
+        <label>Teléfono del cliente *<input data-vp="${k}" data-f="telefono" inputmode="tel" maxlength="11" value="${esc(x.telefono || "")}" placeholder="04141234567"></label>
         <label>Banco<input data-vp="${k}" data-f="banco" list="bancos" value="${esc(x.banco || "")}" placeholder="Ej. Banesco"></label></div>
         <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label>` : x.forma === "Punto" ? `<label>Voucher / ref. (opcional)<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}" placeholder="Opcional"></label>` : ""}
     </div>`;
@@ -1424,8 +1565,9 @@ function confirmarVenta() {
   venta.idPendiente = p.id;
   p.items = venta.items.map(i => ({ q: i.q, n: i.n, d: i.d, p: Math.round(precioItemVenta(i) * 1e6) / 1e6 }));
   // Se guarda lo que queda en la caja: lo recibido menos el vuelto
-  p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => ({ id: uid(), forma: x.forma, ref: x.ref || "", banco: x.banco || "",
+  p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => ({ id: uid(), forma: x.forma, ref: x.ref || "", telefono: x.telefono || "", banco: x.banco || "", ...(x.foto ? { foto: x.foto } : {}),
     bs: x.forma === "Efectivo $" ? 0 : Math.round(aplica * t * 100) / 100, tasa: t, usd: Math.round(aplica * 100) / 100, cobrado: true, quien, hora: ah.hora, fecha: ah.fecha }));
+  if (!p.telefono) p.telefono = p.pagos.find(y => y.telefono)?.telefono || "";
   Object.assign(p, { creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "cocina", impreso: false, rev: 1, actualizado: Date.now() });
   const enBs = !!c.vueltoEnBs;
   const formas = p.pagos.map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma);
@@ -1435,6 +1577,7 @@ function confirmarVenta() {
   if (!registrarPedido(p, { "pa.venta": completada })) return;
   venta = completada;
   if (cfg.imprime) imprimir([p]);
+  subirFotos();
   sincronizar();
   pintar(); window.scrollTo(0, 0);
 }
@@ -1473,7 +1616,7 @@ $("#main").addEventListener("click", e => {
   if (a === "pago") {
     const cu = cuentaVenta(), t = tasaHoy(), forma = b.dataset.f;
     if (forma !== "Efectivo $" && !t) { toast("Pon la tasa del día arriba."); return; }
-    venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", banco: "", qrBanco: "", visto: false });
+    venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", telefono: "", banco: "", qrBanco: "", foto: "", visto: false });
   }
   if (a === "pmqr") {
     const q = pmQrPorId(b.dataset.b), x = venta.pagos[k];
@@ -1489,6 +1632,29 @@ $("#main").addEventListener("click", e => {
     return;
   }
   if (a === "pmqrCopiar") { copiarDatosPm(b.dataset.b); return; }
+  if (a === "pmFotoVer") {
+    const x = venta.pagos[k];
+    if (x && x.foto) verFoto(x.foto);
+    return;
+  }
+  if (a === "pmFotoOcr") {
+    const x = venta.pagos[k];
+    if (x && x.foto) ejecutarOcrPagoVenta(k, x.foto);
+    return;
+  }
+  if (a === "pmFotoUsarBs") {
+    const x = venta.pagos[k], mBs = num(b.dataset.bs);
+    if (x && mBs > 0) x.monto = String(mBs).replace(".", ",");
+  }
+  if (a === "pmFotoQuitar") {
+    const x = venta.pagos[k];
+    if (x && x.foto) {
+      ventaFotoPreview.delete(x.foto);
+      ventaFotoOcr.delete(x.foto);
+      fotosDB.quitar(x.foto).catch(() => {});
+      x.foto = "";
+    }
+  }
   if (a === "qpago") venta.pagos.splice(k, 1);
   if (a === "rapido") {
     const x = venta.pagos[k], t = tasaHoy();
@@ -1512,8 +1678,14 @@ $("#main").addEventListener("input", e => {
   const f = el.dataset.f;
   if (f === "visto") x.visto = el.checked;
   else if (f === "ref") { x.ref = el.value.replace(/\D/g, "").slice(0, 6); if (el.value !== x.ref) el.value = x.ref; }
+  else if (f === "telefono") { x.telefono = el.value.replace(/\D/g, "").slice(0, 11); if (el.value !== x.telefono) el.value = x.telefono; }
   else x[f] = el.value;
   guardarVenta(); refrescarCobro();
+});
+$("#main").addEventListener("change", e => {
+  const el = e.target; if (tab !== "vender" || el.dataset.vpfoto === undefined) return;
+  const f = el.files && el.files[0]; el.value = "";
+  if (f) procesarFotoPagoVenta(+el.dataset.vpfoto, f);
 });
 
 const listoWaTimers = new Map();
@@ -1582,6 +1754,7 @@ $("#main").addEventListener("click", e => {
   if (a === "editar" || a === "devolver") { const p = pedidos[b.dataset.id]; if (p) abrirBorrador(p, a); return; }
   if (a === "imprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
   if (a === "revisado") cambiarEstado(b.dataset.id, p => { const x = p.pagos.find(y => y.id === b.dataset.pid); if (x) x.revisado = !x.revisado; });
+  if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
   if (a === "gasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
   if (a === "qgasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
   if (a === "respaldo") { if (esAdmin()) respaldo(); return; }
@@ -1753,9 +1926,9 @@ function pBanco() {
   pedidosDe(ayer).forEach(p => vivos(p).forEach(x => { if (!x.revisado && (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil"))) filas.push({ p, x, ayer: true }); }));
   return `<p class="hint"><b>Pagos móviles de hoy${filas.some(f => f.ayer) ? " (y sin revisar de ayer)" : ""}.</b> Quien comparte el pedido ya vio el pago en el banco. Esto es la segunda revisión, para el cierre.</p>
   ${filas.length ? `<div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Pedido</th><th>Ref.</th><th>Banco</th><th class="n">Bs</th><th class="n">$</th><th>Lo vio</th><th></th></tr></thead><tbody>
-  ${filas.map(({ p, x, ayer }) => `<tr><td data-l="Hora">${esc(h12(x.hora))}${ayer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(p.id)}${x.forma === "Devolución" ? ` <span class="pill r">Devolución</span>` : ""}<br><span class="meta">${esc(p.cliente)}</span></td><td data-l="Ref.">${esc(x.ref)}</td><td data-l="Banco">${esc(x.banco || "")}</td>
+  ${filas.map(({ p, x, ayer }) => `<tr><td data-l="Hora">${esc(h12(x.hora))}${ayer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(p.id)}${x.forma === "Devolución" ? ` <span class="pill r">Devolución</span>` : ""}<br><span class="meta">${esc(p.cliente)}</span></td><td data-l="Ref.">${esc(x.ref)}${x.telefono ? `<br><span class="meta">📞 ${esc(x.telefono)}</span>` : ""}</td><td data-l="Banco">${esc(x.banco || "")}</td>
     <td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : "—"}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Lo vio">${esc(x.quien || "")}</td>
-    <td class="tact"><button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`).join("")}
+    <td class="tact">${x.foto ? `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">📷 Foto</button> ` : ""}<button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`).join("")}
   </tbody></table></div>` : `<p class="empty">Todavía no hay pagos móviles hoy.</p>`}`;
 }
 
@@ -1946,6 +2119,7 @@ async function sesionViva2() {
   }
   return s;
 }
+const bucketDeFoto = ruta => String(ruta || "").startsWith("pagos/") ? { bucket: "pagos", obj: String(ruta).slice(6) } : { bucket: "facturas", obj: String(ruta || "") };
 let subiendoFotos = false;
 async function subirFotos() {
   if (subiendoFotos || !navigator.onLine) return;
@@ -1955,7 +2129,8 @@ async function subirFotos() {
     const s = await sesionViva(); if (!s) return;
     for (const ruta of rutas) {
       const d = await fotosDB.leer(ruta); if (!d) continue;
-      const r = await fetch(SB_URL + "/storage/v1/object/facturas/" + ruta, { method: "POST", headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": "image/jpeg" }, body: await (await fetch(d)).blob() });
+      const { bucket, obj } = bucketDeFoto(ruta);
+      const r = await fetch(`${SB_URL}/storage/v1/object/${bucket}/${obj}`, { method: "POST", headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": "image/jpeg" }, body: await (await fetch(d)).blob() });
       // 409: ya estaba subida
       if (r.ok || r.status === 409) await fotosDB.quitar(ruta);
     }
@@ -1967,7 +2142,8 @@ async function verFoto(ruta) {
   if (!src) {
     try {
       const s = await sesionViva(); if (!s) throw new Error("Entra con tu usuario para ver la foto.");
-      const r = await fetch(SB_URL + "/storage/v1/object/authenticated/facturas/" + ruta, { headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token } });
+      const { bucket, obj } = bucketDeFoto(ruta);
+      const r = await fetch(`${SB_URL}/storage/v1/object/authenticated/${bucket}/${obj}`, { headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token } });
       if (!r.ok) throw new Error(navigator.onLine ? "No se encontró la foto. Puede que el otro equipo no la haya subido todavía." : "Hace falta internet para ver la foto.");
       src = URL.createObjectURL(await r.blob());
       esBlobTemp = true;
@@ -2405,7 +2581,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v84";
+const APP_VERSION = "v85";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

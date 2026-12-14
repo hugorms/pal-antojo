@@ -18,6 +18,7 @@ const MAX_OCR_BYTES = 5 * 1024 * 1024;
 const MIN_OCR_BYTES = 100;
 
 const CEDULAS_PROPIAS = new Set(["27853152"]);
+const TELEFONOS_PROPIOS = new Set(["04127468217", "04127468216"]);
 const CODIGOS_BANCOS = new Set([
   "0102", "0104", "0105", "0108", "0114", "0115", "0128", "0134", "0137", "0138",
   "0146", "0151", "0156", "0157", "0163", "0166", "0168", "0169", "0171", "0172",
@@ -73,7 +74,43 @@ function parsearNumeroVe(raw) {
 }
 
 function esTelefonoVe(digitos) {
-  return /^(?:0?4(?:12|14|24|16|26)\d{7}|584(?:12|14|24|16|26)\d{7})$/.test(digitos);
+  return /^(?:0?4(?:12|14|24|16|26|22)\d{7}|584(?:12|14|24|16|26|22)\d{7})$/.test(digitos);
+}
+
+function normalizarTelefonoVe(raw) {
+  const d = String(raw || "").replace(/\D/g, "");
+  let m = d.match(/^58(4(?:12|14|24|16|26|22)\d{7})$/);
+  if (m) return "0" + m[1];
+  m = d.match(/^(4(?:12|14|24|16|26|22)\d{7})$/);
+  if (m) return "0" + m[1];
+  m = d.match(/^(04(?:12|14|24|16|26|22)\d{7})$/);
+  return m ? m[1] : "";
+}
+
+function extraerTelefonoOrigen(lineas) {
+  const telRe = /(?:\+?58[\s.-]*)?(?:0?\s*)?4(?:12|14|24|16|26|22)(?:[\s.-]*\d){7}\b/g;
+  const buscarEnLinea = linea => {
+    const matches = String(linea || "").match(telRe) || [];
+    for (const raw of matches) {
+      const tel = normalizarTelefonoVe(raw);
+      if (tel && !TELEFONOS_PROPIOS.has(tel)) return tel;
+    }
+    return "";
+  };
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (/(?:tel[eé]fono|cel(?:ular)?|m[oó]vil|n[uú]mero)?\s*(?:de\s*)?(?:origen|emisor|remitente|cliente|desde)/i.test(l)
+        && !/(?:destino|beneficiario|receptor|afiliado|comercio)/i.test(l)) {
+      const tel = buscarEnLinea(l) || buscarEnLinea(lineas[i + 1] || "");
+      if (tel) return tel;
+    }
+  }
+  for (const l of lineas) {
+    if (/(?:destino|beneficiario|receptor|afiliado|comercio)/i.test(l)) continue;
+    const tel = buscarEnLinea(l);
+    if (tel) return tel;
+  }
+  return "";
 }
 
 function esCedulaLinea(linea, digitos) {
@@ -209,7 +246,8 @@ function extraerDatosPagoTexto(texto) {
   const { ref, refCompleta } = extraerReferencia(lineas, raw);
   const { montoBs, montosCandidatos } = extraerMontosBs(lineas);
   const banco = extraerBancoOrigen(lineas);
-  return { ref, refCompleta, montoBs, montosCandidatos, banco };
+  const telefono = extraerTelefonoOrigen(lineas);
+  return { ref, refCompleta, montoBs, montosCandidatos, banco, telefono };
 }
 
 function compararPagoConPedido(datos, esperadoBs) {
@@ -303,6 +341,7 @@ function mezclarDatos(base, extra) {
     base.montosCandidatos = [...new Set([...base.montosCandidatos, ...extra.montosCandidatos])];
   }
   if (!base.banco && extra.banco) base.banco = extra.banco;
+  if (!base.telefono && extra.telefono) base.telefono = extra.telefono;
 }
 
 async function correrOcrEnArchivo(imgPath) {
