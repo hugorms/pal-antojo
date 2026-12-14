@@ -339,8 +339,35 @@
     }
   }
 
+  function waQuitarChatLocal(jid) {
+    if (!jid) return;
+    waChats = waChats.filter(x => x.jid !== jid);
+    waMsgs.delete(jid);
+    waDrafts.delete(jid);
+    if (waActivoJid === jid) {
+      waActivoJid = "";
+      waCmdForzado = false;
+      waCmdIdx = 0;
+      try { sessionStorage.removeItem("pa.wa.jid"); } catch (_) {}
+    }
+    pintarTabs();
+    if (waEnVistaChat()) {
+      if (waEstaMontado()) {
+        waActualizarLista();
+        waActualizarChat({ cambioChat: true });
+        if (typeof actualizarNavMovil === "function") actualizarNavMovil();
+      } else {
+        pintar();
+      }
+    }
+  }
+
   function waProcesarEvento(ev) {
     if (!ev || !ev.tipo) return;
+    if (ev.tipo === "chat_borrado" && ev.jid) {
+      waQuitarChatLocal(ev.jid);
+      return;
+    }
     if (ev.tipo === "hola") {
       waCargarChats(true);
       if (waActivoJid) waSeleccionarChat(waActivoJid, false);
@@ -1206,6 +1233,7 @@
       <div class="waChatBtns">
         ${pedActivo ? `<button class="btn ghost waPillBtn" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver</button>` : ""}
         <button class="btn brand waPillBtn" data-wa="armarPed">+ Pedido</button>
+        ${typeof esAdmin === "function" && esAdmin() ? `<button class="btn ghost waPillBtn waDelBtn" data-wa="borrarChat" data-jid="${esc(activo.jid)}" title="Borrar chat (solo Administración)" aria-label="Borrar chat">🗑️</button>` : ""}
       </div>`;
   }
 
@@ -1630,6 +1658,41 @@
       abrirBorrador(p, "editar");
       return;
     }
+    if (a === "borrarChat") {
+      if (typeof esAdmin === "function" && !esAdmin()) {
+        toast("Solo Administración puede borrar chats.");
+        return;
+      }
+      const jidDel = b.dataset.jid || waActivoJid;
+      if (!jidDel) return;
+      if (b.dataset.armado !== "1") {
+        b.dataset.armado = "1";
+        b.classList.add("confirmar");
+        b.textContent = "Confirmar";
+        setTimeout(() => {
+          if (!b.isConnected || b.dataset.armado !== "1") return;
+          delete b.dataset.armado;
+          b.classList.remove("confirmar");
+          b.textContent = "🗑️";
+        }, 4000);
+        return;
+      }
+      delete b.dataset.armado;
+      b.disabled = true;
+      try {
+        await waFetch("/api/wa/chat", { method: "DELETE", body: JSON.stringify({ jid: jidDel }) });
+        waQuitarChatLocal(jidDel);
+        toast("Chat borrado.");
+      } catch (err) {
+        if (b.isConnected) {
+          b.disabled = false;
+          b.classList.remove("confirmar");
+          b.textContent = "🗑️";
+        }
+        toast(err.message);
+      }
+      return;
+    }
     if (a === "irQr") { tab = "ajustes"; LS.set("pa.tab", tab); pintar(); return; }
     if (a === "conectar") {
       waQrCargando = true; pintar();
@@ -1830,6 +1893,7 @@
     .waTopTit b { font:700 1.08rem var(--display); }
     .waIcoBtn { padding:5px 9px !important; font-size:.9rem !important; min-height:32px; border-radius:999px !important; }
     .waPillBtn { padding:6px 11px !important; font-size:.8rem !important; min-height:32px; border-radius:999px !important; white-space:nowrap; }
+    .waDelBtn.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border:1.5px solid var(--bad) !important; font-weight:800; }
     .waWarnStrip { background:var(--warnbg); color:var(--fg); border-radius:8px; padding:5px 10px; font-size:.78rem; font-weight:700; }
     .waPushStrip { display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(0,168,132,.14); border:1px solid #00a884; color:var(--wa-fg); border-radius:10px; padding:6px 9px; font-size:.78rem; font-weight:700; }
     .waPushStrip[hidden] { display:none !important; }

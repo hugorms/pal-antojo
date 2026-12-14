@@ -894,6 +894,58 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       return sendJson(res, 200, { ok: true });
     }
 
+    if (req.method === "DELETE" && url.pathname === "/api/wa/chat") {
+      if (!esAdmin) return sendJson(res, 403, { message: "Solo Administración puede borrar chats." });
+      const body = await readJsonBody(req, 16 * 1024);
+      const jid = jidDeTelefono(body.jid || url.searchParams.get("jid") || "");
+      if (!jid) return sendJson(res, 400, { message: "Falta indicar el chat." });
+
+      let borrado = false;
+      const posiblesArchivos = [];
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        const ch = await client.query("select foto_path from public.wa_chats where jid = $1 for update", [jid]);
+        if (ch.rows[0]?.foto_path) posiblesArchivos.push(ch.rows[0].foto_path);
+        const ms = await client.query("select distinct media_path from public.wa_mensajes where chat_jid = $1 and media_path is not null", [jid]);
+        ms.rows.forEach(r => { if (r.media_path) posiblesArchivos.push(r.media_path); });
+        const del = await client.query("delete from public.wa_chats where jid = $1 returning jid", [jid]);
+        borrado = del.rows.length > 0;
+        await client.query("commit");
+      } catch (err) {
+        await client.query("rollback").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      if (borrado) {
+        pfpChecked.delete(jid);
+        emitir({ tipo: "chat_borrado", jid });
+
+        const protegidos = new Set();
+        try {
+          const bancos = await qrBancos.listarBancos();
+          bancos.forEach(b => { if (b.mediaPath) protegidos.add(b.mediaPath); });
+        } catch (_) {}
+
+        for (const nombre of [...new Set(posiblesArchivos)]) {
+          if (!nombre || /^qr[_-]/i.test(nombre) || protegidos.has(nombre)) continue;
+          const ref = await pool.query(
+            "select 1 where exists (select 1 from public.wa_mensajes where media_path = $1) or exists (select 1 from public.wa_chats where foto_path = $1)",
+            [nombre]
+          ).catch(() => ({ rows: [1] }));
+          if (ref.rows.length) continue;
+          const abs = safeJoin(waDir, nombre);
+          if (abs) {
+            try { fs.unlinkSync(abs); } catch (_) {}
+          }
+        }
+      }
+
+      return sendJson(res, 200, { ok: true, jid, borrado });
+    }
+
     if (req.method === "GET" && url.pathname.startsWith("/api/wa/media/")) {
       const nombre = decodeURIComponent(url.pathname.slice("/api/wa/media/".length));
       const file = safeJoin(waDir, nombre);
