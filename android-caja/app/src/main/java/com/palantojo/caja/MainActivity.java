@@ -1,16 +1,22 @@
 package com.palantojo.caja;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.MediaStore;
 import android.view.KeyEvent;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -23,9 +29,15 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://palantojo.piramide.com.ve/caja/";
     private static final String APP_HOST = "palantojo.piramide.com.ve";
     private static final int FILE_CHOOSER_REQ = 1001;
+    private static final int CAMERA_CAPTURE_REQ = 1002;
+    private static final int CAMERA_PERM_WEB_REQ = 1003;
+    private static final int CAMERA_PERM_CAPTURE_REQ = 1004;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private Uri cameraPhotoUri;
+    private PermissionRequest pendingWebPermission;
+    private WebChromeClient.FileChooserParams pendingCaptureParams;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,10 +53,11 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " PalAntojoApp/1.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " PalAntojoApp/1.2");
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidApp");
 
@@ -83,27 +96,135 @@ public class MainActivity extends Activity {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    Uri origin = request.getOrigin();
+                    if (origin == null || !"https".equalsIgnoreCase(origin.getScheme())
+                            || !APP_HOST.equalsIgnoreCase(origin.getHost())) {
+                        request.deny();
+                        return;
+                    }
+                    boolean wantsVideo = false;
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                            wantsVideo = true;
+                            break;
+                        }
+                    }
+                    if (!wantsVideo) {
+                        request.deny();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+                    } else {
+                        if (pendingWebPermission != null) {
+                            pendingWebPermission.deny();
+                        }
+                        pendingWebPermission = request;
+                        requestPermissions(new String[]{ Manifest.permission.CAMERA }, CAMERA_PERM_WEB_REQ);
+                    }
+                });
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (filePathCallback != null) {
                     filePathCallback.onReceiveValue(null);
                 }
                 filePathCallback = callback;
-                try {
-                    startActivityForResult(params.createIntent(), FILE_CHOOSER_REQ);
+                if (params.isCaptureEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        return lanzarCamaraDirecta(params);
+                    }
+                    pendingCaptureParams = params;
+                    requestPermissions(new String[]{ Manifest.permission.CAMERA }, CAMERA_PERM_CAPTURE_REQ);
                     return true;
-                } catch (Exception e) {
-                    filePathCallback = null;
-                    return false;
                 }
+                return lanzarSelectorArchivos(params);
             }
         });
 
         webView.loadUrl(APP_URL);
     }
 
+    private boolean lanzarSelectorArchivos(WebChromeClient.FileChooserParams params) {
+        try {
+            startActivityForResult(params.createIntent(), FILE_CHOOSER_REQ);
+            return true;
+        } catch (Exception e) {
+            limpiarFileCallback();
+            return false;
+        }
+    }
+
+    private boolean lanzarCamaraDirecta(WebChromeClient.FileChooserParams params) {
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, "pago_" + System.currentTimeMillis() + ".jpg");
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+            cameraPhotoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (cameraPhotoUri != null) {
+                Intent camIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                camIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                if (camIntent.resolveActivity(getPackageManager()) != null) {
+                    startActivityForResult(camIntent, CAMERA_CAPTURE_REQ);
+                    return true;
+                }
+                getContentResolver().delete(cameraPhotoUri, null, null);
+                cameraPhotoUri = null;
+            }
+        } catch (Exception ignored) {
+            cameraPhotoUri = null;
+        }
+        return lanzarSelectorArchivos(params);
+    }
+
+    private void limpiarFileCallback() {
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == CAMERA_PERM_WEB_REQ && pendingWebPermission != null) {
+            PermissionRequest req = pendingWebPermission;
+            pendingWebPermission = null;
+            if (granted) {
+                req.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            } else {
+                req.deny();
+            }
+        } else if (requestCode == CAMERA_PERM_CAPTURE_REQ && pendingCaptureParams != null) {
+            WebChromeClient.FileChooserParams params = pendingCaptureParams;
+            pendingCaptureParams = null;
+            if (granted) {
+                lanzarCamaraDirecta(params);
+            } else {
+                lanzarSelectorArchivos(params);
+            }
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == CAMERA_CAPTURE_REQ && filePathCallback != null) {
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && cameraPhotoUri != null) {
+                results = new Uri[]{ cameraPhotoUri };
+            } else if (cameraPhotoUri != null) {
+                try { getContentResolver().delete(cameraPhotoUri, null, null); } catch (Exception ignored) { }
+            }
+            cameraPhotoUri = null;
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+            return;
+        }
         if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
             Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             filePathCallback.onReceiveValue(results);

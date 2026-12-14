@@ -155,6 +155,18 @@ main.ancho { max-width: 1200px; }
 .vpmFotoActs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .vpmFotoActs .btn { padding: 6px 10px; font-size: .82rem; }
 @media (max-width: 400px) { .vpmFotoPrev { grid-template-columns: 1fr; justify-items: start; } }
+#camPagoVelo { position: fixed; inset: 0; z-index: 90; background: #0B0B0B; color: #FFFFFF; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.camPagoTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: rgba(0, 0, 0, .65); }
+.camPagoTop h3 { color: #FFFFFF; font-size: 1.05rem; margin: 0; }
+.camPagoStage { position: relative; overflow: hidden; display: grid; place-items: center; background: #000000; min-height: 0; }
+.camPagoStage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camPagoGuia { position: absolute; inset: 12% 10%; border: 2px dashed rgba(242, 183, 5, .85); border-radius: 16px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .26); display: grid; align-items: end; justify-items: center; padding: 10px; }
+.camPagoGuia span { background: rgba(0, 0, 0, .7); color: #F2B705; font: 700 .82rem var(--body); padding: 4px 10px; border-radius: 999px; }
+.camPagoBar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; padding: 14px; background: #141414; border-top: 1px solid #2A2A2A; }
+.camPagoBar .camSide { justify-self: start; background: #262626; color: #FFFFFF; border: 1px solid #3D3D3D; }
+.camPagoBar .camSideR { justify-self: end; }
+.camDisparo { border: 4px solid #FFFFFF; background: #F2B705; color: #1A1A1A; border-radius: 999px; padding: 14px 24px; font: 800 1rem var(--body); cursor: pointer; box-shadow: 0 6px 20px rgba(242, 183, 5, .35); white-space: nowrap; }
+.camDisparo:active { transform: scale(.96); }
 .vmonto { font-size: 1.3rem !important; max-width: 200px; }
 .vfalta { font: 700 1.2rem var(--display); color: var(--bad); }
 .vvuelto { background: var(--okbg); color: var(--ok); border-radius: 14px; padding: 10px 14px; font: 700 1.2rem var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 8px 0; }
@@ -181,7 +193,7 @@ main.ancho { max-width: 1200px; }
 @keyframes okFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes okPop { from { transform: scale(.65); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .okPantalla, .okCirc { animation: none; } }
-@media print { .okPantalla, #compraExitosa { display: none !important; } }
+@media print { .okPantalla, #compraExitosa, #camPagoVelo { display: none !important; } }
 main.modulo { max-width: none; padding: 0; display: block; }
 main.modulo iframe { display: block; width: 100%; height: calc(100vh - var(--topH, 48px)); height: calc(100dvh - var(--topH, 48px)); border: 0; }
 body.waBodyLock { height: var(--appH, 100dvh); overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
@@ -1359,6 +1371,130 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     toast("Capture guardado. Completa los datos manualmente.");
   }
 }
+async function abrirCamaraPagoVenta(k) {
+  const prev = $("#camPagoVelo"); if (prev) prev.remove();
+  const dispararFallback = () => {
+    const inp = document.querySelector(`input[data-vpfoto-cam="${k}"]`) || document.querySelector(`input[data-vpfoto="${k}"]`);
+    if (inp) inp.click();
+  };
+  const ua = navigator.userAgent || "";
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (ua.includes("PalAntojoApp/1.0")) {
+      toast("Esta versión del APK no abre la cámara directo. Actualiza el APK o usa Chrome.");
+    }
+    dispararFallback();
+    return;
+  }
+  let modo = "environment";
+  let stream = null;
+  const pararStream = () => {
+    if (stream) {
+      try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      stream = null;
+    }
+  };
+  const pedirStream = async m => navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: m }, width: { ideal: 1600 }, height: { ideal: 1200 } },
+    audio: false,
+  });
+  try {
+    stream = await pedirStream(modo);
+  } catch (err) {
+    pararStream();
+    if (ua.includes("PalAntojoApp/1.0")) {
+      toast("Esta versión del APK bloqueó la cámara. Actualiza el APK a v1.2 o abre en Chrome.");
+    } else if (err && err.name === "NotAllowedError") {
+      toast("Permiso de cámara bloqueado. Actívalo o elige desde galería.");
+    }
+    dispararFallback();
+    return;
+  }
+  const v = document.createElement("div");
+  v.id = "camPagoVelo";
+  v.setAttribute("role", "dialog");
+  v.setAttribute("aria-modal", "true");
+  v.setAttribute("aria-label", "Tomar foto del comprobante");
+  v.innerHTML = `<div class="camPagoTop">
+    <h3>📷 Foto del comprobante</h3>
+    <button type="button" class="btn ghost" style="background:#262626;color:#fff" data-cam="cerrar">Cerrar</button>
+  </div>
+  <div class="camPagoStage">
+    <video id="camPagoVid" autoplay playsinline muted></video>
+    <div class="camPagoGuia"><span>Enfoca el comprobante</span></div>
+  </div>
+  <div class="camPagoBar">
+    <button type="button" class="btn camSide" data-cam="girar">🔄 Girar</button>
+    <button type="button" class="camDisparo" data-cam="capturar">📸 Tomar foto</button>
+    <button type="button" class="btn camSide camSideR" data-cam="galeria">🖼️ Galería</button>
+  </div>`;
+  const cerrar = () => {
+    document.removeEventListener("keydown", onKey);
+    pararStream();
+    v.remove();
+  };
+  const onKey = e => { if (e.key === "Escape") cerrar(); };
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(v);
+  const vid = v.querySelector("#camPagoVid");
+  vid.srcObject = stream;
+  vid.play().catch(() => {});
+
+  v.addEventListener("click", async e => {
+    const btn = e.target.closest("[data-cam]");
+    if (!btn) return;
+    const act = btn.dataset.cam;
+    if (act === "cerrar") { cerrar(); return; }
+    if (act === "galeria") {
+      cerrar();
+      const gal = document.querySelector(`input[data-vpfoto="${k}"]`);
+      if (gal) gal.click();
+      return;
+    }
+    if (act === "girar") {
+      const nextModo = modo === "environment" ? "user" : "environment";
+      pararStream();
+      try {
+        stream = await pedirStream(nextModo);
+        modo = nextModo;
+        vid.srcObject = stream;
+        await vid.play().catch(() => {});
+      } catch (_) {
+        try {
+          stream = await pedirStream(modo);
+          vid.srcObject = stream;
+          await vid.play().catch(() => {});
+        } catch (__) {
+          toast("No se pudo cambiar de cámara.");
+          cerrar();
+        }
+      }
+      return;
+    }
+    if (act === "capturar") {
+      btn.disabled = true;
+      try {
+        const vw = vid.videoWidth || 1280;
+        const vh = vid.videoHeight || 720;
+        const escMax = Math.min(1, 1600 / Math.max(vw, vh));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(vw * escMax));
+        cv.height = Math.max(1, Math.round(vh * escMax));
+        cv.getContext("2d").drawImage(vid, 0, 0, cv.width, cv.height);
+        let blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.86));
+        if (!blob) {
+          const dataUrl = cv.toDataURL("image/jpeg", 0.86);
+          blob = await (await fetch(dataUrl)).blob();
+        }
+        const file = new File([blob], `comprobante-${Date.now()}.jpg`, { type: "image/jpeg" });
+        cerrar();
+        await procesarFotoPagoVenta(k, file);
+      } catch (_) {
+        btn.disabled = false;
+        toast("No se pudo capturar la foto. Intenta de nuevo.");
+      }
+    }
+  });
+}
 async function procesarFotoPagoVenta(k, file) {
   const x = venta.pagos[k];
   if (!x || !file || !file.type.startsWith("image/")) return;
@@ -1444,14 +1580,17 @@ function vCobrar() {
             <div class="vpmFotoActs">
               <button type="button" class="btn ghost" data-v="pmFotoVer" data-k="${k}">👁️ Ver</button>
               <button type="button" class="btn ghost" data-v="pmFotoOcr" data-k="${k}">🤖 Releer</button>
-              <label class="btn ghost subir">📷 Otra<input type="file" accept="image/*" capture="environment" data-vpfoto="${k}"></label>
+              <button type="button" class="btn ghost" data-v="pmFotoCam" data-k="${k}">📷 Otra</button>
               <button type="button" class="btn link" data-v="pmFotoQuitar" data-k="${k}">× Quitar</button>
             </div>
+            <input type="file" accept="image/*" capture="environment" data-vpfoto-cam="${k}" hidden>
+            <input type="file" accept="image/*" data-vpfoto="${k}" hidden>
           </div>
         </div></div>`;
       } else {
         fotoBoxHTML = `<div class="vpmFotoBox">
-          <div class="acts"><label class="btn brand subir">📷 Tomar foto del comprobante<input type="file" accept="image/*" capture="environment" data-vpfoto="${k}"></label><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
+          <div class="acts"><button type="button" class="btn brand" data-v="pmFotoCam" data-k="${k}">📷 Tomar foto del comprobante</button><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
+          <input type="file" accept="image/*" capture="environment" data-vpfoto-cam="${k}" hidden>
           <small class="hint">Al tomar la foto se guarda el comprobante y llena los campos automáticamente.</small>
         </div>`;
       }
@@ -1640,6 +1779,10 @@ $("#main").addEventListener("click", e => {
     if (x && x.foto) verFoto(x.foto);
     return;
   }
+  if (a === "pmFotoCam") {
+    abrirCamaraPagoVenta(k);
+    return;
+  }
   if (a === "pmFotoOcr") {
     const x = venta.pagos[k];
     if (x && x.foto) ejecutarOcrPagoVenta(k, x.foto, null, true);
@@ -1686,9 +1829,12 @@ $("#main").addEventListener("input", e => {
   guardarVenta(); refrescarCobro();
 });
 $("#main").addEventListener("change", e => {
-  const el = e.target; if (tab !== "vender" || el.dataset.vpfoto === undefined) return;
+  const el = e.target;
+  if (tab !== "vender") return;
+  const kFoto = el.dataset.vpfoto ?? el.dataset.vpfotoCam;
+  if (kFoto === undefined) return;
   const f = el.files && el.files[0]; el.value = "";
-  if (f) procesarFotoPagoVenta(+el.dataset.vpfoto, f);
+  if (f) procesarFotoPagoVenta(+kFoto, f);
 });
 
 const listoWaTimers = new Map();
@@ -2584,7 +2730,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v86";
+const APP_VERSION = "v87";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
