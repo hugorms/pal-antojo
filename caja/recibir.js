@@ -313,8 +313,7 @@ function pNuevo() {
       <p class="hint">Desde el teléfono: en WhatsApp toca el pedido y el capture, Compartir y "Caja Pa'l Antojo". En la PC con WhatsApp Web: copia el mensaje del pedido y pégalo aquí (Ctrl+V). El capture también se puede pegar o arrastrar.</p>
       <label for="pegar">Mensaje del pedido</label>
       <textarea id="pegar" rows="5" placeholder="Pega aquí el mensaje que llegó por WhatsApp (empieza con 'ID de venta')"></textarea>
-      <div class="acts"><button class="btn brand big" data-a="leer">Leer pedido</button>
-      <button class="btn ghost" data-a="mostrador">+ Venta de mostrador</button></div>
+      <div class="acts"><button class="btn brand big" data-a="leer">Leer pedido</button></div>
     </section>
     ${!tasaHoy() ? `<p class="msg w">Falta la tasa del día arriba. Sin ella no se pueden revisar los pagos en Bs.</p>` : ""}`;
   }
@@ -919,7 +918,7 @@ function guardarPedido() {
     conDevolucion = nuevos.some(x => x.forma === "Devolución" && Math.abs(x.usd) > 0.01);
   } else if (anterior) {
     p.cambio = (anterior.cambio || 0) + 1;
-    if (p.estado === "entregado") p.estado = "cocina";
+    if (p.estado === "entregado" && p.origen !== "mostrador") p.estado = "cocina";
     if (anterior.entrega === "Delivery" && p.entrega !== "Delivery") {
       p.mototaxi = "";
       cancelarDlvPorCambio = true;

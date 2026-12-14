@@ -859,7 +859,7 @@ function pintarTabs() {
   if (!vis.some(t => t[0] === tab)) { tab = tabPermitida("nuevo") ? "nuevo" : vis[0][0]; LS.set("pa.tab", tab); }
   const hoy = ahoraCaracas().fecha, lista = pedidosDe(hoy);
   const n = { nuevo: (window.PA_WA && PA_WA.activo() ? PA_WA.noLeidos() : 0),
-    cocina: lista.filter(p => p.estado === "cocina" || p.estado === "listo").length,
+    cocina: lista.filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo")).length,
     banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0), delivery: dlvPendientes(),
     ajustes: nuevaVersion ? 1 : 0 };
   let grupo = "";
@@ -1223,11 +1223,28 @@ function pVender() {
       <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
     <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
   }
+  const ventasHoy = !c && !ventaQ ? pedidosDe(ahoraCaracas().fecha).filter(p => p.origen === "mostrador").reverse() : [];
+  const ventasRefHTML = ventasHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary>🧾 Ventas de mostrador de hoy (${ventasHoy.length})</summary><div class="pedidos" style="margin-top:10px">${ventasHoy.map(ventaMostradorCard).join("")}</div></details>` : "";
   return `<div class="vender">
     <section class="vizq">${izq}</section>
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
   </div>
+  ${ventasRefHTML}
   ${venta.items.length && (c || ventaQ) ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} producto(s)</span><button class="btn brand big" data-v="cobrar">Cobrar</button></div>` : ""}`;
+}
+function ventaMostradorCard(p) {
+  const tot = p.items.reduce((a, i) => a + i.q * i.p, 0);
+  const estado = p.estado === "devuelto"
+    ? `<span class="pill r">${p.pagos.some(x => x.forma === "Devolución") ? "Devuelto" : "Cancelado"}</span>`
+    : `<span class="pill">Mostrador</span>`;
+  const pagos = vivos(p).map(x => `${esc(x.forma)}${x.banco ? ` (${esc(x.banco)})` : ""}${x.ref ? ` ${esc(x.ref)}` : ""}${x.telefono ? ` · ${esc(x.telefono)}` : ""}`).join(" · ");
+  return `<article class="card">
+    <div class="oh"><span class="id">${esc(p.id)}</span>${estado}</div>
+    <div class="oh"><span class="meta">${esc(h12(p.hora))} · ${esc(p.por || "")}</span><b>${fmt(tot)}</b></div>
+    <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}</div>
+    ${pagos ? `<p class="note">${pagos}</p>` : ""}
+    ${p.estado === "devuelto" ? "" : `<div class="acts"><button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button><button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button></div>`}
+  </article>`;
 }
 function facturaHTML(editable) {
   const tot = totalVenta(), t = tasaHoy();
@@ -2002,12 +2019,12 @@ function fechaAnterior(f) {
 }
 function pCocina() {
   const hoy = ahoraCaracas().fecha, ayer = fechaAnterior(hoy);
-  const deAyerActivos = pedidosDe(ayer).filter(p => p.estado === "cocina" || p.estado === "listo");
-  const lista = pedidosDe(hoy);
+  const deAyerActivos = pedidosDe(ayer).filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo"));
+  const lista = pedidosDe(hoy).filter(p => p.origen !== "mostrador");
   const activos = [...deAyerActivos, ...lista.filter(p => p.estado === "cocina" || p.estado === "listo")], resto = lista.filter(p => p.estado !== "cocina" && p.estado !== "listo").reverse();
   const html = `
-    ${activos.length ? `<div class="pedidos">${activos.map(pedidoCard).join("")}</div>` : `<p class="empty">No hay pedidos por preparar. Los pedidos pagados que se compartan desde WhatsApp aparecen aquí.</p>`}
-    ${resto.length ? `<details><summary>Referencia · Mostrador, entregados y devueltos (${resto.length})</summary><div class="pedidos" style="margin-top:10px">${resto.map(pedidoCard).join("")}</div></details>` : ""}`;
+    ${activos.length ? `<div class="pedidos">${activos.map(pedidoCard).join("")}</div>` : `<p class="empty">No hay pedidos de WhatsApp por preparar. Los pedidos que entren por Recibir aparecen aquí.</p>`}
+    ${resto.length ? `<details><summary>Entregados y devueltos de WhatsApp (${resto.length})</summary><div class="pedidos" style="margin-top:10px">${resto.map(pedidoCard).join("")}</div></details>` : ""}`;
   recienLlego = "";
   return html;
 }
@@ -2737,7 +2754,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v91";
+const APP_VERSION = "v92";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

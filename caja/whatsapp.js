@@ -1370,7 +1370,6 @@
         ${waBorradorBarHTML()}
         <div class="acts" style="margin-bottom:10px">
           <button class="btn brand" data-wa="modo" data-k="chats">← Volver a WhatsApp Web</button>
-          <button class="btn ghost" data-a="mostrador">+ Venta de mostrador</button>
         </div>
         <section class="drop" id="drop">
           <h2>Pegar pedido manual</h2>
@@ -1392,7 +1391,6 @@
             <div style="display:flex;align-items:center;gap:6px">
               <button class="btn ghost waIcoBtn" data-wa="refrescar" title="Actualizar chats" aria-label="Actualizar chats">↻</button>
               <button class="btn ghost waPillBtn" data-wa="modo" data-k="manual" title="Pegar pedido manual">Manual</button>
-              <button class="btn brand waPillBtn" data-a="mostrador">+ Mostrador</button>
             </div>
           </div>
           ${!tasaHoy() ? `<div class="waWarnStrip">⚠️ Falta la tasa del día arriba para revisar Bs.</div>` : ""}
