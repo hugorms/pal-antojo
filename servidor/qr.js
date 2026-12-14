@@ -11,8 +11,8 @@ const WA_BANCOS = {
     nombre: "Banco de Venezuela",
     codigo: "0102",
     cedula: "27853152",
-    telefono: "04127468216",
-    linea: "27853152 0102 04127468216",
+    telefono: "04127468217",
+    linea: "27853152 0102 04127468217",
   },
   bancamiga: {
     id: "bancamiga",

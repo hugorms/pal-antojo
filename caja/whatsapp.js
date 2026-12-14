@@ -13,7 +13,7 @@
       tipo: "banco",
       banco: "venezuela",
       etiqueta: "Banco de Venezuela (0102)",
-      desc: "Envía QR + 27853152 0102 04127468216",
+      desc: "Envía QR + 27853152 0102 04127468217",
     },
     {
       cmd: "/bancamiga",

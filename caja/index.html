@@ -117,6 +117,36 @@ main.ancho { max-width: 1200px; }
 .vformas { margin-bottom: 10px; }
 .vformas .vprod { min-height: 56px; align-content: center; }
 .vpago { margin-bottom: 10px; }
+.vqrBox { display: grid; gap: 8px; padding: 10px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); }
+.vqrTit { font-size: .84rem; font-weight: 800; color: var(--fg); }
+.vqrGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.vqrOpt { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 10px 8px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; font: inherit; min-width: 0; }
+.vqrOpt:hover, .vqrOpt[aria-pressed="true"] { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
+.vqrOpt b { font-size: .9rem; line-height: 1.2; }
+.vqrOpt small { font-size: .76rem; color: var(--muted); font-weight: 700; overflow-wrap: anywhere; }
+.vqrFrame { background: #FFFFFF; padding: 6px; border-radius: 10px; border: 1px solid #E6E0CF; display: grid; place-items: center; width: 100%; max-width: 140px; aspect-ratio: 1; }
+.vqrFrame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vqrSel { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; }
+.vqrImgBtn { border: 1.5px solid var(--line); border-radius: 12px; background: #FFFFFF; padding: 8px; cursor: pointer; display: grid; place-items: center; width: clamp(148px, 34vw, 210px); aspect-ratio: 1; }
+.vqrImgBtn img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vqrMeta { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.vqrMeta .pill { width: fit-content; }
+.vqrMeta b { font-size: 1rem; line-height: 1.2; }
+.vqrDatos { font-size: .84rem; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.vqrMonto { font: 700 1.25rem var(--display); color: var(--ok); }
+.vqrMonto:empty { display: none; }
+.vqrActs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.vqrActs .btn { padding: 7px 11px; font-size: .84rem; }
+@media (max-width: 520px) { .vqrSel { grid-template-columns: 1fr; justify-items: center; text-align: center; } .vqrMeta { justify-items: center; } .vqrActs { justify-content: center; } }
+#qrPagoVelo { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .86); display: grid; place-items: center; padding: 14px; overflow-y: auto; }
+.qrPagoCard { width: min(390px, 100%); background: #FFFFFF; color: #1A1A1A; border-radius: 18px; padding: 18px 16px; display: grid; gap: 10px; justify-items: center; text-align: center; box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
+.qrPagoCard h3 { font-size: 1.2rem; color: #1A1A1A; }
+.qrPagoImgWrap { background: #FFFFFF; padding: 8px; border: 1.5px solid #E6E0CF; border-radius: 14px; }
+.qrPagoCard img { width: min(300px, 76vw); max-height: 55dvh; aspect-ratio: 1; object-fit: contain; display: block; }
+.qrPagoMonto { font: 700 1.45rem var(--display); color: #1F7A3A; }
+.qrPagoDatos { font: 700 .95rem var(--body); color: #333333; background: #FBF8EF; border: 1px solid #E6E0CF; border-radius: 10px; padding: 7px 12px; }
+.qrPagoCard .acts { justify-content: center; width: 100%; }
+.qrPagoCard .btn.ghost { background: #EFECE2; color: #1A1A1A; }
 .vmonto { font-size: 1.3rem !important; max-width: 200px; }
 .vfalta { font: 700 1.2rem var(--display); color: var(--bad); }
 .vvuelto { background: var(--okbg); color: var(--ok); border-radius: 14px; padding: 10px 14px; font: 700 1.2rem var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 8px 0; }
@@ -1166,12 +1196,107 @@ function facturaHTML(editable) {
     <div class="vtot"><span>Total</span><span>${fmt(tot)}${t ? `<small>${fbs(tot * t)}</small>` : ""}</span></div>
     ${editable && venta.items.length ? `<button class="btn brand big vcobrar" data-v="cobrar">Cobrar ${fmt(tot)}</button><button class="btn link" data-v="vaciar">Vaciar factura</button>` : ""}`;
 }
+const PM_QRS = {
+  venezuela: {
+    id: "venezuela",
+    nombre: "Banco de Venezuela",
+    corto: "Venezuela",
+    codigo: "0102",
+    cedula: "27853152",
+    telefono: "04127468217",
+    telefonoFmt: "0412-7468217",
+    linea: "27853152 0102 04127468217",
+    qr: "./qrs/qr-venezuela.jpg",
+  },
+  bancamiga: {
+    id: "bancamiga",
+    nombre: "Bancamiga",
+    corto: "Bancamiga",
+    codigo: "0172",
+    cedula: "27853152",
+    telefono: "04127468217",
+    telefonoFmt: "0412-7468217",
+    linea: "27853152 0172 04127468217",
+    qr: "./qrs/qr-bancamiga.jpg",
+  },
+};
+const PM_QR_ORDEN = ["venezuela", "bancamiga"];
+const pmQrPorId = id => PM_QRS[String(id || "").toLowerCase()] || null;
+async function copiarDatosPm(bancoId) {
+  const q = pmQrPorId(bancoId); if (!q) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(q.linea);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = q.linea; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast(`Copiado: ${q.nombre} (${q.linea})`);
+  } catch (_) {
+    toast(`${q.nombre}: ${q.linea}`);
+  }
+}
+function mostrarQrPago(bancoId, montoBs) {
+  const q = pmQrPorId(bancoId); if (!q) return;
+  const prev = $("#qrPagoVelo"); if (prev) prev.remove();
+  const v = document.createElement("div"); v.id = "qrPagoVelo"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true");
+  const montoNum = Number(montoBs) || 0;
+  v.innerHTML = `<div class="qrPagoCard">
+    <h3>${esc(q.nombre)} (${esc(q.codigo)})</h3>
+    <div class="qrPagoImgWrap"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></div>
+    ${montoNum > 0 ? `<div class="qrPagoMonto">${esc(fbs(montoNum))}</div>` : ""}
+    <div class="qrPagoDatos">C.I. ${esc(q.cedula)} · Telf. ${esc(q.telefonoFmt)}</div>
+    <div class="acts">
+      <button type="button" class="btn brand" data-qr-act="copiar">📋 Copiar datos</button>
+      <button type="button" class="btn ghost" data-qr-act="cerrar">Cerrar</button>
+    </div>
+  </div>`;
+  const cerrar = () => {
+    document.removeEventListener("keydown", onKey);
+    v.remove();
+  };
+  const onKey = e => { if (e.key === "Escape") cerrar(); };
+  v.addEventListener("click", e => {
+    if (e.target.closest('[data-qr-act="copiar"]')) { copiarDatosPm(q.id); return; }
+    if (e.target === v || e.target.closest('[data-qr-act="cerrar"]')) cerrar();
+  });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(v);
+}
 function vCobrar() {
   const c = cuentaVenta(), t = tasaHoy(), errs = erroresCobro();
   const pagoHTMLv = (p, k) => {
     const x = p.x, bs = x.forma !== "Efectivo $";
     const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20].map(n => [n + " $", n])] : (x.forma === "Efectivo Bs" || x.forma === "Punto") ? [["Exacto", ""]] : [];
+    const qSel = x.forma === "Pago móvil" ? pmQrPorId(x.qrBanco) : null;
+    const montoBsTxt = num(x.monto) > 0 ? fbs(num(x.monto)) : "";
+    const qrBoxHTML = x.forma !== "Pago móvil" ? "" : `<div class="vqrBox">${qSel
+      ? `<div class="vqrSel">
+          <button type="button" class="vqrImgBtn" data-v="pmqrVer" data-k="${k}" aria-label="Agrandar QR ${esc(qSel.nombre)}"><img src="${esc(qSel.qr)}" alt="QR ${esc(qSel.nombre)}"></button>
+          <div class="vqrMeta">
+            <span class="pill g">QR elegido</span>
+            <b>${esc(qSel.nombre)} (${esc(qSel.codigo)})</b>
+            <span class="vqrDatos">C.I. ${esc(qSel.cedula)} · Telf. ${esc(qSel.telefonoFmt)}</span>
+            <b class="vqrMonto" data-vqrm="${k}">${esc(montoBsTxt)}</b>
+            <div class="vqrActs">
+              <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">🔍 Agrandar QR</button>
+              <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">📋 Copiar datos</button>
+              <button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar QR</button>
+            </div>
+          </div>
+        </div>`
+      : `<div class="vqrTit">Elige el QR de Pago Móvil (ambos: 0412-7468217)</div>
+        <div class="vqrGrid">${PM_QR_ORDEN.map(id => {
+          const q = PM_QRS[id];
+          return `<button type="button" class="vqrOpt" data-v="pmqr" data-k="${k}" data-b="${esc(q.id)}" aria-pressed="false">
+            <span class="vqrFrame"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></span>
+            <b>${esc(q.nombre)} (${esc(q.codigo)})</b>
+            <small>C.I. ${esc(q.cedula)} · ${esc(q.telefonoFmt)}</small>
+          </button>`;
+        }).join("")}</div>`}</div>`;
     return `<div class="card vpago"><div class="oh"><b>${{ "Efectivo $": "💵 Efectivo $", "Efectivo Bs": "💴 Efectivo Bs", "Pago móvil": "📱 Pago móvil", "Punto": "💳 Punto" }[x.forma]}</b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
+      ${qrBoxHTML}
       <label>${(x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
       ${rapidos.length ? `<div class="chips">${rapidos.map(([l, n]) => `<button data-v="rapido" data-k="${k}" data-n="${n}">${l}</button>`).join("")}</div>` : ""}
       ${x.forma === "Pago móvil" ? `<div class="fields"><label>Últimos 6 dígitos de la ref.<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}"></label>
@@ -1209,6 +1334,10 @@ function refrescarCobro() {
   if (!$("#vestado")) return;
   const c = cuentaVenta(), errs = erroresCobro();
   $("#vestado").innerHTML = estadoCobro(c, errs); $("#vconfirmar").disabled = errs.length > 0;
+  document.querySelectorAll("[data-vqrm]").forEach(el => {
+    const x = venta.pagos[+el.dataset.vqrm];
+    el.textContent = x && num(x.monto) > 0 ? fbs(num(x.monto)) : "";
+  });
 }
 function vListo() {
   const u = venta.ultima || {};
@@ -1277,8 +1406,22 @@ $("#main").addEventListener("click", e => {
   if (a === "pago") {
     const cu = cuentaVenta(), t = tasaHoy(), forma = b.dataset.f;
     if (forma !== "Efectivo $" && !t) { toast("Pon la tasa del día arriba."); return; }
-    venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", banco: "", visto: false });
+    venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", banco: "", qrBanco: "", visto: false });
   }
+  if (a === "pmqr") {
+    const q = pmQrPorId(b.dataset.b), x = venta.pagos[k];
+    if (q && x) { x.qrBanco = q.id; x.banco = q.corto; }
+  }
+  if (a === "pmqrCambiar") {
+    const x = venta.pagos[k];
+    if (x) x.qrBanco = "";
+  }
+  if (a === "pmqrVer") {
+    const x = venta.pagos[k], q = x && pmQrPorId(x.qrBanco);
+    if (q) mostrarQrPago(q.id, num(x.monto));
+    return;
+  }
+  if (a === "pmqrCopiar") { copiarDatosPm(b.dataset.b); return; }
   if (a === "qpago") venta.pagos.splice(k, 1);
   if (a === "rapido") {
     const x = venta.pagos[k], t = tasaHoy();
@@ -2195,7 +2338,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v82";
+const APP_VERSION = "v83";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
