@@ -340,7 +340,7 @@ const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Arra
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
 // Las fotos que todavía no existen se recuerdan para no volver a pedirlas en cada toque
 const sinFoto = new Set();
-const FOTO_VER = "4";
+const FOTO_VER = "5";
 const urlSegura = u => {
   try {
     const x = new URL(String(u || ""), location.href);

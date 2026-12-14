@@ -61,15 +61,15 @@ const MENU_BASE = [
   {"id":"cocacola-lata","name":"Coca-Cola lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/cocacola-lata.jpg"},
   {"id":"pepsi-lata","name":"Pepsi lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/pepsi-lata.jpg"},
   {"id":"golden-kolita-lata","name":"Golden Kolita lata 355 ml","desc":"Lata 355 ml bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/golden-kolita-lata.jpg"},
-  {"id":"refresco-botella","name":"Refresco botella 350 ml","desc":"Sabores surtidos bien fríos","price":1.5,"fotoUrl":"/fotos/bebidas/refresco-botella.jpg"},
+  {"id":"refresco-botella","name":"Refresco botella 350 ml","desc":"Botella de vidrio 350 ml bien fría","flavors":["Pepsi","7Up","Golden Kolita","Golden Naranja","Golden Uva","Golden Manzana"],"price":1.5,"fotoUrl":"/fotos/bebidas/refresco-botella.jpg"},
   {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/cocacola-peq.jpg"},
-  {"id":"glup-400","name":"Glup pequeño 400 ml","desc":"Refresco 400 ml bien frío","price":1,"fotoUrl":"/fotos/bebidas/glup-400.jpg"},
-  {"id":"yusty-peq","name":"Yusty pequeño","desc":"Refresco personal bien frío","price":1,"fotoUrl":"/fotos/bebidas/yusty-peq.jpg"},
-  {"id":"yukery-durazno","name":"Yukery Durazno 250 ml","desc":"Botella 250 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/yukery-durazno.jpg"},
+  {"id":"glup-400","name":"Glup pequeño 400 ml","desc":"Refresco 400 ml bien frío","flavors":["Limón Fresh","Kolita"],"price":1,"fotoUrl":"/fotos/bebidas/glup-400.jpg"},
+  {"id":"yusty-peq","name":"Justy 400 ml","desc":"Jugo 400 ml bien frío","flavors":["Sabor Manzana","Sabor Durazno","Sabor Pera"],"price":1,"fotoUrl":"/fotos/bebidas/yusty-peq.jpg"},
+  {"id":"yukery-durazno","name":"Yukery 250 ml","desc":"Botella de vidrio 250 ml bien fría","flavors":["Sabor Manzana","Naranjada","Sabor Pera"],"price":1,"fotoUrl":"/fotos/bebidas/yukery-durazno.jpg"},
   {"id":"agua","name":"Agua mineral Bonao","desc":"Botella personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/agua.jpg"},
   {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.75,"fotoUrl":"/fotos/bebidas/rockstar.jpg"},
   {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2,"fotoUrl":"/fotos/bebidas/minalba-spark.jpg"},
-  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Bebida hidratante bien fría","price":2,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
+  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Frutos Tropicales · 500 ml bien frío","price":2,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","fotoUrl":"/fotos/cafe.jpg","turnos":["dia","noche"], "items": [
   {"id":"c-negrito","name":"Negrito o guayoyo","flavors":["Negrito","Guayoyo"],"sizes":[["4 oz",0.75],["8 oz",1.25]]},
