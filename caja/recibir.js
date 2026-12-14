@@ -522,7 +522,6 @@ function pagoHTML(x) {
   }
   if (x.forma === "Punto") return `<div class="pago"><div class="oh"><b>💳 Punto de venta</b>${quitar}</div><div class="fields">
       <label>Monto (Bs)<div class="recBsRow"><input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}">${tasaHoy() ? `<button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto">= Exacto</button>` : ""}</div></label>
-      <label>Voucher / ref. (opcional)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}" placeholder="Opcional"></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option></select></label></div></div>`;
   if (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") {
     const usd = x.forma === "Efectivo $";

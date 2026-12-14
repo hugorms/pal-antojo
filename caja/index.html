@@ -1603,7 +1603,7 @@ function vCobrar() {
       ${x.forma === "Pago móvil" ? `<div class="fields"><label>Últimos 6 dígitos de la ref.<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}"></label>
         <label>Teléfono del cliente *<input data-vp="${k}" data-f="telefono" inputmode="tel" maxlength="11" value="${esc(x.telefono || "")}" placeholder="04141234567"></label>
         <label>Banco<input data-vp="${k}" data-f="banco" list="bancos" value="${esc(x.banco || "")}" placeholder="Ej. Banesco"></label></div>
-        <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label>` : x.forma === "Punto" ? `<label>Voucher / ref. (opcional)<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}" placeholder="Opcional"></label>` : ""}
+        <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label>` : ""}
     </div>`;
   };
   const vuelto = c.vueltoUsd > 0.009;
@@ -1755,8 +1755,16 @@ $("#main").addEventListener("click", e => {
   if (a === "cobrar") { venta.paso = "cobrar"; window.scrollTo(0, 0); }
   if (a === "atras") venta.paso = "agregar";
   if (a === "pago") {
-    const cu = cuentaVenta(), t = tasaHoy(), forma = b.dataset.f;
+    let cu = cuentaVenta();
+    const t = tasaHoy(), forma = b.dataset.f;
     if (forma !== "Efectivo $" && !t) { toast("Pon la tasa del día arriba."); return; }
+    if (venta.pagos.length === 1) {
+      const u = venta.pagos[0];
+      if (u.forma !== forma && cu.falta <= 0.01 && !u.ref && !u.telefono && !u.foto && !u.visto) {
+        venta.pagos = [];
+        cu = cuentaVenta();
+      }
+    }
     venta.pagos.push({ forma, monto: forma === "Efectivo $" ? "" : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "", ref: "", telefono: "", banco: "", qrBanco: "", foto: "", visto: false });
   }
   if (a === "pmqr") {
@@ -2730,7 +2738,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v88";
+const APP_VERSION = "v89";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
