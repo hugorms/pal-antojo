@@ -2348,7 +2348,7 @@ function pCierre() {
          <button type="button" class="btn ghost" data-a="copiarCierre">📋 Copiar resumen</button>`
       : `<button type="button" class="btn brand" data-a="abrirDia">🟢 Abrir día</button>
          <button type="button" class="btn ghost" data-a="cerrarDia">🔒 Cerrar día</button>`;
-  return `<div class="oh"><label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>${pill}</div>
+  return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
   <section class="card" id="cierreEstadoCard">
     <div class="oh"><h3>${cerrado ? "Día cerrado" : abierto ? "Caja abierta" : "Estado del día"}</h3>${pill}</div>
     <p class="note">${estInfo}</p>
@@ -2375,7 +2375,6 @@ function pCierre() {
       ${cerrado ? "" : `<button class="x" data-a="qgasto" data-k="${k}" aria-label="Quitar gasto">× Quitar</button>`}</div>`).join("") || `<p class="note">Sin gastos anotados.</p>`}
     ${cerrado ? `<p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas corregir algún gasto.</p>` : `<div class="acts"><button class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>`}
   </section>
-  ${cerrado ? "" : `<div class="acts"><button type="button" class="btn brand big" data-a="cerrarDia">🔒 Cerrar día</button><button type="button" class="btn ghost" data-a="copiarCierre">📋 Copiar resumen</button></div>`}
 `;
 }
 function cierreNumeros(f) {
@@ -2982,7 +2981,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v94";
+const APP_VERSION = "v95";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
