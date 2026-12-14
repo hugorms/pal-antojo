@@ -70,7 +70,7 @@ let tvState = {
 
 function tvNormalizarCfg(c) {
   const base = (c && typeof c === "object") ? c : {};
-  const lista = Array.isArray(base.pantallas) && base.pantallas.length ? base.pantallas : tvPantallasDefecto();
+  const lista = Array.isArray(base.pantallas) ? base.pantallas : tvPantallasDefecto();
   return {
     v: 1,
     actualizado: +base.actualizado || 0,
@@ -94,6 +94,7 @@ function tvNormalizarCfg(c) {
 tvState.cfg = tvNormalizarCfg(tvState.cfg);
 
 function tvActual() {
+  if (!tvState.cfg.pantallas.length) { tvState.selId = ""; return null; }
   const p = tvState.cfg.pantallas.find(x => x.id === tvState.selId) || tvState.cfg.pantallas[0];
   tvState.selId = p.id;
   return p;
@@ -241,6 +242,7 @@ async function tvSubirLaminas(archivos) {
   tvState.error = "";
   pintar();
   const tv = tvActual();
+  if (!tv) return;
   let subidas = 0;
   try {
     for (const f of archivos) {
@@ -295,7 +297,7 @@ function tvPreviewHTML(tv, compacta) {
   </div>`;
 }
 
-function tvCardResumenHTML(tv, dis) {
+function tvCardResumenHTML(tv, dis, soloLectura) {
   const modoTxt = tv.modo === "menu" ? "Menú en vivo" : tv.modo === "mixto" ? "Mixto" : "Carrusel";
   const rotTxt = +tv.rotacion ? `${tv.rotacion}°` : "Horizontal";
   const activas = tv.laminas.filter(l => l.activa !== false).length;
@@ -318,6 +320,7 @@ function tvCardResumenHTML(tv, dis) {
       <button type="button" class="btn brand" data-tv="abrirTv" data-id="${esc(tv.id)}">Configurar</button>
       <button type="button" class="btn ghost" data-tv="copiarUrlId" data-id="${esc(tv.id)}">Copiar enlace</button>
       <a class="btn ghost" href="${esc(urlTv)}" target="_blank" rel="noopener">Abrir ↗</a>
+      ${!soloLectura ? `<button type="button" class="btn link" data-tv="borrarTvId" data-id="${esc(tv.id)}"${dis}>Eliminar</button>` : ""}
     </div>
   </article>`;
 }
@@ -345,9 +348,9 @@ function tvListaHTML(pend, soloLectura, dis) {
       4) Todo cambio que publiques aquí sale solo en ~15 segundos.</p>
     </details>
   </section>
-  <div class="tvCards">
-    ${tvState.cfg.pantallas.map(tv => tvCardResumenHTML(tv, dis)).join("")}
-  </div>`;
+  ${tvState.cfg.pantallas.length ? `<div class="tvCards">
+    ${tvState.cfg.pantallas.map(tv => tvCardResumenHTML(tv, dis, soloLectura)).join("")}
+  </div>` : `<section class="card"><p class="note">No hay televisores registrados. Toca <b>+ Agregar TV</b> cuando quieras crear uno.</p></section>`}`;
 }
 
 function tvDetalleHTML(tv, pend, soloLectura, dis) {
@@ -427,7 +430,7 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
       ${tv.mostrarBarra ? `<div class="fields"><label class="ancho">Mensaje en la barra superior<input data-tvf="mensaje" value="${esc(tv.mensaje || "")}" maxlength="90"${dis}></label></div>` : ""}
       <label class="chk"><input type="checkbox" data-tvf="mostrarBs"${tv.mostrarBs ? " checked" : ""}${dis}> Mostrar precios también en Bs (en Menú en vivo)</label>
       <label class="chk"><input type="checkbox" data-tvf="mostrarIndicadores"${tv.mostrarIndicadores ? " checked" : ""}${dis}> Mostrar puntitos de avance arriba (útil si subes fotos propias sin puntos)</label>
-      ${tvState.cfg.pantallas.length > 1 ? `<div class="acts"><button type="button" class="btn link" data-tv="borrarTv"${dis}>Eliminar esta TV</button></div>` : ""}
+      ${!soloLectura ? `<div class="acts"><button type="button" class="btn link" data-tv="borrarTv"${dis}>Eliminar esta TV</button></div>` : ""}
     </section>
 
     <section class="card">
@@ -490,6 +493,7 @@ function pPantallas() {
     return `<div class="tvMod"><section class="card"><p class="note">Cargando pantallas registradas…</p></section></div>`;
   }
   const tv = tvActual();
+  if (!tv && tvState.vista === "detalle") tvState.vista = "lista";
   const pend = tvCambiosPendientes();
   const rolBloqueado = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
   const soloLectura = tvState.puedeEditar === false || rolBloqueado;
@@ -512,7 +516,9 @@ document.addEventListener("click", async e => {
   const tv = tvActual();
 
   if (a === "abrirTv") {
-    tvState.selId = b.dataset.id || tv.id;
+    const idSel = b.dataset.id || (tv && tv.id);
+    if (!idSel) return;
+    tvState.selId = idSel;
     tvState.vista = "detalle";
     tvGuardarLS("pa.tv.sel", tvState.selId);
     pintar();
@@ -526,14 +532,23 @@ document.addEventListener("click", async e => {
     return;
   }
   if (a === "copiarUrl" || a === "copiarUrlId") {
-    const url = tvUrlPublica(a === "copiarUrlId" ? (b.dataset.id || tv.id) : tv.id);
+    const idUrl = a === "copiarUrlId" ? (b.dataset.id || (tv && tv.id)) : (tv && tv.id);
+    if (!idUrl) return;
+    const url = tvUrlPublica(idUrl);
     try { await navigator.clipboard.writeText(url); toast("Enlace del Google TV copiado."); }
     catch (_) { prompt("Copia el enlace para el Google TV:", url); }
     return;
   }
   if (a === "recargarNube") {
-    if (tvCambiosPendientes() && !confirm("Tienes cambios sin publicar en Pantallas TV. ¿Descartarlos y cargar lo publicado?")) return;
-    await tvCargar(true); if (!tvState.error) toast("Configuración actualizada desde la nube."); return;
+    const rolBloq = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
+    const puedePub = tvState.puedeEditar !== false && !rolBloq;
+    if (puedePub && tvCambiosPendientes()) {
+      await tvPublicar(false);
+      return;
+    }
+    await tvCargar(true);
+    if (!tvState.error) toast("Configuración sincronizada desde la nube.");
+    return;
   }
 
   if (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin())) return;
@@ -553,14 +568,24 @@ document.addEventListener("click", async e => {
     tvGuardarLS("pa.tv.sel", id);
     tvGuardarBorrador();
     toast(`${nombre} agregada. Toca su tarjeta para configurarla o pulsa Publicar en TV.`);
-  } else if (a === "borrarTv") {
-    if (tvState.cfg.pantallas.length <= 1) return;
-    if (!confirm(`¿Eliminar la configuración de "${tv.nombre}"?`)) return;
-    tvState.cfg.pantallas = tvState.cfg.pantallas.filter(x => x.id !== tv.id);
-    tvState.selId = tvState.cfg.pantallas[0].id;
+  } else if (a === "borrarTv" || a === "borrarTvId") {
+    const obj = a === "borrarTvId" ? tvState.cfg.pantallas.find(x => x.id === b.dataset.id) : tv;
+    if (!obj) return;
+    if (!confirm(`¿Eliminar "${obj.nombre || obj.id}" definitivamente?`)) return;
+    tvState.cfg.pantallas = tvState.cfg.pantallas.filter(x => x.id !== obj.id);
+    tvState.selId = tvState.cfg.pantallas[0]?.id || "";
     tvState.vista = "lista";
     tvGuardarLS("pa.tv.sel", tvState.selId);
     tvGuardarBorrador();
+    pintar();
+    if (navigator.onLine) {
+      await tvPublicar(false);
+    } else {
+      toast("TV eliminada en este equipo. Se publicará al volver el internet.");
+    }
+    return;
+  } else if (!tv) {
+    return;
   } else if (a === "cargarBase") {
     const existentes = new Set(tv.laminas.map(l => l.url));
     let n = 0;
@@ -599,6 +624,7 @@ document.addEventListener("input", e => {
   const el = e.target;
   if (!el.closest || !el.closest("#main")) return;
   const tv = tvActual();
+  if (!tv) return;
 
   if (el.dataset.tvf) {
     const k = el.dataset.tvf;
@@ -631,8 +657,8 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   if (typeof tab === "undefined" || tab !== "pantallas") return;
   const el = e.target;
-  if (el.dataset?.tvf === "segundos") el.value = String(tvActual().segundos);
-  if (el.dataset?.tvl === "segundos") { const l = tvActual().laminas[+el.dataset.i]; if (l) el.value = String(l.segundos); }
+  if (el.dataset?.tvf === "segundos") { const tv = tvActual(); if (tv) el.value = String(tv.segundos); }
+  if (el.dataset?.tvl === "segundos") { const l = tvActual()?.laminas[+el.dataset.i]; if (l) el.value = String(l.segundos); }
 });
 
 document.addEventListener("keydown", e => {
@@ -655,6 +681,7 @@ document.addEventListener("change", async e => {
   }
   if (el.closest && el.closest("#main") && el.tagName === "SELECT" && el.dataset.tvf) {
     const tv = tvActual();
+    if (!tv) return;
     const k = el.dataset.tvf;
     tv[k] = k === "rotacion" ? (+el.value || 0) : el.value;
     tvGuardarBorrador();
