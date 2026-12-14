@@ -1708,7 +1708,6 @@ function confirmarVenta() {
   // Se guarda lo que queda en la caja: lo recibido menos el vuelto
   p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => ({ id: uid(), forma: x.forma, ref: x.ref || "", telefono: x.telefono || "", banco: x.banco || "", ...(x.foto ? { foto: x.foto } : {}),
     bs: x.forma === "Efectivo $" ? 0 : Math.round(aplica * t * 100) / 100, tasa: t, usd: Math.round(aplica * 100) / 100, cobrado: true, quien, hora: ah.hora, fecha: ah.fecha }));
-  if (!p.telefono) p.telefono = p.pagos.find(y => y.telefono)?.telefono || "";
   Object.assign(p, { creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "entregado", impreso: false, rev: 1, actualizado: Date.now() });
   const enBs = !!c.vueltoEnBs;
   const formas = p.pagos.map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma);
@@ -1855,11 +1854,11 @@ $("#main").addEventListener("click", e => {
     const id = b.dataset.id;
     cambiarEstado(id, p => p.estado = "listo");
     if (listoWaTimers.has(id)) { clearTimeout(listoWaTimers.get(id)); listoWaTimers.delete(id); }
-    const mandarWa = Boolean(window.PA_WA && PA_WA.avisosAuto());
+    const mandarWa = Boolean(pedidos[id]?.origen !== "mostrador" && window.PA_WA && PA_WA.avisosAuto());
     if (mandarWa) {
       listoWaTimers.set(id, setTimeout(() => {
         listoWaTimers.delete(id);
-        if (pedidos[id]?.estado === "listo" && window.PA_WA && PA_WA.avisosAuto()) PA_WA.avisarPedido(id, "listo");
+        if (pedidos[id]?.origen !== "mostrador" && pedidos[id]?.estado === "listo" && window.PA_WA && PA_WA.avisosAuto()) PA_WA.avisarPedido(id, "listo");
       }, 5000));
     }
     toast(`${id} marcado Listo.${mandarWa ? " Avisando en 5s…" : ""}`, {
@@ -1992,7 +1991,7 @@ function pedidoCard(p) {
     ${p.estado === "devuelto" ? "" : `<div class="acts">
       ${p.estado === "cocina" ? `<button class="btn brand" data-a="listo" data-id="${esc(p.id)}">Listo</button>` : ""}
       ${p.estado === "listo" ? `<button class="btn" data-a="entregar" data-id="${esc(p.id)}">${pc > 0.01 ? (p.entrega === "Delivery" ? "Llegó el mototaxi · cobrado" : "Cobrado y entregado") : "Entregado"}</button>` : ""}
-      ${p.telefono && window.PA_WA && PA_WA.activo() && (p.estado === "cocina" || p.estado === "listo") ? `<button class="btn ghost" data-wa="avisarPed" data-id="${esc(p.id)}" data-est="${esc(p.estado)}">💬 Avisar</button>` : ""}
+      ${p.origen !== "mostrador" && p.telefono && window.PA_WA && PA_WA.activo() && (p.estado === "cocina" || p.estado === "listo") ? `<button class="btn ghost" data-wa="avisarPed" data-id="${esc(p.id)}" data-est="${esc(p.estado)}">💬 Avisar</button>` : ""}
       <button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button>
       <button class="btn ghost" data-a="editar" data-id="${esc(p.id)}">Cambiar</button>
       <button class="btn link" data-a="devolver" data-id="${esc(p.id)}">${yaCobrado ? "Cancelar y devolver" : "Cancelar pedido"}</button></div>`}
@@ -2738,7 +2737,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v90";
+const APP_VERSION = "v91";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

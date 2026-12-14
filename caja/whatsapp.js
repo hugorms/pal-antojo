@@ -362,10 +362,37 @@
     }
   }
 
+  function waQuitarMensajeLocal(jid, id, ultimoMensaje) {
+    if (!jid || !id) return;
+    const lista = waMsgs.get(jid);
+    if (Array.isArray(lista)) {
+      const next = lista.filter(x => Number(x.id) !== Number(id));
+      waMsgs.set(jid, next);
+      if (ultimoMensaje === undefined) {
+        const u = next[next.length - 1];
+        ultimoMensaje = u ? (u.texto || (u.tipo === "image" ? "📷 Imagen" : "")) : "";
+      }
+    }
+    const ch = waChats.find(x => x.jid === jid);
+    if (ch && ultimoMensaje !== undefined) ch.ultimo_mensaje = ultimoMensaje;
+    if (waEnVistaChat()) {
+      if (waEstaMontado()) {
+        waActualizarLista();
+        if (waActivoJid === jid) waActualizarChat({ soloMensajes: true, mantenerScroll: true });
+      } else {
+        pintar();
+      }
+    }
+  }
+
   function waProcesarEvento(ev) {
     if (!ev || !ev.tipo) return;
     if (ev.tipo === "chat_borrado" && ev.jid) {
       waQuitarChatLocal(ev.jid);
+      return;
+    }
+    if (ev.tipo === "mensaje_borrado" && ev.jid && ev.id) {
+      waQuitarMensajeLocal(ev.jid, ev.id, ev.ultimoMensaje);
       return;
     }
     if (ev.tipo === "hola") {
@@ -1190,6 +1217,9 @@
         locHTML = `<div class="waLoc"><a href="${esc(maps)}" target="_blank" rel="noopener">📍 Ver ubicación en mapa ↗</a>${km != null ? `<small>A ~${km.toFixed(1).replace(".", ",")} km · envío sugerido ${fmt(env)}</small>` : ""}</div>`;
       }
       const ack = m.direccion === "out" ? `<i class="waAck${m.estado === "read" ? " leido" : ""}">${m.estado === "delivered" || m.estado === "read" ? "✓✓" : "✓"}</i>` : "";
+      const delMsgBtn = typeof esAdmin === "function" && esAdmin() && m.id
+        ? `<button type="button" class="waDelMsgBtn" data-wa="borrarMsg" data-mid="${m.id}" data-dir="${esc(m.direccion)}" title="${m.direccion === "out" ? "Borrar para todos en WhatsApp" : "Borrar mensaje de Caja"}" aria-label="Borrar mensaje">🗑️</button>`
+        : "";
       const pedCard = parsed && parsed.items.length ? waPedCardHTML(m, parsed, estChat) : "";
       let refBtn = "";
       if (hayPendiente && m.direccion === "in" && m.tipo === "text" && !esPed && m.texto) {
@@ -1211,7 +1241,7 @@
           ${mediaHTML}${locHTML}
           ${m.texto ? `<div class="waMsgTxt">${esc(m.texto)}</div>` : ""}
           ${pedCard}${refBtn}
-          <div class="waMeta">${esc(waHora(m.creado))}${ack}</div>
+          <div class="waMeta">${delMsgBtn}${esc(waHora(m.creado))}${ack}</div>
         </div>
       </div>`;
     }).join("");
@@ -1430,7 +1460,7 @@
   }
 
   async function waAvisarPagoVerificado(jid, p) {
-    if (!waActivo() || (!jid && !p?.telefono)) return;
+    if (!waActivo() || p?.origen === "mostrador" || (!jid && !p?.telefono)) return;
     const pc = typeof porCobrarDe === "function" ? porCobrarDe(p) : 0;
     const nombre = p?.cliente ? `, ${p.cliente}` : "";
     const tienePm = typeof vivos === "function" && vivos(p).some(x => x.forma === "Pago móvil");
@@ -1448,7 +1478,7 @@
   }
 
   async function waAvisarCancelacion(jid, p, opts = {}) {
-    if (!waActivo() || (!jid && !p?.telefono)) return;
+    if (!waActivo() || p?.origen === "mostrador" || (!jid && !p?.telefono)) return;
     const nombre = p?.cliente ? ` ${p.cliente}` : "";
     const partes = [`Hola${nombre}, tu pedido #${p.id} de Pa'l Antojo fue cancelado.`];
     if (opts.deliveryCancelado || p?.entrega === "Delivery") {
@@ -1475,7 +1505,7 @@
 
   async function waAvisarPedido(id, estado) {
     const p = pedidos[id];
-    if (!p || !p.telefono || !waActivo()) return;
+    if (!p || p.origen === "mostrador" || !p.telefono || !waActivo()) return;
     const texto = estado === "listo"
       ? `¡Hola ${p.cliente || ""}! Tu pedido #${p.id} de Pa'l Antojo ya está listo.${p.entrega === "Retiro" ? " Puedes pasar a retirarlo." : " En breve sale con el repartidor."} 🥟`
       : estado === "en_camino"
@@ -1693,6 +1723,46 @@
       }
       return;
     }
+    if (a === "borrarMsg") {
+      if (typeof esAdmin === "function" && !esAdmin()) {
+        toast("Solo Administración puede borrar mensajes.");
+        return;
+      }
+      const mid = Number(b.dataset.mid);
+      const dir = b.dataset.dir || "out";
+      if (!mid) return;
+      if (b.dataset.armado !== "1") {
+        b.dataset.armado = "1";
+        b.classList.add("confirmar");
+        b.textContent = dir === "out" ? "¿Para todos?" : "¿Borrar?";
+        setTimeout(() => {
+          if (!b.isConnected || b.dataset.armado !== "1") return;
+          delete b.dataset.armado;
+          b.classList.remove("confirmar");
+          b.textContent = "🗑️";
+        }, 4000);
+        return;
+      }
+      delete b.dataset.armado;
+      b.disabled = true;
+      try {
+        const d = await waFetch("/api/wa/mensaje", { method: "DELETE", body: JSON.stringify({ id: mid }) });
+        waQuitarMensajeLocal(waActivoJid, mid);
+        if (dir === "out") {
+          toast(d?.revocadoWa ? "Mensaje borrado para todos en WhatsApp." : `Borrado en Caja (WhatsApp no permitió revocarlo${d?.waError ? `: ${d.waError}` : ""}).`);
+        } else {
+          toast("Mensaje borrado de Caja.");
+        }
+      } catch (err) {
+        if (b.isConnected) {
+          b.disabled = false;
+          b.classList.remove("confirmar");
+          b.textContent = "🗑️";
+        }
+        toast(err.message);
+      }
+      return;
+    }
     if (a === "irQr") { tab = "ajustes"; LS.set("pa.tab", tab); pintar(); return; }
     if (a === "conectar") {
       waQrCargando = true; pintar();
@@ -1894,6 +1964,9 @@
     .waIcoBtn { padding:5px 9px !important; font-size:.9rem !important; min-height:32px; border-radius:999px !important; }
     .waPillBtn { padding:6px 11px !important; font-size:.8rem !important; min-height:32px; border-radius:999px !important; white-space:nowrap; }
     .waDelBtn.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border:1.5px solid var(--bad) !important; font-weight:800; }
+    .waDelMsgBtn { border:0; background:transparent; color:inherit; opacity:.55; cursor:pointer; font-size:.78rem; padding:1px 4px; border-radius:6px; line-height:1.2; }
+    .waDelMsgBtn:hover { opacity:1; }
+    .waDelMsgBtn.confirmar { opacity:1; background:var(--badbg); color:var(--bad); border:1px solid var(--bad); font-weight:800; padding:2px 7px; font-size:.72rem; }
     .waWarnStrip { background:var(--warnbg); color:var(--fg); border-radius:8px; padding:5px 10px; font-size:.78rem; font-weight:700; }
     .waPushStrip { display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(0,168,132,.14); border:1px solid #00a884; color:var(--wa-fg); border-radius:10px; padding:6px 9px; font-size:.78rem; font-weight:700; }
     .waPushStrip[hidden] { display:none !important; }

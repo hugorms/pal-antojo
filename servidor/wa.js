@@ -946,6 +946,78 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       return sendJson(res, 200, { ok: true, jid, borrado });
     }
 
+    if (req.method === "DELETE" && url.pathname === "/api/wa/mensaje") {
+      if (!esAdmin) return sendJson(res, 403, { message: "Solo Administración puede borrar mensajes." });
+      const body = await readJsonBody(req, 16 * 1024).catch(() => ({}));
+      const id = Number(body.id || url.searchParams.get("id"));
+      if (!Number.isInteger(id) || id <= 0) return sendJson(res, 400, { message: "ID de mensaje inválido." });
+
+      const found = await pool.query(
+        "select id, chat_jid, wa_msg_id, direccion, media_path from public.wa_mensajes where id = $1 limit 1",
+        [id]
+      );
+      const msg = found.rows[0];
+      if (!msg) return sendJson(res, 404, { message: "Mensaje no encontrado." });
+
+      let revocadoWa = false;
+      let waError = "";
+      if (msg.direccion === "out" && msg.wa_msg_id && EVO_KEY) {
+        try {
+          await evoFetch(`/chat/deleteMessageForEveryone/${encodeURIComponent(EVO_INSTANCE)}`, {
+            method: "DELETE",
+            body: JSON.stringify({ id: msg.wa_msg_id, remoteJid: msg.chat_jid, fromMe: true }),
+          });
+          revocadoWa = true;
+        } catch (err) {
+          waError = err?.message || "No se pudo revocar en WhatsApp";
+        }
+      }
+
+      let ultimoMensaje = "";
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        await client.query("delete from public.wa_mensajes where id = $1", [id]);
+        const ult = await client.query(
+          "select texto, tipo from public.wa_mensajes where chat_jid = $1 order by creado desc, id desc limit 1",
+          [msg.chat_jid]
+        );
+        if (ult.rows[0]) {
+          ultimoMensaje = ult.rows[0].texto || (ult.rows[0].tipo === "image" ? "📷 Imagen" : "");
+        }
+        await client.query("update public.wa_chats set ultimo_mensaje = $1, actualizado = now() where jid = $2", [ultimoMensaje.slice(0, 500), msg.chat_jid]);
+        await client.query("commit");
+      } catch (err) {
+        await client.query("rollback").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      if (msg.media_path && !/^qr[_-]/i.test(msg.media_path)) {
+        const protegidos = new Set();
+        try {
+          const bancos = await qrBancos.listarBancos();
+          bancos.forEach(b => { if (b.mediaPath) protegidos.add(b.mediaPath); });
+        } catch (_) {}
+        if (!protegidos.has(msg.media_path)) {
+          const ref = await pool.query(
+            "select 1 where exists (select 1 from public.wa_mensajes where media_path = $1) or exists (select 1 from public.wa_chats where foto_path = $1)",
+            [msg.media_path]
+          ).catch(() => ({ rows: [1] }));
+          if (!ref.rows.length) {
+            const abs = safeJoin(waDir, msg.media_path);
+            if (abs) {
+              try { fs.unlinkSync(abs); } catch (_) {}
+            }
+          }
+        }
+      }
+
+      emitir({ tipo: "mensaje_borrado", jid: msg.chat_jid, id: msg.id, ultimoMensaje });
+      return sendJson(res, 200, { ok: true, id: msg.id, jid: msg.chat_jid, revocadoWa, waError });
+    }
+
     if (req.method === "GET" && url.pathname.startsWith("/api/wa/media/")) {
       const nombre = decodeURIComponent(url.pathname.slice("/api/wa/media/".length));
       const file = safeJoin(waDir, nombre);
