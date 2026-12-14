@@ -934,6 +934,7 @@ function guardarPedido() {
   if (!registrarPedido(p, { "pa.borrador": null })) return;
   if (waJid && window.PA_WA) PA_WA.vincular(waJid, p.id);
   if (b.modo === "devolver") {
+    if (typeof deudaAnularPorPedido === "function") deudaAnularPorPedido(p.id, "Venta cancelada");
     if (esDeliveryCancel) {
       recCancelarDeliverySiActivo(p.id, true).then(res => {
         if (res.cancelado) toast(res.habiaRepartidor ? "Delivery cancelado y repartidor notificado." : "Delivery cancelado.");

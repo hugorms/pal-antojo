@@ -1,0 +1,676 @@
+// Deudas y fiados: ventas fiadas desde Vender y deudas/préstamos manuales, con abonos y cobros integrados a Cierre y Banco.
+// Se carga ANTES del script principal de caja/index.html: aquí solo se declaran funciones y datos;
+// las utilidades de la caja ($, esc, num, fmt, fbs, tasaHoy, ahoraCaracas, turnoDe, uid, cola, LS, sincronizar...) se usan cuando ya existen.
+//
+// Registros en la nube (tabla registros, se unen por rev como el resto):
+//   "deu:<id>" → { id, tipo: "fiado"|"manual", pedidoId, deudor, telefono, concepto, nota, usd, bsOrig, tasaOrig, fecha, hora, turno, por, t, abonos: [...], anulado, motivo, anuladoPor, anuladoT, rev, actualizado }
+"use strict";
+
+const DEU_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto"];
+const deuLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
+let deudas = deuLeer("pa.deudas", {}); // id → deuda
+let deuVista = deuLeer("pa.deuVista", "pendientes");
+let deuQ = "";
+let deuForm = null;   // { deudor, telefono, concepto, monto, mon, nota }
+let deuCobrar = null; // { modo: "deuda"|"persona", deudaId, deudor, forma, monto, mon, ref, banco, telefono, nota }
+let deuTimer = 0;
+
+// ---------- utilidades internas ----------
+const deuRed = n => Math.round((Number(n) || 0) * 100) / 100;
+const deuDec = n => String(deuRed(n)).replace(".", ",");
+const deuDiaCorto = f => {
+  if (!f) return "";
+  try {
+    return new Date(f + "T12:00:00Z").toLocaleDateString("es-VE", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "");
+  } catch (_) { return f; }
+};
+const deuPersonaKey = s => (typeof norm === "function" ? norm(s) : String(s || "").trim().toLowerCase());
+
+// ---------- cálculos ----------
+function deuAbonosVivos(d) {
+  return (d && Array.isArray(d.abonos) ? d.abonos : []).filter(a => a && !a.anulado);
+}
+function deuPagadoUsd(d) {
+  return deuRed(deuAbonosVivos(d).reduce((s, a) => s + (num(a.usd) || 0), 0));
+}
+function deuSaldoUsd(d) {
+  if (!d || d.anulado) return 0;
+  return Math.max(0, deuRed((num(d.usd) || 0) - deuPagadoUsd(d)));
+}
+function deudasPendientes() {
+  return Object.values(deudas).filter(d => d && !d.anulado && deuSaldoUsd(d) > 0.009);
+}
+function deudasPendientesCount() {
+  return deudasPendientes().length;
+}
+function deudasTotalPendiente() {
+  return deuRed(deudasPendientes().reduce((s, d) => s + deuSaldoUsd(d), 0));
+}
+function deudasDeudoresLista() {
+  const mapa = new Map();
+  const meter = n => {
+    const t = String(n || "").trim();
+    if (!t) return;
+    const k = deuPersonaKey(t);
+    if (!mapa.has(k)) mapa.set(k, t);
+  };
+  Object.values(deudas).forEach(d => { if (d && d.deudor) meter(d.deudor); });
+  if (typeof per !== "undefined" && per && Array.isArray(per.empleados)) {
+    per.empleados.forEach(e => { if (e && e.activo !== false && e.n) meter(e.n); });
+  }
+  return [...mapa.values()].sort((a, b) => a.localeCompare(b, "es"));
+}
+function deudaEstadoPedido(pedidoId) {
+  const d = deudas["d_" + pedidoId];
+  if (!d) return null;
+  if (d.anulado) return "anulada";
+  return deuSaldoUsd(d) > 0.009 ? "pendiente" : "pagada";
+}
+function deudasAbonosDe(fecha) {
+  const out = [];
+  Object.values(deudas).forEach(d => {
+    if (!d || d.anulado) return;
+    deuAbonosVivos(d).forEach(a => {
+      if (a.fecha === fecha) out.push({ d, a });
+    });
+  });
+  return out;
+}
+function deudasAbonosPmBanco(hoy, ayer) {
+  const out = [];
+  Object.values(deudas).forEach(d => {
+    if (!d || d.anulado) return;
+    deuAbonosVivos(d).forEach(a => {
+      if (a.forma !== "Pago móvil") return;
+      if (a.fecha === hoy) out.push({ d, a, ayer: false });
+      else if (ayer && a.fecha === ayer && !a.revisado) out.push({ d, a, ayer: true });
+    });
+  });
+  return out;
+}
+function deudasRefsUsadas(excluirDid) {
+  const m = new Map();
+  Object.values(deudas).forEach(d => {
+    if (!d || d.anulado || d.id === excluirDid) return;
+    deuAbonosVivos(d).forEach(a => {
+      if (a.forma === "Pago móvil" && /^\d{6}$/.test(a.ref || "")) {
+        m.set(a.ref, `Deuda ${d.deudor || d.id}`);
+      }
+    });
+  });
+  return m;
+}
+
+// ---------- persistencia y sincronización ----------
+function deuGuardar() {
+  try { localStorage.setItem("pa.deudas", JSON.stringify(deudas)); }
+  catch (_) { if (typeof toast === "function") toast("No se pudo guardar en este equipo. Revisa el espacio."); }
+}
+function deuTocar(id, suave) {
+  const fullId = id.startsWith("deu:") ? id : "deu:" + id;
+  const rawId = fullId.slice(4);
+  const d = deudas[rawId]; if (!d) return;
+  d.rev = (d.rev || 0) + 1;
+  d.actualizado = Date.now();
+  cola.push(fullId);
+  if (typeof LS !== "undefined" && LS.set) LS.set("pa.cola", cola);
+  deuGuardar();
+  clearTimeout(deuTimer);
+  if (suave) deuTimer = setTimeout(() => { if (typeof sincronizar === "function") sincronizar(); }, 600);
+  else if (typeof sincronizar === "function") sincronizar();
+}
+
+(window.PA_EXTRA = window.PA_EXTRA || []).push({
+  nombre: "deudas",
+  es: id => id.startsWith("deu:"),
+  fija: () => false,
+  todos: "id.like.deu:*",
+  dato: id => deudas[id.slice(4)],
+  poner(id, d) {
+    deudas[id.slice(4)] = Object.assign({ abonos: [] }, d);
+    deuGuardar();
+  },
+  unir(id, u, l, r, o, ganaL) {
+    u.abonos = unirLista(l.abonos, r.abonos, o.abonos, {}, ganaL).map(a => {
+      const la = (l.abonos || []).find(y => y && y.id === a.id);
+      const ra = (r.abonos || []).find(y => y && y.id === a.id);
+      return la && ra ? { ...a, anulado: !!(la.anulado || ra.anulado), revisado: !!(la.revisado || ra.revisado) } : a;
+    });
+    if (l.anulado || r.anulado) {
+      const x = l.anulado ? l : r;
+      Object.assign(u, { anulado: true, motivo: x.motivo || "", anuladoPor: x.anuladoPor || "", anuladoT: x.anuladoT || Date.now() });
+    }
+  },
+  respaldo: () => ({ deudas }),
+});
+
+// ---------- integración con ventas y banco ----------
+function deudaDesdeVenta(p) {
+  if (!p || !p.id) return null;
+  const fiados = (p.pagos || []).filter(x => x && !x.anulado && x.forma === "Fiado" && (num(x.usd) || 0) > 0.004);
+  if (!fiados.length) return null;
+  const did = "d_" + p.id;
+  if (deudas[did] && !deudas[did].anulado) return deudas[did];
+  const usd = deuRed(fiados.reduce((s, x) => s + (num(x.usd) || 0), 0));
+  const deudor = String(fiados.find(x => (x.deudor || "").trim())?.deudor || p.cliente || "Cliente").trim();
+  const telefono = String(fiados.find(x => (x.telefono || "").trim())?.telefono || "").trim();
+  const nota = fiados.map(x => (x.nota || "").trim()).filter(Boolean).join(" · ");
+  const t = tasaHoy();
+  const bsOrig = deuRed(fiados.reduce((s, x) => s + (num(x.bs) || 0), 0)) || (t ? deuRed(usd * t) : 0);
+  const concepto = (p.items || []).map(i => `${i.q}× ${i.n}${i.d ? ` (${i.d})` : ""}`).join(", ").slice(0, 260) || "Compra en mostrador";
+  const ah = ahoraCaracas();
+  deudas[did] = {
+    id: did,
+    tipo: "fiado",
+    pedidoId: p.id,
+    deudor,
+    telefono,
+    concepto,
+    nota,
+    usd,
+    bsOrig,
+    tasaOrig: t || 0,
+    fecha: p.fecha || ah.fecha,
+    hora: p.hora || ah.hora,
+    turno: p.turno || turnoDe(ah.h),
+    por: p.por || cfg.equipo || "",
+    t: p.creado || Date.now(),
+    abonos: [],
+    anulado: false,
+    motivo: "",
+    anuladoPor: "",
+    anuladoT: 0,
+    rev: 0,
+    actualizado: Date.now(),
+  };
+  deuTocar("deu:" + did);
+  return deudas[did];
+}
+
+function deudaAnularPorPedido(pedidoId, motivo) {
+  const did = "d_" + pedidoId;
+  const d = deudas[did];
+  if (!d || d.anulado) return false;
+  Object.assign(d, {
+    anulado: true,
+    motivo: String(motivo || "Venta cancelada").trim(),
+    anuladoPor: cfg.equipo || "",
+    anuladoT: Date.now(),
+  });
+  deuTocar("deu:" + did);
+  return true;
+}
+
+function deudaToggleRevisadoAbono(did, aid) {
+  const d = deudas[did];
+  if (!d || !Array.isArray(d.abonos)) return;
+  const a = d.abonos.find(x => x && x.id === aid);
+  if (!a) return;
+  a.revisado = !a.revisado;
+  deuTocar("deu:" + did);
+  pintar();
+}
+
+// ---------- agrupación y vistas ----------
+function deuAgruparPendientes() {
+  const grupos = new Map();
+  deudasPendientes().forEach(d => {
+    const k = deuPersonaKey(d.deudor) || d.id;
+    let g = grupos.get(k);
+    if (!g) {
+      g = { key: k, deudor: d.deudor || "Sin nombre", telefono: d.telefono || "", totalUsd: 0, items: [] };
+      grupos.set(k, g);
+    }
+    if (!g.telefono && d.telefono) g.telefono = d.telefono;
+    const saldo = deuSaldoUsd(d);
+    g.totalUsd = deuRed(g.totalUsd + saldo);
+    g.items.push(d);
+  });
+  const arr = [...grupos.values()];
+  arr.forEach(g => g.items.sort((a, b) => (a.t || 0) - (b.t || 0)));
+  arr.sort((a, b) => b.totalUsd - a.totalUsd || a.deudor.localeCompare(b.deudor, "es"));
+  return arr;
+}
+
+function deuAbrirNueva() {
+  deuCobrar = null;
+  deuForm = { deudor: "", telefono: "", concepto: "", monto: "", mon: "$", nota: "" };
+}
+
+function deuAbrirCobro({ modo, deudaId, personaKey, deudor, saldoUsd }) {
+  deuForm = null;
+  const t = tasaHoy();
+  const s = deuRed(saldoUsd);
+  deuCobrar = {
+    modo: modo || "deuda",
+    deudaId: deudaId || "",
+    personaKey: personaKey || deuPersonaKey(deudor),
+    deudor: deudor || "Cliente",
+    saldoUsd: s,
+    forma: "Efectivo $",
+    monto: s > 0 ? deuDec(s) : "",
+    mon: "$",
+    ref: "",
+    banco: "",
+    telefono: "",
+    nota: "",
+    _tasaAutoFill: t,
+  };
+}
+
+function deuEquivCobroHTML(f) {
+  const t = tasaHoy(), m = num(f.monto);
+  if (!(m > 0)) return "";
+  if (f.mon === "Bs") {
+    if (!(t > 0)) return `<span class="bad">Falta la tasa del día arriba para pasar Bs a $.</span>`;
+    return `${fbs(m)} = <b>${fmt(m / t)}</b> a ${deuDec(t)} Bs/$`;
+  }
+  return t > 0 ? `${fmt(m)} = ${fbs(m * t)} a ${deuDec(t)} Bs/$` : fmt(m);
+}
+
+function deuEquivNuevaHTML(f) {
+  const t = tasaHoy(), m = num(f.monto);
+  if (!(m > 0)) return "";
+  if (f.mon === "Bs") {
+    if (!(t > 0)) return `<span class="bad">Falta la tasa del día arriba para pasar Bs a $.</span>`;
+    return `${fbs(m)} = <b>${fmt(m / t)}</b> a ${deuDec(t)} Bs/$`;
+  }
+  return t > 0 ? `${fmt(m)} = ${fbs(m * t)}` : fmt(m);
+}
+
+function deuFormNuevaHTML() {
+  if (!deuForm) return "";
+  const f = deuForm;
+  return `<section class="card velegir" id="deuNuevaCard">
+    <div class="oh"><h3>📝 Anotar deuda o préstamo</h3><span class="meta">Se suma a Deudas por cobrar</span></div>
+    <div class="fields">
+      <label class="ancho">Persona / Deudor *<input data-df="deudor" list="deudoresConocidos" value="${esc(f.deudor)}" placeholder="Ej. Manuel o Juan Pérez"></label>
+      <label>Teléfono (opcional)<input data-df="telefono" inputmode="tel" maxlength="15" value="${esc(f.telefono)}" placeholder="04141234567"></label>
+      <label class="ancho">Concepto<input data-df="concepto" value="${esc(f.concepto)}" placeholder="Ej. Préstamo, desayuno fiado, adelanto…"></label>
+      <label>Monto *<input data-df="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 10"></label>
+      <label>Moneda<select data-df="mon">${["$", "Bs"].map(m => `<option${m === f.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      <label class="ancho">Nota (opcional)<input data-df="nota" value="${esc(f.nota)}" placeholder="Ej. Paga el viernes"></label>
+    </div>
+    <p class="meta" id="deuNuevaEquiv">${deuEquivNuevaHTML(f)}</p>
+    <div class="acts">
+      <button type="button" class="btn brand" data-da="guardarNueva">✓ Guardar deuda</button>
+      <button type="button" class="btn ghost" data-da="cancelarNueva">Cancelar</button>
+    </div>
+  </section>`;
+}
+
+function deuFormCobrarHTML() {
+  if (!deuCobrar) return "";
+  const f = deuCobrar, t = tasaHoy();
+  const saldoTxt = fmt(f.saldoUsd) + (t ? ` · ${fbs(f.saldoUsd * t)}` : "");
+  const mons = f.forma === "Efectivo $" ? ["$"] : ["Bs", "$"];
+  return `<section class="card velegir" id="deuCobrarCard">
+    <div class="oh">
+      <h3>💵 Cobrar / Abonar a ${esc(f.deudor)}</h3>
+      <span class="pill w">Debe ${saldoTxt}</span>
+    </div>
+    <div class="fields">
+      <label>Forma de pago<select data-dc="forma">${DEU_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Monto<input data-dc="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 5"></label>
+      <label>En<select data-dc="mon">${mons.map(m => `<option${m === f.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      ${f.forma === "Pago móvil" ? `
+        <label>Últimos 6 dígitos de la ref. *<input data-dc="ref" inputmode="numeric" maxlength="6" value="${esc(f.ref)}" placeholder="123456"></label>
+        <label>Banco<input data-dc="banco" list="bancos" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>
+        <label>Teléfono (opcional)<input data-dc="telefono" inputmode="tel" maxlength="11" value="${esc(f.telefono)}" placeholder="04141234567"></label>
+      ` : ""}
+      <label class="ancho">Nota (opcional)<input data-dc="nota" value="${esc(f.nota)}" placeholder="Ej. Abono parcial"></label>
+    </div>
+    <p class="meta" id="deuCobEquiv">${deuEquivCobroHTML(f)}</p>
+    <div class="acts">
+      <button type="button" class="btn brand" data-da="confirmarCobro">✓ Registrar cobro</button>
+      <button type="button" class="btn ghost" data-da="todoSaldo">Monto total (${fmt(f.saldoUsd)})</button>
+      <button type="button" class="btn ghost" data-da="cancelarCobro">Cancelar</button>
+    </div>
+  </section>`;
+}
+
+function pDeudas() {
+  const t = tasaHoy(), hoy = ahoraCaracas().fecha;
+  const grupos = deuAgruparPendientes();
+  const totUsd = deuRed(grupos.reduce((s, g) => s + g.totalUsd, 0));
+  const nDeudas = grupos.reduce((s, g) => s + g.items.length, 0);
+  const cobradoHoy = deuRed(deudasAbonosDe(hoy).reduce((s, { a }) => s + (num(a.usd) || 0), 0));
+
+  const cab = `<div class="oh">
+    <div class="chips seg">
+      <button type="button" data-da="vista" data-k="pendientes"${deuVista === "pendientes" ? ` aria-pressed="true"` : ""}>Por cobrar (${nDeudas})</button>
+      <button type="button" data-da="vista" data-k="historial"${deuVista === "historial" ? ` aria-pressed="true"` : ""}>Historial</button>
+    </div>
+    <button type="button" class="btn brand" data-da="nueva">+ Anotar deuda</button>
+  </div>`;
+
+  const kpis = `<div class="kpis k3">
+    <div class="kpi main"><small>Por cobrar total</small><b>${fmt(totUsd)}</b>${t ? `<span class="meta">${fbs(totUsd * t)}</span>` : ""}</div>
+    <div class="kpi"><small>Personas con deuda</small><b>${grupos.length}</b><span class="meta">${nDeudas} cuenta(s) pendiente(s)</span></div>
+    <div class="kpi"><small>Cobrado hoy</small><b>${fmt(cobradoHoy)}</b>${t && cobradoHoy > 0 ? `<span class="meta">${fbs(cobradoHoy * t)}</span>` : `<span class="meta">Entra al cierre de hoy</span>`}</div>
+  </div>`;
+
+  const nombres = deudasDeudoresLista();
+  const datalist = `<datalist id="deudoresConocidos">${nombres.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`;
+
+  let cuerpo = "";
+  if (deuVista === "historial") {
+    const hist = Object.values(deudas)
+      .filter(d => d && (d.anulado || deuSaldoUsd(d) <= 0.009))
+      .sort((a, b) => (b.t || 0) - (a.t || 0))
+      .slice(0, 100);
+    cuerpo = hist.length
+      ? `<div class="pila">${hist.map(d => {
+          const abs = deuAbonosVivos(d);
+          const pill = d.anulado ? `<span class="pill r">Anulada</span>` : `<span class="pill g">Pagada ✓</span>`;
+          return `<article class="card">
+            <div class="oh"><b>${esc(d.deudor)}</b>${pill}</div>
+            <div class="oh"><span class="meta">${esc(deuDiaCorto(d.fecha))}, ${esc(h12(d.hora))}${d.pedidoId ? ` · ${esc(d.pedidoId)}` : ""}</span><b>${fmt(d.usd)}</b></div>
+            <p class="note">${esc(d.concepto)}${d.nota ? ` · ${esc(d.nota)}` : ""}</p>
+            ${d.anulado && d.motivo ? `<p class="msg bad">Anulada: ${esc(d.motivo)}</p>` : ""}
+            ${abs.length ? `<div class="lines">${abs.map(a => `<div class="ln"><span>✓</span><span class="nm">${esc(a.forma)}${a.ref ? ` · ref. ${esc(a.ref)}` : ""}${a.banco ? ` (${esc(a.banco)})` : ""}<small>${esc(deuDiaCorto(a.fecha))}, ${esc(h12(a.hora))}${a.nota ? ` · ${esc(a.nota)}` : ""}</small></span><span>${fmt(a.usd)}${a.bs ? `<br><small class="meta">${fbs(a.bs)}</small>` : ""}</span><span></span></div>`).join("")}</div>` : ""}
+          </article>`;
+        }).join("")}</div>`
+      : `<p class="empty">Todavía no hay deudas pagadas ni anuladas.</p>`;
+  } else {
+    const q = deuPersonaKey(deuQ);
+    const filtrados = q
+      ? grupos.filter(g => deuPersonaKey(`${g.deudor} ${g.telefono} ${g.items.map(i => `${i.concepto} ${i.nota} ${i.pedidoId}`).join(" ")}`).includes(q))
+      : grupos;
+    const buscador = grupos.length ? `<input type="search" id="deuBuscar" value="${esc(deuQ)}" placeholder="Buscar persona o concepto…" aria-label="Buscar deuda">` : "";
+    const listaHTML = filtrados.length
+      ? `<div class="pila">${filtrados.map(g => {
+          const totBs = t ? ` · ${fbs(g.totalUsd * t)}` : "";
+          return `<section class="card">
+            <div class="oh">
+              <div><b style="font-size:1.08rem">${esc(g.deudor)}</b>${g.telefono ? ` · <a href="tel:${esc(g.telefono)}" class="meta">${esc(g.telefono)}</a>` : ""}<br><span class="meta">${g.items.length} ${g.items.length === 1 ? "deuda pendiente" : "deudas pendientes"}</span></div>
+              <div style="text-align:right">
+                <b style="font:700 1.35rem var(--display);color:var(--bad)">${fmt(g.totalUsd)}</b>
+                ${totBs ? `<div class="meta">${esc(totBs.slice(3))}</div>` : ""}
+              </div>
+            </div>
+            <div class="acts">
+              <button type="button" class="btn brand" data-da="cobrarPersona" data-key="${esc(g.key)}">💵 ${g.items.length > 1 ? "Cobrar todo / Abonar" : "Cobrar / Abonar"}</button>
+            </div>
+            <div>${g.items.map(d => {
+              const pagado = deuPagadoUsd(d), saldo = deuSaldoUsd(d), abs = deuAbonosVivos(d);
+              const badge = d.tipo === "fiado" ? `<span class="pill w">Fiado</span>` : `<span class="pill">Manual</span>`;
+              const puedeAnular = typeof esEncargadoOAdmin === "function" && esEncargadoOAdmin();
+              return `<div class="mov">
+                <div>
+                  ${badge} <b>${esc(d.concepto)}</b>${d.pedidoId ? ` <span class="meta">(${esc(d.pedidoId)})</span>` : ""}
+                  <br><span class="meta">${esc(deuDiaCorto(d.fecha))}, ${esc(h12(d.hora))}${d.por ? ` · anotó ${esc(d.por)}` : ""}${d.nota ? ` · ${esc(d.nota)}` : ""}</span>
+                  ${pagado > 0.009 ? `<br><span class="meta" style="color:var(--ok)">Abonado ${fmt(pagado)} de ${fmt(d.usd)} (${abs.map(a => `${a.forma} ${fmt(a.usd)}`).join(", ")})</span>` : ""}
+                </div>
+                <div class="mq">
+                  <span>${fmt(saldo)}</span>
+                  ${t ? `<span class="meta">${fbs(saldo * t)}</span>` : ""}
+                  <div class="acts" style="margin-top:4px;justify-content:flex-end">
+                    ${g.items.length > 1 ? `<button type="button" class="btn ghost" style="padding:5px 9px;font-size:.82rem" data-da="cobrarDeuda" data-id="${esc(d.id)}">Abonar</button>` : ""}
+                    ${puedeAnular ? `<button type="button" class="x" style="padding:4px 0;font-size:.86rem" data-da="anularDeuda" data-id="${esc(d.id)}">Anular</button>` : ""}
+                  </div>
+                </div>
+              </div>`;
+            }).join("")}</div>
+          </section>`;
+        }).join("")}</div>`
+      : (grupos.length ? `<p class="note">No encontré "${esc(deuQ)}" en las deudas pendientes.</p>` : `<p class="empty">No hay deudas pendientes por cobrar. Cuando fíes en Vender o anotes una deuda aquí, aparecerá ordenada por persona.</p>`);
+    cuerpo = buscador + listaHTML;
+  }
+
+  return `${cab}${kpis}${deuFormNuevaHTML()}${deuFormCobrarHTML()}${cuerpo}${datalist}`;
+}
+
+// ---------- guardar nueva deuda y registrar cobros ----------
+function deuGuardarNueva() {
+  if (!deuForm) return;
+  const deudor = String(deuForm.deudor || "").trim();
+  const concepto = String(deuForm.concepto || "").trim() || "Deuda manual";
+  const m = num(deuForm.monto), t = tasaHoy();
+  if (deudor.length < 2) { toast("Escribe el nombre de la persona."); return; }
+  if (!(m > 0)) { toast("Pon el monto de la deuda."); return; }
+  if (deuForm.mon === "Bs" && !(t > 0)) { toast("Pon la tasa del día arriba para convertir Bs."); return; }
+  const usd = deuForm.mon === "Bs" ? deuRed(m / t) : deuRed(m);
+  if (!(usd > 0)) { toast("El monto en dólares es muy pequeño."); return; }
+  const bsOrig = deuForm.mon === "Bs" ? deuRed(m) : (t ? deuRed(usd * t) : 0);
+  const ah = ahoraCaracas();
+  const id = "m_" + uid() + uid();
+  deudas[id] = {
+    id,
+    tipo: "manual",
+    pedidoId: "",
+    deudor,
+    telefono: String(deuForm.telefono || "").trim(),
+    concepto,
+    nota: String(deuForm.nota || "").trim(),
+    usd,
+    bsOrig,
+    tasaOrig: t || 0,
+    fecha: ah.fecha,
+    hora: ah.hora,
+    turno: turnoDe(ah.h),
+    por: cfg.equipo || "",
+    t: Date.now(),
+    abonos: [],
+    anulado: false,
+    motivo: "",
+    anuladoPor: "",
+    anuladoT: 0,
+    rev: 0,
+    actualizado: Date.now(),
+  };
+  deuForm = null;
+  deuVista = "pendientes";
+  try { localStorage.setItem("pa.deuVista", JSON.stringify(deuVista)); } catch (_) {}
+  deuTocar("deu:" + id);
+  toast(`Deuda de ${fmt(usd)} anotada para ${deudor}.`);
+  pintar();
+}
+
+function deuRegistrarCobro() {
+  const f = deuCobrar; if (!f) return;
+  const m = num(f.monto), t = tasaHoy();
+  if (!(m > 0)) { toast("Escribe el monto que pagó."); return; }
+  if ((f.mon === "Bs" || f.forma !== "Efectivo $") && !(t > 0)) { toast("Pon la tasa del día arriba."); return; }
+  let ref = String(f.ref || "").replace(/\D/g, "").slice(0, 6);
+  if (f.forma === "Pago móvil") {
+    if (!/^\d{6}$/.test(ref)) { toast("Escribe los últimos 6 dígitos de la referencia."); return; }
+    if (typeof refsUsadas === "function") {
+      const usadas = refsUsadas("");
+      if (usadas.has(ref)) { toast(`La referencia ${ref} ya se usó en ${usadas.get(ref)}.`); return; }
+    }
+  } else {
+    ref = "";
+  }
+  const objetivos = f.modo === "persona"
+    ? deudasPendientes().filter(d => deuPersonaKey(d.deudor) === f.personaKey).sort((a, b) => (a.t || 0) - (b.t || 0))
+    : [deudas[f.deudaId]].filter(d => d && !d.anulado && deuSaldoUsd(d) > 0.009);
+  if (!objetivos.length) { deuCobrar = null; pintar(); return; }
+
+  const totalPend = deuRed(objetivos.reduce((s, d) => s + deuSaldoUsd(d), 0));
+  const pagadoUsd = f.mon === "Bs" ? deuRed(m / t) : deuRed(m);
+  if (!(pagadoUsd > 0)) { toast("El monto debe ser mayor que cero."); return; }
+  if (pagadoUsd > totalPend + 0.02) {
+    toast(`El cobro (${fmt(pagadoUsd)}) supera lo que debe (${fmt(totalPend)}).`);
+    return;
+  }
+
+  let restaUsd = Math.min(pagadoUsd, totalPend);
+  const ah = ahoraCaracas(), quien = cfg.equipo || "Sin nombre", turno = turnoDe(ah.h);
+  const tocadas = [];
+  objetivos.forEach(d => {
+    if (restaUsd <= 0.004) return;
+    const saldo = deuSaldoUsd(d);
+    const ap = Math.min(saldo, restaUsd);
+    if (ap <= 0.004) return;
+    const apUsd = deuRed(ap);
+    const apBs = (f.forma === "Efectivo $" && f.mon === "$") ? 0
+      : (f.mon === "Bs" && objetivos.length === 1 && Math.abs(pagadoUsd - apUsd) <= 0.02) ? deuRed(m)
+      : (t ? deuRed(apUsd * t) : 0);
+    d.abonos = Array.isArray(d.abonos) ? d.abonos : [];
+    d.abonos.push({
+      id: uid() + uid(),
+      forma: f.forma,
+      usd: apUsd,
+      bs: apBs,
+      tasa: t || 0,
+      ref,
+      banco: f.forma === "Pago móvil" ? String(f.banco || "").trim() : "",
+      telefono: f.forma === "Pago móvil" ? String(f.telefono || "").replace(/\D/g, "").slice(0, 11) : "",
+      nota: String(f.nota || "").trim(),
+      fecha: ah.fecha,
+      hora: ah.hora,
+      turno,
+      quien,
+      t: Date.now(),
+      revisado: false,
+      anulado: false,
+    });
+    restaUsd = deuRed(restaUsd - apUsd);
+    tocadas.push(d.id);
+  });
+
+  if (!tocadas.length) return;
+  const totalAplicado = deuRed(Math.min(pagadoUsd, totalPend));
+  deuCobrar = null;
+  tocadas.forEach(id => deuTocar("deu:" + id, true));
+  toast(`Cobro de ${fmt(totalAplicado)} anotado para ${f.deudor}.`);
+  pintar();
+}
+
+function deuAnularDeuda(id) {
+  if (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin()) {
+    toast("Solo Encargado o Administración puede anular deudas.");
+    return;
+  }
+  const d = deudas[id];
+  if (!d || d.anulado) return;
+  const motivo = (prompt(`¿Por qué anulas la deuda de ${d.deudor}? Ej. se anotó por error`) || "").trim();
+  if (!motivo) { toast("Para anular escribe el motivo."); return; }
+  Object.assign(d, {
+    anulado: true,
+    motivo,
+    anuladoPor: cfg.equipo || "",
+    anuladoT: Date.now(),
+  });
+  deuTocar("deu:" + id);
+  toast("Deuda anulada.");
+  pintar();
+}
+
+// ---------- eventos del módulo Deudas ----------
+document.addEventListener("click", e => {
+  const b = e.target.closest("#main [data-da]");
+  if (!b || typeof tab === "undefined" || tab !== "deudas") return;
+  const a = b.dataset.da;
+  if (a === "vista") {
+    deuVista = b.dataset.k === "historial" ? "historial" : "pendientes";
+    try { localStorage.setItem("pa.deuVista", JSON.stringify(deuVista)); } catch (_) {}
+    pintar();
+    return;
+  }
+  if (a === "nueva") {
+    deuAbrirNueva();
+    pintar();
+    document.querySelector("#deuNuevaCard input[data-df='deudor']")?.focus();
+    return;
+  }
+  if (a === "cancelarNueva") { deuForm = null; pintar(); return; }
+  if (a === "guardarNueva") { deuGuardarNueva(); return; }
+  if (a === "cobrarPersona") {
+    const g = deuAgruparPendientes().find(x => x.key === b.dataset.key);
+    if (!g) return;
+    deuAbrirCobro({ modo: g.items.length === 1 ? "deuda" : "persona", deudaId: g.items[0].id, personaKey: g.key, deudor: g.deudor, saldoUsd: g.totalUsd });
+    pintar();
+    $("#deuCobrarCard")?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (a === "cobrarDeuda") {
+    const d = deudas[b.dataset.id];
+    if (!d || d.anulado) return;
+    deuAbrirCobro({ modo: "deuda", deudaId: d.id, personaKey: deuPersonaKey(d.deudor), deudor: d.deudor, saldoUsd: deuSaldoUsd(d) });
+    pintar();
+    $("#deuCobrarCard")?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (a === "todoSaldo" && deuCobrar) {
+    const t = tasaHoy();
+    deuCobrar.monto = deuCobrar.mon === "Bs" && t > 0 ? deuDec(deuCobrar.saldoUsd * t) : deuDec(deuCobrar.saldoUsd);
+    pintar();
+    return;
+  }
+  if (a === "cancelarCobro") { deuCobrar = null; pintar(); return; }
+  if (a === "confirmarCobro") { deuRegistrarCobro(); return; }
+  if (a === "anularDeuda") { deuAnularDeuda(b.dataset.id); return; }
+});
+
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (!el.closest || !el.closest("#main") || typeof tab === "undefined" || tab !== "deudas") return;
+  if (el.id === "deuBuscar") {
+    deuQ = el.value;
+    const pos = el.selectionStart;
+    pintar();
+    const nb = $("#deuBuscar");
+    if (nb) { nb.focus(); if (pos != null) nb.setSelectionRange(pos, pos); }
+    return;
+  }
+  if (el.dataset.df && deuForm) {
+    const k = el.dataset.df;
+    deuForm[k] = el.value;
+    if (k === "monto" || k === "mon") {
+      const eq = $("#deuNuevaEquiv");
+      if (eq) eq.innerHTML = deuEquivNuevaHTML(deuForm);
+    }
+    return;
+  }
+  if (el.dataset.dc && deuCobrar) {
+    const k = el.dataset.dc;
+    if (k === "ref") {
+      deuCobrar.ref = el.value.replace(/\D/g, "").slice(0, 6);
+      if (el.value !== deuCobrar.ref) el.value = deuCobrar.ref;
+      return;
+    }
+    if (k === "telefono") {
+      deuCobrar.telefono = el.value.replace(/\D/g, "").slice(0, 11);
+      if (el.value !== deuCobrar.telefono) el.value = deuCobrar.telefono;
+      return;
+    }
+    deuCobrar[k] = el.value;
+    if (k === "monto") {
+      const eq = $("#deuCobEquiv");
+      if (eq) eq.innerHTML = deuEquivCobroHTML(deuCobrar);
+      return;
+    }
+  }
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (!el.closest || !el.closest("#main") || typeof tab === "undefined" || tab !== "deudas") return;
+  if (el.dataset.df === "mon" && deuForm) {
+    deuForm.mon = el.value;
+    const eq = $("#deuNuevaEquiv");
+    if (eq) eq.innerHTML = deuEquivNuevaHTML(deuForm);
+    return;
+  }
+  if (el.dataset.dc && deuCobrar) {
+    const k = el.dataset.dc, t = tasaHoy();
+    deuCobrar[k] = el.value;
+    if (k === "forma") {
+      if (el.value === "Efectivo $") {
+        deuCobrar.mon = "$";
+        if (deuCobrar.saldoUsd > 0) deuCobrar.monto = deuDec(deuCobrar.saldoUsd);
+      } else {
+        deuCobrar.mon = t > 0 ? "Bs" : "$";
+        deuCobrar.monto = t > 0 ? deuDec(deuCobrar.saldoUsd * t) : deuDec(deuCobrar.saldoUsd);
+      }
+      pintar();
+      return;
+    }
+    if (k === "mon") {
+      deuCobrar.monto = el.value === "Bs" && t > 0 ? deuDec(deuCobrar.saldoUsd * t) : deuDec(deuCobrar.saldoUsd);
+      pintar();
+    }
+  }
+});
