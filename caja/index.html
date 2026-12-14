@@ -152,8 +152,28 @@ main.ancho { max-width: 1200px; }
 .vvuelto { background: var(--okbg); color: var(--ok); border-radius: 14px; padding: 10px 14px; font: 700 1.2rem var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 8px 0; }
 .vvuelto b { font-size: 1.8rem; }
 #vestado { display: grid; gap: 6px; margin: 6px 0 12px; }
-.vlisto { max-width: 460px; margin: 30px auto; text-align: center; justify-items: center; }
-.vok { width: 72px; height: 72px; border-radius: 50%; background: var(--okbg); color: var(--ok); display: grid; place-items: center; font-size: 2.4rem; font-weight: 800; }
+.okPantalla { position: fixed; inset: 0; z-index: 85; background: radial-gradient(circle at 50% 22%, #22C55E 0%, #16A34A 48%, #15803D 100%); color: #FFFFFF; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); overflow-y: auto; animation: okFade .22s ease-out; }
+.okCaja { width: min(440px, 100%); display: grid; gap: 14px; justify-items: center; text-align: center; }
+.okCirc { width: 108px; height: 108px; border-radius: 50%; background: #FFFFFF; color: #16A34A; display: grid; place-items: center; box-shadow: 0 0 0 14px rgba(255, 255, 255, .18), 0 16px 36px rgba(0, 0, 0, .2); animation: okPop .34s cubic-bezier(.2, .9, .3, 1.2); }
+.okCirc svg { width: 56px; height: 56px; display: block; }
+.okTit { font: 700 clamp(2rem, 7vw, 3rem)/1.08 var(--display); color: #FFFFFF; margin: 0; }
+.okSub { font: 700 1rem/1.35 var(--body); color: rgba(255, 255, 255, .92); margin: 0; }
+.okResumen { width: 100%; background: rgba(255, 255, 255, .16); border: 1.5px solid rgba(255, 255, 255, .32); border-radius: 18px; padding: 14px 16px; display: grid; gap: 6px; justify-items: center; backdrop-filter: blur(6px); }
+.okTotal { font: 700 clamp(2rem, 6vw, 2.5rem)/1.05 var(--display); color: #FFFFFF; font-variant-numeric: tabular-nums; }
+.okTotalBs { font: 800 1.05rem var(--body); color: rgba(255, 255, 255, .92); font-variant-numeric: tabular-nums; }
+.okId { font: 700 .92rem var(--body); color: rgba(255, 255, 255, .9); overflow-wrap: anywhere; }
+.okFormas { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+.okForma { background: rgba(255, 255, 255, .22); color: #FFFFFF; border-radius: 999px; padding: 4px 11px; font: 800 .8rem var(--body); }
+.okVuelto { width: 100%; background: #F2B705; color: #1A1A1A; border-radius: 14px; padding: 12px 16px; font: 800 1.15rem var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
+.okVuelto b { font-size: 1.7rem; }
+.okBtns { width: 100%; display: grid; gap: 10px; margin-top: 4px; }
+.okBtnPri { border: 0; border-radius: 999px; padding: 15px 22px; background: #FFFFFF; color: #14532D; font: 800 1.12rem var(--body); cursor: pointer; box-shadow: 0 10px 24px rgba(0, 0, 0, .18); width: 100%; }
+.okBtnSec { border: 1.5px solid rgba(255, 255, 255, .48); border-radius: 999px; padding: 12px 18px; background: rgba(255, 255, 255, .14); color: #FFFFFF; font: 800 .98rem var(--body); cursor: pointer; width: 100%; }
+.okBtnPri:active, .okBtnSec:active { transform: scale(.98); }
+@keyframes okFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes okPop { from { transform: scale(.65); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .okPantalla, .okCirc { animation: none; } }
+@media print { .okPantalla, #compraExitosa { display: none !important; } }
 main.modulo { max-width: none; padding: 0; display: block; }
 main.modulo iframe { display: block; width: 100%; height: calc(100vh - var(--topH, 48px)); height: calc(100dvh - var(--topH, 48px)); border: 0; }
 body.waBodyLock { height: var(--appH, 100dvh); overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
@@ -1339,16 +1359,61 @@ function refrescarCobro() {
     el.textContent = x && num(x.monto) > 0 ? fbs(num(x.monto)) : "";
   });
 }
+function compraExitosaInnerHTML(u, opts = {}) {
+  const esVender = Boolean(opts.esVender);
+  const formas = Array.isArray(u.formas) ? u.formas.filter(Boolean) : [];
+  const totalBs = Number(u.totalBs) || 0;
+  const metaTxt = [u.id, u.cliente].filter(Boolean).join(" · ");
+  const sub = u.sub || (esVender ? "Venta registrada" : "Enviado a Cocina");
+  const btnPri = esVender
+    ? `<button type="button" class="okBtnPri" data-v="nueva">Nueva venta</button>`
+    : `<button type="button" class="okBtnPri" data-ok-cerrar="1">${esc(opts.botonLabel || "Continuar")}</button>`;
+  const btnImp = u.id && (esVender || opts.conImprimir)
+    ? `<button type="button" class="okBtnSec" ${esVender ? `data-v="reimprimir" data-id="${esc(u.id)}"` : `data-ok-imprimir="1"`}>🖨️ Imprimir ticket</button>`
+    : "";
+  return `<div class="okCaja">
+    <div class="okCirc" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4.5 4.5L19 7"/></svg></div>
+    <h2 class="okTit">¡Compra exitosa!</h2>
+    ${sub ? `<p class="okSub">${esc(sub)}</p>` : ""}
+    <div class="okResumen">
+      <div class="okTotal">${fmt(u.total || 0)}</div>
+      ${totalBs > 0 ? `<div class="okTotalBs">${esc(fbs(totalBs))}</div>` : ""}
+      ${metaTxt ? `<div class="okId">${esc(metaTxt)}</div>` : ""}
+      ${formas.length ? `<div class="okFormas">${formas.map(f => `<span class="okForma">${esc(f)}</span>`).join("")}</div>` : ""}
+    </div>
+    ${u.vuelto > 0.009 ? `<div class="okVuelto"><span>VUELTO</span><b>${esc(u.vueltoTxt || fmt(u.vuelto))}</b></div>` : ""}
+    <div class="okBtns">${btnPri}${btnImp}</div>
+  </div>`;
+}
+function mostrarCompraExitosa(datos = {}) {
+  const prev = $("#compraExitosa");
+  if (prev) prev.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "compraExitosa";
+  overlay.className = "okPantalla";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  const onImprimir = typeof datos.onImprimir === "function" ? datos.onImprimir : null;
+  overlay.innerHTML = compraExitosaInnerHTML(datos, {
+    esVender: false,
+    botonLabel: datos.botonLabel || "Continuar",
+    conImprimir: Boolean(onImprimir),
+  });
+  const cerrar = () => {
+    document.removeEventListener("keydown", onKey);
+    overlay.remove();
+  };
+  const onKey = e => { if (e.key === "Escape") cerrar(); };
+  overlay.addEventListener("click", e => {
+    if (e.target.closest("[data-ok-imprimir]") && onImprimir) { onImprimir(); return; }
+    if (e.target.closest("[data-ok-cerrar]")) cerrar();
+  });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(overlay);
+}
 function vListo() {
   const u = venta.ultima || {};
-  return `<section class="card vlisto">
-    <div class="vok">✓</div><h2>Venta lista</h2><p class="hint">${esc(u.id || "")} · ${fmt(u.total || 0)}</p>
-    ${u.vuelto > 0.009 ? `<p class="vvuelto">VUELTO <b>${esc(u.vueltoTxt)}</b></p>` : ""}
-    <div class="acts" style="width:100%;justify-content:center">
-      ${u.id ? `<button class="btn ghost" data-v="reimprimir" data-id="${esc(u.id)}">🖨️ Imprimir ticket</button>` : ""}
-      <button class="btn brand big vcobrar" data-v="nueva">Nueva venta</button>
-    </div>
-  </section>`;
+  return `<section class="vlisto okPantalla" role="status" aria-live="polite">${compraExitosaInnerHTML(u, { esVender: true })}</section>`;
 }
 function confirmarVenta() {
   if (erroresCobro().length) return refrescarCobro();
@@ -1363,8 +1428,10 @@ function confirmarVenta() {
     bs: x.forma === "Efectivo $" ? 0 : Math.round(aplica * t * 100) / 100, tasa: t, usd: Math.round(aplica * 100) / 100, cobrado: true, quien, hora: ah.hora, fecha: ah.fecha }));
   Object.assign(p, { creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "cocina", impreso: false, rev: 1, actualizado: Date.now() });
   const enBs = !!c.vueltoEnBs;
+  const formas = p.pagos.map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma);
+  const totalBs = t ? Math.round(c.tot * t * 100) / 100 : 0;
   const completada = { items: [], pagos: [], paso: "listo", cat: null, elegir: null,
-    ultima: { id: p.id, total: c.tot, vuelto: c.vueltoUsd, vueltoTxt: enBs && t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd) } };
+    ultima: { id: p.id, total: c.tot, totalBs, formas, vuelto: c.vueltoUsd, vueltoTxt: enBs && t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd) } };
   if (!registrarPedido(p, { "pa.venta": completada })) return;
   venta = completada;
   if (cfg.imprime) imprimir([p]);
@@ -2338,7 +2405,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v83";
+const APP_VERSION = "v84";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";

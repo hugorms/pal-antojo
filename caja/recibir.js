@@ -978,6 +978,20 @@ function guardarPedido() {
     LS.set("pa.tab", tab);
     pintar();
   }
+  if (b.modo === "nuevo" && !anterior && typeof mostrarCompraExitosa === "function") {
+    const tHoy = tasaHoy();
+    const tot = totalDe(p);
+    mostrarCompraExitosa({
+      id: p.id,
+      cliente: p.cliente || "",
+      total: tot,
+      totalBs: tHoy ? Math.round(tot * tHoy * 100) / 100 : 0,
+      formas: vivos(p).map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma),
+      sub: pedirDlv ? "Enviado a Cocina · Buscando repartidor 🛵" : "Enviado a Cocina",
+      botonLabel: volverAWa ? "Volver a WhatsApp" : "Continuar",
+      onImprimir: () => imprimir([p]),
+    });
+  }
   sincronizar();
 }
 
