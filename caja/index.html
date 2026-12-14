@@ -1307,7 +1307,7 @@ function hidratarFotoPagoVenta(ruta) {
     }
   }).catch(() => {}).finally(() => ventaFotoHidratando.delete(ruta));
 }
-async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt) {
+async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
   if (!ruta) return;
   const x = venta.pagos[k] || venta.pagos.find(p => p.foto === ruta);
   if (!x) return;
@@ -1331,12 +1331,12 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt) {
     const datos = d.datos || {};
     const llenados = [];
     if (target && target.forma === "Pago móvil") {
-      if (/^\d{6}$/.test(datos.ref || "")) {
+      if (/^\d{6}$/.test(datos.ref || "") && (forzar || !/^\d{6}$/.test(target.ref || ""))) {
         target.ref = datos.ref;
         llenados.push(`Ref. ${datos.ref}`);
       }
       const tel = String(datos.telefono || "").replace(/\D/g, "").slice(0, 11);
-      if (tel.length >= 10) {
+      if (tel.length >= 10 && (forzar || String(target.telefono || "").replace(/\D/g, "").length < 10)) {
         target.telefono = tel;
         llenados.push(`Telf. ${tel}`);
       }
@@ -1352,7 +1352,7 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt) {
     ventaFotoOcr.set(ruta, { cargando: false, error: "", datos, comparacion: d.comparacion || null });
     guardarVenta();
     if (tab === "vender" && venta.paso === "cobrar") pintar();
-    toast(llenados.length ? `Capture guardado · ${llenados.join(" · ")}` : "Capture guardado. Completa los datos manualmente.");
+    toast(llenados.length ? `Capture guardado · ${llenados.join(" · ")}` : "Capture guardado. Termina de llenar los datos manualmente.");
   } catch (err) {
     ventaFotoOcr.set(ruta, { cargando: false, error: err?.message || "No se pudo leer el capture." });
     if (tab === "vender" && venta.paso === "cobrar") pintar();
@@ -1379,7 +1379,7 @@ async function procesarFotoPagoVenta(k, file) {
     guardarVenta();
     if (tab === "vender" && venta.paso === "cobrar") pintar();
     subirFotos();
-    await ejecutarOcrPagoVenta(k, ruta, dataUrl);
+    await ejecutarOcrPagoVenta(k, ruta, dataUrl, true);
   } catch (_) {
     toast("No se pudo guardar esa imagen.");
   }
@@ -1402,7 +1402,7 @@ function vCobrar() {
             <div class="vqrActs">
               <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">🔍 Agrandar QR</button>
               <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">📋 Copiar datos</button>
-              <button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar QR</button>
+              ${esAdmin() ? `<button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar QR</button>` : ""}
             </div>
           </div>
         </div>`
@@ -1423,7 +1423,7 @@ function vCobrar() {
         const ocr = ventaFotoOcr.get(x.foto);
         let ocrEstadoHTML = `<span class="meta">📷 Comprobante guardado.</span>`;
         if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w">🔎 Leyendo comprobante…</span>`;
-        else if (ocr?.error) ocrEstadoHTML = `<span class="meta">📷 Comprobante guardado · ${esc(ocr.error)}</span>`;
+        else if (ocr?.error) ocrEstadoHTML = `<span class="msg w">📷 Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span>`;
         else if (ocr?.datos) {
           const cmp = ocr.comparacion;
           const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
@@ -1432,8 +1432,10 @@ function vCobrar() {
             : cmp?.estado === "falta" ? ` · Leído ${fbs(mOcr)} (faltan ${fbs(Math.abs(cmp.diferenciaBs || 0))})`
             : cmp?.estado === "sobra" ? ` · Leído ${fbs(mOcr)} (+${fbs(Math.abs(cmp.diferenciaBs || 0))})`
             : mOcr > 0 ? ` · Leído ${fbs(mOcr)}` : "";
-          const cls = cmp?.estado === "coincide" ? "ok" : cmp?.estado === "falta" ? "bad" : "ok";
+          const cls = cmp?.estado === "falta" ? "bad" : "ok";
+          const faltaDato = !/^\d{6}$/.test(x.ref || "") || String(x.telefono || "").replace(/\D/g, "").length < 10;
           ocrEstadoHTML = `<span class="msg ${cls}">✓ Comprobante leído${esc(montoMsg)}</span>`
+            + (faltaDato ? `<span class="hint">Puedes terminar de llenar o corregir los campos manualmente.</span>` : "")
             + (mOcr > 0 && difBs > 0.5 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fbs(mOcr))}</button>` : "");
         }
         fotoBoxHTML = `<div class="vpmFotoBox"><div class="vpmFotoPrev">
@@ -1623,6 +1625,7 @@ $("#main").addEventListener("click", e => {
     if (q && x) { x.qrBanco = q.id; x.banco = q.corto; }
   }
   if (a === "pmqrCambiar") {
+    if (!esAdmin()) { toast("Solo Administración puede cambiar el QR."); return; }
     const x = venta.pagos[k];
     if (x) x.qrBanco = "";
   }
@@ -1639,7 +1642,7 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "pmFotoOcr") {
     const x = venta.pagos[k];
-    if (x && x.foto) ejecutarOcrPagoVenta(k, x.foto);
+    if (x && x.foto) ejecutarOcrPagoVenta(k, x.foto, null, true);
     return;
   }
   if (a === "pmFotoUsarBs") {
@@ -2581,7 +2584,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v85";
+const APP_VERSION = "v86";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
