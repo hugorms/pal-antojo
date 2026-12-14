@@ -1974,8 +1974,77 @@ $("#main").addEventListener("click", e => {
   if (a === "revisadoDeuda") { if (typeof deudaToggleRevisadoAbono === "function") deudaToggleRevisadoAbono(b.dataset.did, b.dataset.aid); return; }
   if (a === "irDeudas") { if (!tabPermitida("deudas")) return; tab = "deudas"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
-  if (a === "gasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined }); tocarDia(diaSel); pintar(); }
-  if (a === "qgasto") { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel); const g = d.gastos.splice(+b.dataset.k, 1)[0]; if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now(); tocarDia(diaSel); pintar(); }
+  if (a === "gasto") {
+    if (!tabPermitida("cierre")) return;
+    const d = diaDe(diaSel); if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para editar."); return; }
+    d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined });
+    tocarDia(diaSel); pintar(); return;
+  }
+  if (a === "qgasto") {
+    if (!tabPermitida("cierre")) return;
+    const d = diaDe(diaSel); if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para editar."); return; }
+    const g = d.gastos.splice(+b.dataset.k, 1)[0];
+    if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now();
+    tocarDia(diaSel); pintar(); return;
+  }
+  if (a === "abrirDia") {
+    if (!tabPermitida("cierre")) return;
+    const d = diaDe(diaSel), ah = ahoraCaracas();
+    d.estado = "abierto";
+    d.abrir = { ...(d.abrir || {}), fondoUsd: num(d.fondo), fondoBs: num(d.abrir?.fondoBs), por: cfg.equipo || "Sin nombre", hora: ah.hora, t: Date.now() };
+    tocarDia(diaSel); pintar(); toast("Caja abierta para el día."); return;
+  }
+  if (a === "reabrirDia") {
+    if (!tabPermitida("cierre")) return;
+    const d = diaDe(diaSel), ah = ahoraCaracas();
+    d.estado = "abierto";
+    d.reabierto = { por: cfg.equipo || "Sin nombre", hora: ah.hora, t: Date.now() };
+    tocarDia(diaSel); pintar(); toast("Día abierto nuevamente."); return;
+  }
+  if (a === "cerrarDia") {
+    if (!tabPermitida("cierre")) return;
+    if (b.dataset.cerrarArmado !== "1") {
+      b.dataset.cerrarArmado = "1";
+      const orig = b.textContent;
+      b.textContent = "Confirmar cierre del día";
+      b.style.background = "var(--bad)";
+      b.style.color = "#fff";
+      setTimeout(() => {
+        if (!b.isConnected || b.dataset.cerrarArmado !== "1") return;
+        delete b.dataset.cerrarArmado;
+        b.textContent = orig;
+        b.style.background = "";
+        b.style.color = "";
+      }, 4000);
+      return;
+    }
+    delete b.dataset.cerrarArmado;
+    const d = diaDe(diaSel), ah = ahoraCaracas(), calc = cierreCuadreCalculo(diaSel);
+    d.estado = "cerrado";
+    d.cierre = {
+      por: cfg.equipo || "Sin nombre", hora: ah.hora, t: Date.now(), tasa: calc.tasa,
+      venta: Math.round(calc.c.venta * 100) / 100, pm: Math.round(calc.c.pm * 100) / 100, pmBs: Math.round(calc.c.pmBs * 100) / 100,
+      punto: Math.round(calc.c.punto * 100) / 100, puntoBs: Math.round(calc.c.puntoBs * 100) / 100,
+      ef: Math.round(calc.c.ef * 100) / 100, efBs: Math.round(calc.c.efBs * 100) / 100,
+      fiado: Math.round(calc.c.fiado * 100) / 100, abonosDeudas: Math.round(calc.c.abonosDeudas * 100) / 100,
+      gastos: Math.round(calc.gTot * 100) / 100, queda: Math.round((calc.c.venta - calc.gTot) * 100) / 100,
+      deberiaUsd: calc.deberiaUsd, contadoUsd: calc.contadoUsd, difUsd: calc.difUsd,
+      deberiaBs: calc.deberiaBs, contadoBs: calc.contadoBs, difBs: calc.difBs,
+      nota: String(d.contado?.nota || "").trim(),
+    };
+    tocarDia(diaSel); pintar(); toast("Día cerrado y guardado."); return;
+  }
+  if (a === "imprimirCierre") {
+    if (!tabPermitida("cierre")) return;
+    $("#ticket").innerHTML = ticketCierreHTML(diaSel);
+    setTimeout(() => { try { if (window.AndroidApp && AndroidApp.imprimir) AndroidApp.imprimir(); else window.print(); } catch (_) { } }, 50);
+    return;
+  }
+  if (a === "copiarCierre") {
+    if (!tabPermitida("cierre")) return;
+    copiarTextoCierre(resumenCierreTexto(diaSel));
+    return;
+  }
   if (a === "respaldo") { if (esAdmin()) respaldo(); return; }
   if (a === "irMenu") { if (!tabPermitida("menu")) return; $("#main").innerHTML = ""; tab = "menu"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "claveCambiar") return miClaveCambiar(b);
@@ -1988,8 +2057,29 @@ $("#main").addEventListener("click", e => {
 });
 $("#main").addEventListener("input", e => {
   const el = e.target;
-  if (el.dataset.g !== undefined) { if (!tabPermitida("cierre")) return; const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy(); tocarDia(diaSel, true); return; }
-  if (el.id === "fondo") { if (!tabPermitida("cierre")) return; diaDe(diaSel).fondo = el.value; tocarDia(diaSel, true); return; }
+  if (el.dataset.g !== undefined) {
+    if (!tabPermitida("cierre") || diaDe(diaSel).estado === "cerrado") return;
+    const d = diaDe(diaSel), g = d.gastos[+el.dataset.g]; if (!g) return;
+    g[el.dataset.f] = el.value; if (!g.tasa && tasaHoy()) g.tasa = tasaHoy();
+    pintarCierreNumeros(); tocarDia(diaSel, true); return;
+  }
+  if (el.id === "fondo") {
+    if (!tabPermitida("cierre") || diaDe(diaSel).estado === "cerrado") return;
+    diaDe(diaSel).fondo = el.value; pintarCierreNumeros(); tocarDia(diaSel, true); return;
+  }
+  if (el.id === "fondoBs") {
+    if (!tabPermitida("cierre") || diaDe(diaSel).estado === "cerrado") return;
+    const d = diaDe(diaSel); (d.abrir = d.abrir || {}).fondoBs = el.value;
+    pintarCierreNumeros(); tocarDia(diaSel, true); return;
+  }
+  if (el.id === "contadoUsd" || el.id === "contadoBs" || el.id === "cierreNota") {
+    if (!tabPermitida("cierre") || diaDe(diaSel).estado === "cerrado") return;
+    const d = diaDe(diaSel); d.contado = d.contado || {};
+    if (el.id === "contadoUsd") d.contado.usd = el.value;
+    else if (el.id === "contadoBs") d.contado.bs = el.value;
+    else d.contado.nota = el.value;
+    pintarCierreNumeros(); tocarDia(diaSel, true); return;
+  }
   if (el.id === "diaSel") return;
   if (el.dataset.cfg) {
     const k = el.dataset.cfg; cfg[k] = el.type === "checkbox" ? el.checked : el.value.trim ? (k === "productos" ? el.value : el.value.trim()) : el.value;
@@ -2200,26 +2290,96 @@ function cuentasDia(f) {
   r.pend = pend;
   return r;
 }
+function cierreCuadreCalculo(f) {
+  const c = cuentasDia(f), d = diaDe(f), t = tasaHoy();
+  const gEfUsd = d.gastos.filter(g => g.mon === "$" && g.pago === "Efectivo").reduce((a, g) => a + num(g.m), 0);
+  const gEfBs = d.gastos.filter(g => g.mon === "Bs" && g.pago === "Efectivo").reduce((a, g) => a + num(g.m), 0);
+  const gTot = d.gastos.reduce((a, g) => a + (g.mon === "$" ? num(g.m) : ((g.tasa || t) ? num(g.m) / (g.tasa || t) : 0)), 0);
+  let efBsBruto = 0;
+  pedidosDe(f).forEach(p => vivos(p).forEach(x => {
+    const fm = x.forma === "Devolución" ? x.medio : x.forma;
+    if (x.cobrado && fm === "Efectivo Bs") {
+      const m = num(x.bs) > 0 ? num(x.bs) : num(x.usd) * (x.tasa || t || 0);
+      efBsBruto += x.forma === "Devolución" ? -m : m;
+    }
+  }));
+  if (typeof deudasAbonosDe === "function") {
+    deudasAbonosDe(f).forEach(({ a }) => {
+      if (a.forma === "Efectivo Bs") efBsBruto += num(a.bs) > 0 ? num(a.bs) : num(a.usd) * (a.tasa || t || 0);
+    });
+  }
+  const fondoUsd = num(d.fondo), fondoBs = num(d.abrir && d.abrir.fondoBs);
+  const deberiaUsd = Math.round((fondoUsd + c.ef - gEfUsd) * 100) / 100;
+  const deberiaBs = Math.round((fondoBs + efBsBruto - gEfBs) * 100) / 100;
+  const rawUsd = String((d.contado && d.contado.usd) ?? "").trim();
+  const rawBs = String((d.contado && d.contado.bs) ?? "").trim();
+  const tieneContadoUsd = rawUsd !== "", tieneContadoBs = rawBs !== "";
+  const contadoUsd = tieneContadoUsd ? num(rawUsd) : null;
+  const contadoBs = tieneContadoBs ? num(rawBs) : null;
+  const difUsd = tieneContadoUsd ? Math.round((contadoUsd - deberiaUsd) * 100) / 100 : null;
+  const difBs = tieneContadoBs ? Math.round((contadoBs - deberiaBs) * 100) / 100 : null;
+  return { c, d, tasa: t, gEfUsd, gEfBs, gTot, efBsBruto, fondoUsd, fondoBs, deberiaUsd, deberiaBs, contadoUsd, contadoBs, difUsd, difBs };
+}
+function cierreCuadreResumenHTML(f) {
+  const q = cierreCuadreCalculo(f);
+  const badgeDif = (dif, fFn) => {
+    if (dif === null) return "";
+    if (Math.abs(dif) <= 0.01) return `<span class="msg ok">✓ Gaveta cuadrada (${fFn(0)})</span>`;
+    return dif < 0 ? `<span class="msg bad">⚠️ Falta ${fFn(Math.abs(dif))}</span>` : `<span class="msg w">Sobra ${fFn(dif)}</span>`;
+  };
+  return `<p>Fondo ${fmt(q.fondoUsd)} + efectivo ${fmt(q.c.ef)} − gastos en efectivo ${fmt(q.gEfUsd)} = <b>debería haber ${fmt(q.deberiaUsd)}</b> en la gaveta.</p>
+    ${badgeDif(q.difUsd, fmt)}
+    ${(q.deberiaBs > 0.01 || q.fondoBs > 0.01 || q.contadoBs !== null) ? `<p class="meta">En Bs: fondo ${fbs(q.fondoBs)} + efectivo Bs ${fbs(q.efBsBruto)} − gastos ${fbs(q.gEfBs)} = <b>debería haber ${fbs(q.deberiaBs)}</b>.</p>${badgeDif(q.difBs, fbs)}` : ""}`;
+}
 function pCierre() {
-  const f = diaSel, d = diaDe(f);
-  return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
+  const f = diaSel, d = diaDe(f), cerrado = d.estado === "cerrado", abierto = d.estado === "abierto";
+  const pill = cerrado ? `<span class="pill g">🔒 Día cerrado</span>` : abierto ? `<span class="pill g">🟢 Caja abierta</span>` : `<span class="pill w">⏳ Sin abrir</span>`;
+  const estInfo = cerrado
+    ? `Cerrado a las <b>${esc(h12(d.cierre?.hora || ""))}</b>${d.cierre?.por ? ` por <b>${esc(d.cierre.por)}</b>` : ""}${d.abrir?.hora ? ` · Abrió ${esc(h12(d.abrir.hora))}${d.abrir.por ? ` (${esc(d.abrir.por)})` : ""}` : ""}`
+    : abierto
+      ? `Abierta a las <b>${esc(h12(d.abrir?.hora || ""))}</b>${d.abrir?.por ? ` por <b>${esc(d.abrir.por)}</b>` : ""}${d.reabierto?.hora ? ` · Reabierta ${esc(h12(d.reabierto.hora))}` : ""}`
+      : "Abre el día al iniciar con el fondo en gaveta, o cierra directamente al terminar la jornada.";
+  const estActs = cerrado
+    ? `<button type="button" class="btn ghost" data-a="reabrirDia">🔓 Abrir día</button>
+       <button type="button" class="btn ghost" data-a="imprimirCierre">🖨️ Imprimir cierre</button>
+       <button type="button" class="btn brand" data-a="copiarCierre">📋 Copiar resumen</button>`
+    : abierto
+      ? `<button type="button" class="btn brand" data-a="cerrarDia">🔒 Cerrar día</button>
+         <button type="button" class="btn ghost" data-a="copiarCierre">📋 Copiar resumen</button>`
+      : `<button type="button" class="btn brand" data-a="abrirDia">🟢 Abrir día</button>
+         <button type="button" class="btn ghost" data-a="cerrarDia">🔒 Cerrar día</button>`;
+  return `<div class="oh"><label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>${pill}</div>
+  <section class="card" id="cierreEstadoCard">
+    <div class="oh"><h3>${cerrado ? "Día cerrado" : abierto ? "Caja abierta" : "Estado del día"}</h3>${pill}</div>
+    <p class="note">${estInfo}</p>
+    ${cerrado && d.cierre?.nota ? `<p class="hint">Nota: ${esc(d.cierre.nota)}</p>` : ""}
+    <div class="acts">${estActs}</div>
+  </section>
   <div id="cierreNum" class="pila">${cierreNumeros(f)}</div>
+  <section class="card"><h3>Cuadre del efectivo en gaveta</h3>
+    <div class="fields">
+      <label>Fondo al abrir ($)<input id="fondo" inputmode="decimal" value="${esc(d.fondo)}"${cerrado ? " disabled" : ""}></label>
+      <label>Fondo al abrir (Bs)<input id="fondoBs" inputmode="decimal" value="${esc((d.abrir && d.abrir.fondoBs) ?? "")}" placeholder="Opcional"${cerrado ? " disabled" : ""}></label>
+      <label>Efectivo contado al cerrar ($)<input id="contadoUsd" inputmode="decimal" value="${esc((d.contado && d.contado.usd) ?? "")}" placeholder="Al cerrar"${cerrado ? " disabled" : ""}></label>
+      <label>Efectivo contado al cerrar (Bs)<input id="contadoBs" inputmode="decimal" value="${esc((d.contado && d.contado.bs) ?? "")}" placeholder="Opcional"${cerrado ? " disabled" : ""}></label>
+      <label class="ancho">Nota de cierre (opcional)<input id="cierreNota" value="${esc((d.contado && d.contado.nota) ?? "")}" placeholder="Ej. faltó 1 $ por cambio"${cerrado ? " disabled" : ""}></label>
+    </div>
+    <div id="cierreCuadreRes" class="pila" style="gap:6px">${cierreCuadreResumenHTML(f)}</div>
+  </section>
   <section class="card"><h3>Gastos del día</h3>
     ${d.gastos.map((g, k) => `<div class="fields">
-      <label>Concepto<input data-g="${k}" data-f="c" value="${esc(g.c)}" placeholder="Ej. hielo"></label>
-      <label>Monto<input data-g="${k}" data-f="m" inputmode="decimal" value="${esc(g.m)}"></label>
-      <label>Moneda<select data-g="${k}" data-f="mon">${["$", "Bs"].map(m => `<option${m === g.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
-      <label>Cómo se pagó<select data-g="${k}" data-f="pago">${["Efectivo", "Pago móvil"].map(m => `<option${m === g.pago ? " selected" : ""}>${m}</option>`).join("")}</select></label>
-      <button class="x" data-a="qgasto" data-k="${k}" aria-label="Quitar gasto">× Quitar</button></div>`).join("") || `<p class="note">Sin gastos anotados.</p>`}
-    <div class="acts"><button class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>
+      <label>Concepto<input data-g="${k}" data-f="c" value="${esc(g.c)}" placeholder="Ej. hielo"${cerrado ? " disabled" : ""}></label>
+      <label>Monto<input data-g="${k}" data-f="m" inputmode="decimal" value="${esc(g.m)}"${cerrado ? " disabled" : ""}></label>
+      <label>Moneda<select data-g="${k}" data-f="mon"${cerrado ? " disabled" : ""}>${["$", "Bs"].map(m => `<option${m === g.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      <label>Cómo se pagó<select data-g="${k}" data-f="pago"${cerrado ? " disabled" : ""}>${["Efectivo", "Pago móvil"].map(m => `<option${m === g.pago ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      ${cerrado ? "" : `<button class="x" data-a="qgasto" data-k="${k}" aria-label="Quitar gasto">× Quitar</button>`}</div>`).join("") || `<p class="note">Sin gastos anotados.</p>`}
+    ${cerrado ? `<p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas corregir algún gasto.</p>` : `<div class="acts"><button class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>`}
   </section>
+  ${cerrado ? "" : `<div class="acts"><button type="button" class="btn brand big" data-a="cerrarDia">🔒 Cerrar día</button><button type="button" class="btn ghost" data-a="copiarCierre">📋 Copiar resumen</button></div>`}
 `;
 }
 function cierreNumeros(f) {
-  const c = cuentasDia(f), d = diaDe(f), t = tasaHoy();
-  const gEfUsd = d.gastos.filter(g => g.mon === "$" && g.pago === "Efectivo").reduce((a, g) => a + num(g.m), 0);
-  const gTot = d.gastos.reduce((a, g) => a + (g.mon === "$" ? num(g.m) : ((g.tasa || t) ? num(g.m) / (g.tasa || t) : 0)), 0);
-  const deberia = num(d.fondo) + c.ef - gEfUsd;
+  const { c, gTot } = cierreCuadreCalculo(f);
   const pend = Object.entries(c.pend);
   const totalDeudasPend = typeof deudasTotalPendiente === "function" ? deudasTotalPendiente() : 0;
   const cantDeudasPend = typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0;
@@ -2236,13 +2396,12 @@ function cierreNumeros(f) {
     <p class="hint">Día ${fmt(c.dia)} · Noche ${fmt(c.noche)} · ${c.enlace} pedidos por WhatsApp · ${c.mostrador} de mostrador · ${c.devueltos} devueltos${c.devol ? ` (${fmt(c.devol)} devueltos)` : ""}${c.abonosDeudas > 0.009 ? ` · Incluye ${fmt(c.abonosDeudas)} cobrados de deudas` : ""}. Meta diaria: ${META_DIA} $.</p>
     ${totalDeudasPend > 0.009 ? `<p class="msg w">Deudas por cobrar: <b>${fmt(totalDeudasPend)}</b> (${cantDeudasPend} pendiente(s)). <button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irDeudas">Ver Deudas</button></p>` : ""}
     ${pend.length ? `<p class="msg w">Efectivo por entregar: ${pend.map(([k, v]) => `${esc(k)} debe ${fmt(v.reduce((a, x) => a + x.usd, 0))} (${v.map(x => esc(x.id)).join(", ")})`).join(" · ")}</p>` : ""}
-    ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}
-    <section class="card"><h3>Cuadre del efectivo en dólares</h3>
-      <div class="fields"><label>Fondo al abrir ($)<input id="fondo" inputmode="decimal" value="${esc(d.fondo)}"></label></div>
-      <p>Fondo ${fmt(num(d.fondo))} + efectivo cobrado ${fmt(c.ef)} − gastos en efectivo ${fmt(gEfUsd)} = <b>debería haber ${fmt(deberia)}</b> en la gaveta.</p>
-    </section>`;
+    ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}`;
 }
-function pintarCierreNumeros() { const el = $("#cierreNum"); if (el) el.innerHTML = cierreNumeros(diaSel); }
+function pintarCierreNumeros() {
+  const el = $("#cierreNum"); if (el) el.innerHTML = cierreNumeros(diaSel);
+  const res = $("#cierreCuadreRes"); if (res) res.innerHTML = cierreCuadreResumenHTML(diaSel);
+}
 
 // ---------- Inventario: ingredientes, preparaciones y recetas ----------
 // Cada producto vendido descuenta sus ingredientes. Lo que hay = último conteo + compras − mermas − lo vendido desde ese conteo.
@@ -2823,7 +2982,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v93";
+const APP_VERSION = "v94";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -3148,6 +3307,62 @@ function ticketHTML(p) {
 }
 function imprimir(lista) {
   colaImpresion.push(...lista.filter(Boolean)); if (!imprimiendo) siguienteImpresion();
+}
+function ticketCierreHTML(f) {
+  const q = cierreCuadreCalculo(f), { c, d } = q;
+  return `<div class="tk"><div class="t">CIERRE PA'L ANTOJO</div><div style="text-align:center">${esc(f)}</div><hr>
+    ${d.abrir?.hora ? `<div class="row"><span>Abrió ${esc(h12(d.abrir.hora))}</span><span>${esc(d.abrir.por || "")}</span></div>` : ""}
+    ${d.cierre?.hora ? `<div class="row"><span>Cerró ${esc(h12(d.cierre.hora))}</span><span>${esc(d.cierre.por || "")}</span></div>` : ""}
+    <hr>
+    <div class="row"><b>VENDIDO</b><b>${fmt(c.venta)}</b></div>
+    <div class="row"><span>Pago móvil</span><span>${fmt(c.pm)}</span></div>
+    <div class="row"><span>Punto</span><span>${fmt(c.punto)}</span></div>
+    <div class="row"><span>Efectivo $</span><span>${fmt(c.ef)}</span></div>
+    <div class="row"><span>Efectivo Bs</span><span>${fmt(c.efBs)}</span></div>
+    ${c.fiado > 0.009 ? `<div class="row"><span>Fiado hoy</span><span>${fmt(c.fiado)}</span></div>` : ""}
+    ${c.abonosDeudas > 0.009 ? `<div class="row"><span>Abonos deudas</span><span>${fmt(c.abonosDeudas)}</span></div>` : ""}
+    <hr>
+    <div class="row"><span>Gastos</span><span>${fmt(q.gTot)}</span></div>
+    <div class="row"><b>QUEDA</b><b>${fmt(c.venta - q.gTot)}</b></div>
+    <hr>
+    <div class="row"><span>Fondo $</span><span>${fmt(q.fondoUsd)}</span></div>
+    <div class="row"><span>Debería $</span><span>${fmt(q.deberiaUsd)}</span></div>
+    ${q.contadoUsd !== null ? `<div class="row"><span>Contado $</span><span>${fmt(q.contadoUsd)}</span></div><div class="row"><b>Dif. $</b><b>${fmt(q.difUsd)}</b></div>` : ""}
+    ${d.contado?.nota ? `<hr><div>Nota: ${esc(d.contado.nota)}</div>` : ""}
+  </div>`;
+}
+function resumenCierreTexto(f) {
+  const q = cierreCuadreCalculo(f), { c, d } = q;
+  const lns = [
+    `📊 *Cierre Pa'l Antojo · ${f}*`,
+    d.abrir?.hora ? `Abrió: ${h12(d.abrir.hora)}${d.abrir.por ? ` (${d.abrir.por})` : ""}` : "",
+    d.cierre?.hora ? `Cerró: ${h12(d.cierre.hora)}${d.cierre.por ? ` (${d.cierre.por})` : ""}` : "",
+    `Vendido (cobrado): ${fmt(c.venta)}`,
+    `· Pago móvil: ${fmt(c.pm)} (${fbs(c.pmBs)})`,
+    `· Punto: ${fmt(c.punto)} (${fbs(c.puntoBs)})`,
+    `· Efectivo $: ${fmt(c.ef)}`,
+    `· Efectivo Bs: ${fmt(c.efBs)}`,
+    c.fiado > 0.009 ? `· Fiado hoy: ${fmt(c.fiado)}` : "",
+    c.abonosDeudas > 0.009 ? `· Cobrado de deudas: ${fmt(c.abonosDeudas)}` : "",
+    `Gastos: ${fmt(q.gTot)} | Queda: ${fmt(c.venta - q.gTot)}`,
+    `Gaveta $: Fondo ${fmt(q.fondoUsd)} · Debería ${fmt(q.deberiaUsd)}${q.contadoUsd !== null ? ` · Contado ${fmt(q.contadoUsd)} (Dif. ${fmt(q.difUsd)})` : ""}`,
+    d.contado?.nota ? `Nota: ${d.contado.nota}` : "",
+  ];
+  return lns.filter(Boolean).join("\n");
+}
+async function copiarTextoCierre(txt) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast("Resumen del cierre copiado.");
+  } catch (_) {
+    toast("No se pudo copiar automáticamente.");
+  }
 }
 function siguienteImpresion() {
   const p = colaImpresion.shift(); if (!p) { imprimiendo = false; return; }
@@ -3831,6 +4046,11 @@ const AYUDA = {
   "a:revisadoDeuda": "Marca que ya viste este pago móvil de abono de deuda en el banco.",
   "a:irDeudas": "Abre el módulo de Deudas para ver quién debe y registrar cobros.",
   // Cierre
+  "a:abrirDia": "Registra la apertura de la caja hoy con el fondo inicial.",
+  "a:cerrarDia": "Cierra la jornada del día, guarda el cuadre y bloquea cambios accidentales.",
+  "a:reabrirDia": "Vuelve a abrir el día cerrado por si hace falta corregir gastos o el conteo.",
+  "a:imprimirCierre": "Imprime el ticket resumen del cierre en la impresora.",
+  "a:copiarCierre": "Copia el resumen completo del cierre para enviarlo por WhatsApp.",
   "a:gasto": "Anota algo que se pagó hoy con dinero de la caja (hielo, gas…).",
   "a:qgasto": "Quita este gasto.",
   // Ajustes
