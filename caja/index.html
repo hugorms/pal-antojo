@@ -1709,7 +1709,7 @@ function confirmarVenta() {
   p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => ({ id: uid(), forma: x.forma, ref: x.ref || "", telefono: x.telefono || "", banco: x.banco || "", ...(x.foto ? { foto: x.foto } : {}),
     bs: x.forma === "Efectivo $" ? 0 : Math.round(aplica * t * 100) / 100, tasa: t, usd: Math.round(aplica * 100) / 100, cobrado: true, quien, hora: ah.hora, fecha: ah.fecha }));
   if (!p.telefono) p.telefono = p.pagos.find(y => y.telefono)?.telefono || "";
-  Object.assign(p, { creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "cocina", impreso: false, rev: 1, actualizado: Date.now() });
+  Object.assign(p, { creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h), por: quien, estado: "entregado", impreso: false, rev: 1, actualizado: Date.now() });
   const enBs = !!c.vueltoEnBs;
   const formas = p.pagos.map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma);
   const totalBs = t ? Math.round(c.tot * t * 100) / 100 : 0;
@@ -1975,7 +1975,7 @@ let recienLlego = "";
 function pedidoCard(p) {
   const pc = porCobrarDe(p), hoy = ahoraCaracas().fecha, vueltoTxt = vueltoTextoDe(p);
   const yaCobrado = vivos(p).some(x => x.cobrado && x.usd > 0.01);
-  const estado = p.estado === "devuelto" ? `<span class="pill r">${p.pagos.some(x => x.forma === "Devolución") ? "Devuelto" : "Cancelado"}</span>` : p.estado === "entregado" ? `<span class="pill">Entregado</span>`
+  const estado = p.estado === "devuelto" ? `<span class="pill r">${p.pagos.some(x => x.forma === "Devolución") ? "Devuelto" : "Cancelado"}</span>` : p.estado === "entregado" ? `<span class="pill">${p.origen === "mostrador" ? "Mostrador" : "Entregado"}</span>`
     : p.estado === "listo" ? `<span class="pill g">Listo</span>` : `<span class="pill w">Preparando</span>`;
   const pagos = vivos(p).map(x => `${esc(x.forma)}${x.ref ? ` ${esc(x.ref)}` : ""}${x.cobrado ? "" : " (por cobrar)"}`).join(" · ");
   const mapaUrl = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
@@ -2008,7 +2008,7 @@ function pCocina() {
   const activos = [...deAyerActivos, ...lista.filter(p => p.estado === "cocina" || p.estado === "listo")], resto = lista.filter(p => p.estado !== "cocina" && p.estado !== "listo").reverse();
   const html = `
     ${activos.length ? `<div class="pedidos">${activos.map(pedidoCard).join("")}</div>` : `<p class="empty">No hay pedidos por preparar. Los pedidos pagados que se compartan desde WhatsApp aparecen aquí.</p>`}
-    ${resto.length ? `<details><summary>Entregados y devueltos (${resto.length})</summary><div class="pedidos" style="margin-top:10px">${resto.map(pedidoCard).join("")}</div></details>` : ""}`;
+    ${resto.length ? `<details><summary>Referencia · Mostrador, entregados y devueltos (${resto.length})</summary><div class="pedidos" style="margin-top:10px">${resto.map(pedidoCard).join("")}</div></details>` : ""}`;
   recienLlego = "";
   return html;
 }
@@ -2738,7 +2738,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v89";
+const APP_VERSION = "v90";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
