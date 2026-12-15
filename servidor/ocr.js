@@ -26,12 +26,12 @@ const CODIGOS_BANCOS = new Set([
 ]);
 
 const BANCOS_PATRONES = [
-  ["Venezuela", /\b(?:banco\s+de\s+venezuela|bdv|bdvenl[ií]nea|pagom[oó]vil\s*bdv|venezuela|0102)\b/i],
-  ["Bancamiga", /\b(?:bancamiga(?:\s*suite)?|banca\s+amiga|0172)\b/i],
-  ["Banesco", /\b(?:banesco(?:\s*m[oó]vil)?|0134)\b/i],
-  ["Mercantil", /\b(?:mercantil|t-?pago|0105)\b/i],
-  ["Provincial", /\b(?:provincial|bbva|dinero\s+r[aá]pido|0108)\b/i],
-  ["BNC", /\b(?:bnc|banco\s+nacional\s+de\s+cr[eé]dito|0191)\b/i],
+  ["Venezuela", /\b(?:banco\s+de\s+venezuela|bdv|bdvenl[ií]nea|pagom[oó]vil\s*bdv|venezue[l1]a|0102)\b/i],
+  ["Bancamiga", /\b(?:[8b]ancamiga(?:\s*suite)?|[8b]anca\s*amiga|0172)\b/i],
+  ["Banesco", /\b(?:[8b]anesc[o0](?:\s*m[oó]vil)?|0134)\b/i],
+  ["Mercantil", /\b(?:mercanti[l1]|t-?pago|0105)\b/i],
+  ["Provincial", /\b(?:prov[i1]ncia[l1]|bbva|dinero\s+r[aá]pido|0108)\b/i],
+  ["BNC", /\b(?:[8b]nc|banco\s+nacional\s+de\s+cr[eé]dito|0191)\b/i],
   ["Tesoro", /\b(?:tesoro|banco\s+del\s+tesoro|0163)\b/i],
   ["Bicentenario", /\b(?:bicentenario|bdt|banco\s+digital\s+de\s+los\s+trabajadores|0175)\b/i],
   ["Exterior", /\b(?:exterior|banco\s+exterior|0115)\b/i],
@@ -46,8 +46,17 @@ const BANCOS_PATRONES = [
   ["Sofitasa", /\b(?:sofitasa|0137)\b/i],
 ];
 
+function limpiarDigitosOcr(raw) {
+  return String(raw || "")
+    .replace(/[OoQq]/g, "0")
+    .replace(/[Iil|!]/g, "1")
+    .replace(/[Ss]/g, "5")
+    .replace(/[Zz]/g, "2")
+    .replace(/[Bb]/g, "8");
+}
+
 function parsearNumeroVe(raw) {
-  let s = String(raw || "").replace(/[^\d.,]/g, "").replace(/^[.,]+|[.,]+$/g, "");
+  let s = limpiarDigitosOcr(String(raw || "").replace(/\s+/g, "")).replace(/[^\d.,]/g, "").replace(/^[.,]+|[.,]+$/g, "");
   if (!s) return 0;
   const lastComma = s.lastIndexOf(",");
   const lastDot = s.lastIndexOf(".");
@@ -78,7 +87,9 @@ function esTelefonoVe(digitos) {
 }
 
 function normalizarTelefonoVe(raw) {
-  const d = String(raw || "").replace(/\D/g, "");
+  const s = String(raw || "");
+  if (/[*•xX]{2,}/.test(s)) return "";
+  const d = limpiarDigitosOcr(s).replace(/\D/g, "");
   let m = d.match(/^58(4(?:12|14|24|16|26|22)\d{7})$/);
   if (m) return "0" + m[1];
   m = d.match(/^(4(?:12|14|24|16|26|22)\d{7})$/);
@@ -88,7 +99,8 @@ function normalizarTelefonoVe(raw) {
 }
 
 function extraerTelefonoOrigen(lineas) {
-  const telRe = /(?:\+?58[\s.-]*)?(?:0?\s*)?4(?:12|14|24|16|26|22)(?:[\s.-]*\d){7}\b/g;
+  const tok = "[\\dOoQqIil|!SsZzBb]";
+  const telRe = new RegExp(`(?:\\+?58[\\s.-]*)?(?:\\(?[0OoQq]?\\s*)?4(?:12|14|24|16|26|22)\\)?(?:[\\s.-]*${tok}){7}\\b`, "g");
   const buscarEnLinea = linea => {
     const matches = String(linea || "").match(telRe) || [];
     for (const raw of matches) {
@@ -144,32 +156,37 @@ function extraerBancoOrigen(lineas) {
 }
 
 function extraerReferencia(lineas, textoCompleto) {
-  const labelRe = /(?:n[uú]mero\s+de\s+)?(?:referencia|ref\.?|operaci[oó]n|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|nro\.?\s*control)/i;
+  const labelRe = /(?:(?:n[uú]mero|n[°ºo]\.?|c[oó]digo)\s*(?:de\s*)?)?(?:referencia|ref\.?|operaci[oó]n|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|(?:nro\.?\s*)?control)/i;
+  const digOcrRe = "([0-9OoQqIil|!SsZzBb][0-9OoQqIil|!SsZzBb\\s-]{5,20})";
+  const sepRe = "(?:[:.#°\\s-][^0-9A-Za-z]{0,12}|(?=\\d))";
+  const limpiarRefTok = (raw, linea) => {
+    const clean = limpiarDigitosOcr(String(raw || "").replace(/[\s-]/g, "")).replace(/\D/g, "");
+    if (!/^\d{6,16}$/.test(clean)) return "";
+    if (esTelefonoVe(clean) || esCedulaLinea(linea, clean) || CODIGOS_BANCOS.has(clean)) return "";
+    return clean;
+  };
 
   for (let i = 0; i < lineas.length; i++) {
     const l = lineas[i];
     if (!labelRe.test(l)) continue;
-    const mSame = l.match(/(?:referencia|ref\.?|operaci[oó]n|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|control)[^\d]{0,16}(\d{6,16})/i);
-    if (mSame && !esTelefonoVe(mSame[1]) && !esCedulaLinea(l, mSame[1])) {
-      return { ref: mSame[1].slice(-6), refCompleta: mSame[1] };
-    }
+    const mSame = l.match(new RegExp(`(?:referencia|ref\\.?|operaci[oó]n|nro\\.?\\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|control)${sepRe}${digOcrRe}`, "i"));
+    const cSame = mSame && limpiarRefTok(mSame[1], l);
+    if (cSame) return { ref: cSame.slice(-6), refCompleta: cSame };
     const sig = (lineas[i + 1] || "").trim();
-    const mNext = sig.match(/^[^\d]{0,6}(\d{6,16})\b/);
-    if (mNext && !esTelefonoVe(mNext[1]) && !esCedulaLinea(sig, mNext[1])) {
-      return { ref: mNext[1].slice(-6), refCompleta: mNext[1] };
-    }
+    const mNext = sig.match(new RegExp(`^[^0-9A-Za-z]{0,6}${digOcrRe}\\b`));
+    const cNext = mNext && limpiarRefTok(mNext[1], sig);
+    if (cNext) return { ref: cNext.slice(-6), refCompleta: cNext };
   }
 
   for (const l of lineas) {
-    if (/(?:tel[eé]fono|cel(?:ular)?|m[oó]vil|c[eé]dula|c\.?i\.?|rif|documento|fecha|hora|bs\.?|ves|monto|total|cuenta|tarjeta)/i.test(l)) {
+    if (/(?:tel[eé]fono|cel(?:ular)?|m[oó]vil|c[eé]dula|c\.?i\.?|rif|documento|fecha|hora|bs\.?|b5\.?|8s\.?|ves|monto|total|cuenta|tarjeta)/i.test(l)) {
       continue;
     }
-    const matches = l.match(/\b\d{6,14}\b/g) || [];
-    for (const d of matches) {
-      if (esTelefonoVe(d)) continue;
-      if (esCedulaLinea(l, d)) continue;
-      if (CODIGOS_BANCOS.has(d)) continue;
-      return { ref: d.slice(-6), refCompleta: d };
+    const matches = l.match(/\b[0-9OoQqIil|!SsZzBb]{6,14}\b/g) || [];
+    for (const raw of matches) {
+      if (!/\d{3}/.test(raw)) continue; // requiere al menos 3 dígitos reales para no confundir palabras
+      const d = limpiarRefTok(raw, l);
+      if (d) return { ref: d.slice(-6), refCompleta: d };
     }
   }
 
@@ -184,8 +201,9 @@ function extraerReferencia(lineas, textoCompleto) {
 
 function extraerMontosBs(lineas) {
   const ignorarRe = /(?:comisi[oó]n|saldo|disponible|iva|descuento|impuesto)/i;
-  const monedaRe = /\b(?:bs\.?s?|ves|bol[ií]vares)(?![a-z])\s*[:.]?\s*(\d[\d.,]*)|(\d[\d.,]*)\s*(?:bs\.?s?|ves|bol[ií]vares)\b/ig;
-  const labelMontoRe = /\b(?:monto|total|importe|valor)\s*(?:a\s+pagar|pagado|en\s+bs\.?)?\s*[:.]?\s*(?:bs\.?s?|ves)?\s*(\d[\d.,]*)/i;
+  const numCap = "(?<![A-Za-z])(\\d(?:[0-9OoQqIil|!SsZzBb.,]|\\s+(?=[0-9OoQqIil|!SsZzBb.,]))*)";
+  const monedaRe = new RegExp(`\\b(?:bs\\.?s?|b5\\.?|8s\\.?|ves|bol[ií]vares)(?![a-z])\\s*[:.]?\\s*${numCap}|${numCap}\\s*(?:bs\\.?s?|b5\\.?|8s\\.?|ves|bol[ií]vares)\\b`, "ig");
+  const labelMontoRe = new RegExp(`\\b(?:monto|total|importe|valor)\\s*(?:a\\s+pagar|pagado|en\\s+(?:bs\\.?|b5\\.?|8s\\.?))?\\s*[:.]?\\s*(?:bs\\.?s?|b5\\.?|8s\\.?|ves)?\\s*${numCap}`, "i");
   const labelSoloRe = /^(?:monto|total|importe|valor)(?:\s+pagado)?\s*[:.]?$/i;
 
   const prioritarios = [];
@@ -225,7 +243,7 @@ function extraerMontosBs(lineas) {
     }
 
     if (!hubo && !/(?:fecha|hora|tel|c[eé]dula|ref|op|recibo|comprobante)/i.test(l)) {
-      const mDec = l.match(/(?:^|\s)(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?:\s|$)/);
+      const mDec = l.match(/(?:^|\s)(\d{1,3}(?:[.\s]\d{3})*,\s*\d{2}|\d+,\s*\d{2})(?:\s|$)/);
       if (mDec) {
         const val = parsearNumeroVe(mDec[1]);
         if (val > 0) secundarios.push(val);
@@ -309,29 +327,19 @@ async function execMagick(args, timeout = 10000) {
   }
 }
 
-async function preprocesarParaOcr(imgPath) {
-  let tmpDir = "";
-  try {
-    const imgFrame0 = `${imgPath}[0]`;
-    const meanRaw = await execMagick([imgFrame0, "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"], 5000);
-    const mean = parseFloat(String(meanRaw || "").trim());
-    const modoOscuro = Number.isFinite(mean) && mean < 0.48;
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pa-ocr-"));
-    const tmpPre = path.join(tmpDir, "pre.png");
-    const args = [imgFrame0, "-colorspace", "Gray", "-resize", "1400x1400<"];
-    if (modoOscuro) args.push("-negate");
-    args.push("-normalize", "-sharpen", "0x1", tmpPre);
-    await execMagick(args, 10000);
-    if (fs.existsSync(tmpPre)) return { tmpPre, tmpDir };
-  } catch (_) {}
-  if (tmpDir) {
-    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
-  }
-  return null;
-}
-
 function ejecutarTesseract(imgPath, lang, psm) {
   return execBin("tesseract", [imgPath, "stdout", "-l", lang, "--psm", String(psm)], 15000);
+}
+
+async function leerTesseract(imgPath, psm) {
+  try {
+    return await ejecutarTesseract(imgPath, "spa+eng", psm);
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      throw Object.assign(new Error("OCR no disponible en este servidor (falta tesseract-ocr)."), { status: 503 });
+    }
+    return await ejecutarTesseract(imgPath, "eng", psm);
+  }
 }
 
 function mezclarDatos(base, extra) {
@@ -344,40 +352,85 @@ function mezclarDatos(base, extra) {
   if (!base.telefono && extra.telefono) base.telefono = extra.telefono;
 }
 
+const faltanCamposOcr = d => !d.ref || !d.montoBs || !d.telefono || !d.banco;
+
 async function correrOcrEnArchivo(imgPath) {
-  const pre = await preprocesarParaOcr(imgPath);
-  const rutaOcr = pre?.tmpPre || imgPath;
+  const imgFrame0 = `${imgPath}[0]`;
+  let tmpDir = "";
+  let modoOscuro = false;
+  let magickOk = true;
   try {
-    let texto = "";
-    try {
-      texto = await ejecutarTesseract(rutaOcr, "spa+eng", 6);
-    } catch (err) {
-      if (err && err.code === "ENOENT") {
-        throw Object.assign(new Error("OCR no disponible en este servidor (falta tesseract-ocr)."), { status: 503 });
+    // Mide brillo solo en el centro (evita que mostrador/mesa oscura invierta falsamente un teléfono claro)
+    const meanRaw = await execMagick([imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "50%x50%+0+0", "+repage", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"], 5000);
+    const mean = parseFloat(String(meanRaw || "").trim());
+    modoOscuro = Number.isFinite(mean) && mean < 0.42;
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pa-ocr-"));
+  } catch (_) {
+    magickOk = false;
+  }
+
+  let texto = "";
+  const datos = { ref: "", refCompleta: "", montoBs: null, montosCandidatos: [], banco: "", telefono: "" };
+  const absorber = t => {
+    const s = String(t || "").trim();
+    if (!s) return;
+    if (s.length > texto.length) texto = s;
+    mezclarDatos(datos, extraerDatosPagoTexto(s));
+  };
+
+  try {
+    if (magickOk && tmpDir) {
+      // Pasada 1: imagen completa orientada y nítida (soporta capturas o fotos cerca)
+      const pStd = path.join(tmpDir, "std.png");
+      try {
+        const a1 = [imgFrame0, "-auto-orient", "-colorspace", "Gray", "-resize", "2200x2200<"];
+        if (modoOscuro) a1.push("-negate");
+        a1.push("-contrast-stretch", "1%x1%", "-unsharp", "0x1.2+1.0+0.02", pStd);
+        await execMagick(a1, 10000);
+        if (fs.existsSync(pStd)) absorber(await leerTesseract(pStd, 6));
+      } catch (err) { if (err && err.status === 503) throw err; }
+
+      // Pasada 2: zoom al centro (70%x78%) para fotos tomadas desde más lejos
+      if (faltanCamposOcr(datos)) {
+        const pCrop = path.join(tmpDir, "crop.png");
+        try {
+          const a2 = [imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "70%x78%+0+0", "+repage", "-colorspace", "Gray", "-resize", "2400x2400"];
+          if (modoOscuro) a2.push("-negate");
+          a2.push("-contrast-stretch", "1.5%x1.5%", "-unsharp", "0x1.5+1.2+0.02", pCrop);
+          await execMagick(a2, 10000);
+          if (fs.existsSync(pCrop)) {
+            absorber(await leerTesseract(pCrop, 6));
+            if (faltanCamposOcr(datos)) absorber(await leerTesseract(pCrop, 11).catch(() => ""));
+          }
+        } catch (err) { if (err && err.status === 503) throw err; }
       }
-      texto = await ejecutarTesseract(rutaOcr, "eng", 6);
+
+      // Pasada 3: enderezado (-deskew) y umbral local adaptativo (-lat) para brillos o ángulo inclinado
+      if (!datos.ref || !datos.montoBs || !datos.telefono) {
+        const pAdapt = path.join(tmpDir, "adapt.png");
+        try {
+          const a3 = [imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "76%x84%+0+0", "+repage", "-colorspace", "Gray", "-resize", "2200x2200", "-deskew", "40%"];
+          if (modoOscuro) a3.push("-negate");
+          a3.push("-lat", "25x25+8%", pAdapt);
+          await execMagick(a3, 10000);
+          if (fs.existsSync(pAdapt)) {
+            absorber(await leerTesseract(pAdapt, 6));
+            if (!datos.ref || !datos.telefono) absorber(await leerTesseract(pAdapt, 11).catch(() => ""));
+          }
+        } catch (err) { if (err && err.status === 503) throw err; }
+      }
     }
 
-    const datos = extraerDatosPagoTexto(texto);
+    // Pasada 4 (respaldo directo): si aún falta ref o monto, leer archivo original directo
     if (!datos.ref || !datos.montoBs) {
-      try {
-        const t2 = await ejecutarTesseract(rutaOcr, "spa+eng", 11).catch(() => ejecutarTesseract(rutaOcr, "eng", 11));
-        mezclarDatos(datos, extraerDatosPagoTexto(t2));
-        if (t2.trim().length > texto.trim().length) texto = t2;
-      } catch (_) {}
+      absorber(await leerTesseract(imgPath, 6));
+      if (!datos.ref || !datos.montoBs) absorber(await leerTesseract(imgPath, 11).catch(() => ""));
     }
 
-    if (pre && (!datos.ref || !datos.montoBs)) {
-      try {
-        const t3 = await ejecutarTesseract(imgPath, "spa+eng", 6).catch(() => ejecutarTesseract(imgPath, "eng", 6));
-        mezclarDatos(datos, extraerDatosPagoTexto(t3));
-      } catch (_) {}
-    }
-
-    return { ok: true, texto: texto.trim(), datos, motor: "tesseract" };
+    return { ok: true, texto, datos, motor: "tesseract" };
   } finally {
-    if (pre?.tmpDir) {
-      try { fs.rmSync(pre.tmpDir, { recursive: true, force: true }); } catch (_) {}
+    if (tmpDir) {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
     }
   }
 }
@@ -437,4 +490,4 @@ function crearModuloOcr(waDir) {
   return { leerImagenArchivo, leerImagenBase64 };
 }
 
-module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr };
+module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr, limpiarDigitosOcr };
