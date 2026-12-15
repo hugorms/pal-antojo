@@ -193,7 +193,12 @@ main.ancho { max-width: 1200px; }
 @keyframes okFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes okPop { from { transform: scale(.65); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .okPantalla, .okCirc { animation: none; } }
-@media print { .okPantalla, #compraExitosa, #camPagoVelo { display: none !important; } }
+#camPagoFallback { position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, .86); display: grid; place-items: center; padding: 14px; overflow-y: auto; }
+.camFbCard { width: min(400px, 100%); background: var(--surface); color: var(--fg); border-radius: 18px; padding: 18px 16px; display: grid; gap: 10px; text-align: center; box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
+.camFbCard h3 { font-size: 1.15rem; margin: 0; }
+.camFbActs { display: grid; gap: 8px; }
+.camFbActs .btn { width: 100%; }
+@media print { .okPantalla, #compraExitosa, #camPagoVelo, #camPagoFallback { display: none !important; } }
 main.modulo { max-width: none; padding: 0; display: block; }
 main.modulo iframe { display: block; width: 100%; height: calc(100vh - var(--topH, 48px)); height: calc(100dvh - var(--topH, 48px)); border: 0; }
 body.waBodyLock { height: var(--appH, 100dvh); overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
@@ -1399,18 +1404,74 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     toast("Capture guardado. Completa los datos manualmente.");
   }
 }
+const apkVersionActual = () => {
+  try {
+    if (window.AndroidApp && typeof AndroidApp.version === "function") return String(AndroidApp.version());
+  } catch (_) {}
+  const m = (navigator.userAgent || "").match(/PalAntojoApp\/(\d+\.\d+)/);
+  return m ? m[1] : "";
+};
+const esApkVieja = () => { const v = apkVersionActual(); return v === "1.0" || v === "1.1" || v === "1.2"; };
+const esApkSinCamara = () => { const v = apkVersionActual(); return v === "1.0" || v === "1.1"; };
+
+function mostrarFallbackCamaraPago(k, err) {
+  const prev = $("#camPagoFallback"); if (prev) prev.remove();
+  const ver = apkVersionActual(), sinCam = esApkSinCamara(), vieja = esApkVieja();
+  let msg = "";
+  if (sinCam) {
+    msg = `Esta tablet tiene el APK v${ver} (sin permiso de cámara). Elige la foto aquí abajo, abre Caja en Chrome, o desinstala esta app e instala el APK v1.3.`;
+  } else if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+    msg = "El permiso de cámara está bloqueado. Actívalo en los ajustes del navegador/app o usa el botón de cámara del equipo abajo.";
+  } else {
+    msg = `No se pudo abrir la cámara en vivo (${err?.name || "no disponible"}). Toca el botón de abajo para abrir la cámara del equipo.`;
+  }
+  const v = document.createElement("div");
+  v.id = "camPagoFallback";
+  v.setAttribute("role", "dialog");
+  v.setAttribute("aria-modal", "true");
+  v.setAttribute("aria-label", "Tomar foto del comprobante");
+  v.innerHTML = `<div class="camFbCard">
+    <h3>📷 Tomar foto del comprobante</h3>
+    <p class="hint" style="margin:0">${esc(msg)}</p>
+    <div class="camFbActs">
+      <label class="btn brand subir">📷 Abrir cámara del equipo<input type="file" accept="image/*" capture="environment" data-camfb-inp="cam"></label>
+      <label class="btn ghost subir">🖼️ Elegir de galería<input type="file" accept="image/*" data-camfb-inp="gal"></label>
+      ${sinCam ? "" : `<button type="button" class="btn ghost" data-camfb="reintentar">🔄 Reintentar cámara en vivo</button>`}
+      ${vieja ? `<a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk">⬇️ Descargar APK v1.3</a>` : ""}
+      <button type="button" class="btn link" data-camfb="cerrar">Cerrar</button>
+    </div>
+  </div>`;
+  const cerrar = () => {
+    document.removeEventListener("keydown", onKey);
+    v.remove();
+  };
+  const onKey = e => { if (e.key === "Escape") cerrar(); };
+  document.addEventListener("keydown", onKey);
+  v.addEventListener("click", e => {
+    const btn = e.target.closest("[data-camfb]");
+    if (e.target === v || (btn && btn.dataset.camfb === "cerrar")) { cerrar(); return; }
+    if (btn && btn.dataset.camfb === "reintentar") {
+      cerrar();
+      abrirCamaraPagoVenta(k);
+    }
+  });
+  v.addEventListener("change", e => {
+    const inp = e.target;
+    if (!inp || !inp.dataset.camfbInp) return;
+    const f = inp.files && inp.files[0];
+    inp.value = "";
+    if (!f) return;
+    cerrar();
+    procesarFotoPagoVenta(k, f);
+  });
+  document.body.appendChild(v);
+}
+
 async function abrirCamaraPagoVenta(k) {
   const prev = $("#camPagoVelo"); if (prev) prev.remove();
-  const dispararFallback = () => {
-    const inp = document.querySelector(`input[data-vpfoto-cam="${k}"]`) || document.querySelector(`input[data-vpfoto="${k}"]`);
-    if (inp) inp.click();
-  };
-  const ua = navigator.userAgent || "";
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    if (ua.includes("PalAntojoApp/1.0")) {
-      toast("Esta versión del APK no abre la cámara directo. Actualiza el APK o usa Chrome.");
-    }
-    dispararFallback();
+  const prevFb = $("#camPagoFallback"); if (prevFb) prevFb.remove();
+  if (esApkSinCamara() || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    mostrarFallbackCamaraPago(k, null);
     return;
   }
   let modo = "environment";
@@ -1421,20 +1482,30 @@ async function abrirCamaraPagoVenta(k) {
       stream = null;
     }
   };
-  const pedirStream = async m => navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: m }, width: { ideal: 1600 }, height: { ideal: 1200 } },
-    audio: false,
-  });
+  const pedirStream = async m => {
+    const intentos = [
+      { video: { facingMode: { ideal: m }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false },
+      { video: { facingMode: { ideal: m } }, audio: false },
+      { video: true, audio: false },
+    ];
+    let ultErr = null;
+    for (const c of intentos) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(c);
+      } catch (err) {
+        ultErr = err;
+        if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError" || err.name === "SecurityError")) {
+          throw err;
+        }
+      }
+    }
+    throw ultErr || new Error("No se pudo iniciar la cámara.");
+  };
   try {
     stream = await pedirStream(modo);
   } catch (err) {
     pararStream();
-    if (ua.includes("PalAntojoApp/1.0")) {
-      toast("Esta versión del APK bloqueó la cámara. Actualiza el APK a v1.2 o abre en Chrome.");
-    } else if (err && err.name === "NotAllowedError") {
-      toast("Permiso de cámara bloqueado. Actívalo o elige desde galería.");
-    }
-    dispararFallback();
+    mostrarFallbackCamaraPago(k, err);
     return;
   }
   const v = document.createElement("div");
@@ -1501,6 +1572,9 @@ async function abrirCamaraPagoVenta(k) {
     if (act === "capturar") {
       btn.disabled = true;
       try {
+        for (let i = 0; i < 12 && !vid.videoWidth; i++) {
+          await new Promise(r => setTimeout(r, 100));
+        }
         const vw = vid.videoWidth || 1280;
         const vh = vid.videoHeight || 720;
         const escMax = Math.min(1, 1600 / Math.max(vw, vh));
@@ -2981,7 +3055,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v95";
+const APP_VERSION = "v96";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -3246,14 +3320,16 @@ function pAjustes() {
     <p class="hint">Salen del menú del enlace. Para cambiar un producto o un precio, ve a Administración › Menú del enlace. Lo que lleva cada uno se anota en Inventario › Recetas.</p>
     <div class="acts"><button class="btn ghost" data-a="irMenu">Abrir Menú del enlace</button></div>
   </section>` : "";
+  const apkVer = apkVersionActual(), apkVieja = esApkVieja();
   const btnAvisosCaja = typeof Notification !== "undefined" && Notification.permission === "default" ? `<button type="button" class="btn ghost" onclick="activarAvisosCaja()">🔔 Activar avisos</button>` : "";
   return `<p class="hint">Estos ajustes son solo de este equipo.</p>
   <div class="ajustes">
   <section class="card" id="cardEquipo"><h3>🖥️ Este equipo</h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
+    ${apkVieja ? `<p class="msg w">⚠️ Estás usando el <b>APK v${esc(apkVer)}</b>. Para abrir la cámara directo en la tablet, desinstala esta app e instala el <b>APK v1.3</b>.</p>` : ""}
     ${nuevaVersion ? `<p class="msg w">🆕 Hay una versión nueva lista (<b>${esc(nuevaVersion)}</b>). Toca <b>Actualizar app</b> para cargarla.</p>` : ""}
-    <div class="acts">${btnInstalar}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button>${btnAvisosCaja}<span class="meta">Versión ${APP_VERSION}</span></div>
+    <div class="acts">${btnInstalar}${apkVieja ? `<a class="btn brand" href="${APK_URL}" download="pal-antojo-caja.apk">Descargar APK v1.3</a>` : ""}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button>${btnAvisosCaja}<span class="meta">Versión ${APP_VERSION}${apkVer ? ` · APK v${esc(apkVer)}` : ""}</span></div>
     ${guiaInstalar}
   </section>
   ${bloqueImpresora}

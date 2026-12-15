@@ -6,6 +6,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +25,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.File;
+import java.io.FileOutputStream;
 
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://palantojo.piramide.com.ve/caja/";
@@ -57,7 +60,7 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " PalAntojoApp/1.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " PalAntojoApp/1.3");
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidApp");
 
@@ -133,7 +136,7 @@ public class MainActivity extends Activity {
                     filePathCallback.onReceiveValue(null);
                 }
                 filePathCallback = callback;
-                if (params.isCaptureEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (params.isCaptureEnabled()) {
                     if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                         return lanzarCamaraDirecta(params);
                     }
@@ -160,21 +163,28 @@ public class MainActivity extends Activity {
 
     private boolean lanzarCamaraDirecta(WebChromeClient.FileChooserParams params) {
         try {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, "pago_" + System.currentTimeMillis() + ".jpg");
-            values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
-            cameraPhotoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-            if (cameraPhotoUri != null) {
-                Intent camIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                camIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
-                if (camIntent.resolveActivity(getPackageManager()) != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "pago_" + System.currentTimeMillis() + ".jpg");
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                cameraPhotoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (cameraPhotoUri != null) {
+                    Intent camIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    camIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                    camIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivityForResult(camIntent, CAMERA_CAPTURE_REQ);
                     return true;
                 }
-                getContentResolver().delete(cameraPhotoUri, null, null);
+            } else {
                 cameraPhotoUri = null;
+                Intent camIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                startActivityForResult(camIntent, CAMERA_CAPTURE_REQ);
+                return true;
             }
         } catch (Exception ignored) {
+            if (cameraPhotoUri != null) {
+                try { getContentResolver().delete(cameraPhotoUri, null, null); } catch (Exception ignored2) { }
+            }
             cameraPhotoUri = null;
         }
         return lanzarSelectorArchivos(params);
@@ -217,6 +227,17 @@ public class MainActivity extends Activity {
             Uri[] results = null;
             if (resultCode == RESULT_OK && cameraPhotoUri != null) {
                 results = new Uri[]{ cameraPhotoUri };
+            } else if (resultCode == RESULT_OK && cameraPhotoUri == null && data != null && data.getExtras() != null) {
+                Object extra = data.getExtras().get("data");
+                if (extra instanceof Bitmap) {
+                    try {
+                        File f = new File(getCacheDir(), "pago_" + System.currentTimeMillis() + ".jpg");
+                        try (FileOutputStream fos = new FileOutputStream(f)) {
+                            ((Bitmap) extra).compress(Bitmap.CompressFormat.JPEG, 90, fos);
+                        }
+                        results = new Uri[]{ Uri.fromFile(f) };
+                    } catch (Exception ignored) { }
+                }
             } else if (cameraPhotoUri != null) {
                 try { getContentResolver().delete(cameraPhotoUri, null, null); } catch (Exception ignored) { }
             }
@@ -242,6 +263,11 @@ public class MainActivity extends Activity {
     }
 
     private class AndroidBridge {
+        @JavascriptInterface
+        public String version() {
+            return "1.3";
+        }
+
         @JavascriptInterface
         public void imprimir() {
             runOnUiThread(() -> {
