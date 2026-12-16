@@ -1235,14 +1235,30 @@ function pVender() {
       <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
     <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
   }
-  const ventasHoy = !c && !ventaQ ? pedidosDe(ahoraCaracas().fecha).filter(p => p.origen === "mostrador").reverse() : [];
-  const ventasRefHTML = ventasHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary>🧾 Ventas de mostrador de hoy (${ventasHoy.length})</summary><div class="pedidos" style="margin-top:10px">${ventasHoy.map(ventaMostradorCard).join("")}</div></details>` : "";
+  const hoyF = ahoraCaracas().fecha;
+  const ventasHoy = !c && !ventaQ ? pedidosDe(hoyF).filter(p => p.origen === "mostrador") : [];
+  const abonosHoy = !c && !ventaQ && typeof deudasAbonosDe === "function" ? deudasAbonosDe(hoyF) : [];
+  const movsHoy = [
+    ...ventasHoy.map(p => ({ t: p.creado || 0, html: ventaMostradorCard(p) })),
+    ...abonosHoy.map(r => ({ t: r.a.t || 0, html: abonoDeudaMostradorCard(r) })),
+  ].sort((a, b) => b.t - a.t);
+  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary>🧾 Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de deuda` : ""})</summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
   return `<div class="vender">
     <section class="vizq">${izq}</section>
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
   </div>
   ${ventasRefHTML}
   ${venta.items.length && (c || ventaQ) ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} producto(s)</span><button class="btn brand big" data-v="cobrar">Cobrar</button></div>` : ""}`;
+}
+function abonoDeudaMostradorCard({ d, a }) {
+  const det = [a.forma, a.banco ? `(${a.banco})` : "", a.ref || "", a.telefono ? `· ${a.telefono}` : "", a.nota || ""].filter(Boolean).join(" ");
+  const origen = d.fecha && d.fecha !== a.fecha ? ` · Deuda del ${d.fecha}` : "";
+  return `<article class="card">
+    <div class="oh"><span class="id">${esc(d.pedidoId || d.id)}</span><span class="pill g">Cobro deuda</span></div>
+    <div class="oh"><span class="meta"><b>${esc(d.deudor || "Cliente")}</b> · ${esc(h12(a.hora))}${a.quien ? ` · ${esc(a.quien)}` : ""}</span><b>${fmt(a.usd)}${a.bs > 0.01 ? ` <small class="meta">(${fbs(a.bs)})</small>` : ""}</b></div>
+    ${d.concepto || origen ? `<p class="note">${esc(d.concepto || "Deuda")}${esc(origen)}</p>` : ""}
+    ${det ? `<p class="note">${esc(det)}</p>` : ""}
+  </article>`;
 }
 function ventaMostradorCard(p) {
   const tot = p.items.reduce((a, i) => a + i.q * i.p, 0);
@@ -2501,12 +2517,20 @@ function cierreNumeros(f) {
   const pend = Object.entries(c.pend);
   const totalDeudasPend = typeof deudasTotalPendiente === "function" ? deudasTotalPendiente() : 0;
   const cantDeudasPend = typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0;
+  const abonosHoy = typeof deudasAbonosDe === "function" ? deudasAbonosDe(f) : [];
+  const abonosHTML = abonosHoy.length ? `<section class="card" style="margin-top:8px"><h3>Cobros de deudas del día (${abonosHoy.length})</h3><div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Cliente / concepto</th><th>Forma</th><th class="n">Monto</th></tr></thead><tbody>
+    ${abonosHoy.slice().sort((x, y) => (y.a.t || 0) - (x.a.t || 0)).map(({ d, a }) => {
+      const det = [a.forma, a.banco ? `(${a.banco})` : "", a.ref ? `ref. ${a.ref}` : ""].filter(Boolean).join(" ");
+      const orig = d.fecha && d.fecha !== a.fecha ? ` · Deuda del ${d.fecha}` : "";
+      return `<tr><td data-l="Hora">${esc(h12(a.hora))}</td><td class="tpri">${esc(d.deudor || "Cliente")}<br><span class="meta">${esc((d.concepto || "") + orig)}</span></td><td data-l="Forma">${esc(det)}</td><td class="n" data-l="Monto"><b>${fmt(a.usd)}</b>${a.bs > 0.01 ? `<br><span class="meta">${fbs(a.bs)}</span>` : ""}</td></tr>`;
+    }).join("")}</tbody></table></div></section>` : "";
   return `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(c.venta)}</b></div>
       <div class="kpi"><small>Pago móvil</small><b>${fmt(c.pm)}</b><span class="meta">${fbs(c.pmBs)}</span></div>
       <div class="kpi"><small>Punto de venta</small><b>${fmt(c.punto)}</b><span class="meta">${fbs(c.puntoBs)}</span></div>
       <div class="kpi"><small>Efectivo $</small><b>${fmt(c.ef)}</b></div>
       <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(c.efBs)}</b></div>
+      ${c.abonosDeudas > 0.009 ? `<div class="kpi"><small>Cobrado de deudas</small><b>${fmt(c.abonosDeudas)}</b><span class="meta">Ya sumado hoy (${abonosHoy.length})</span></div>` : ""}
       ${c.fiado > 0.009 ? `<div class="kpi"><small>Fiado hoy</small><b class="low">${fmt(c.fiado)}</b><span class="meta">Por cobrar en Deudas</span></div>` : ""}
       <div class="kpi"><small>Gastos</small><b>${fmt(gTot)}</b></div>
       <div class="kpi"><small>Queda (venta − gastos)</small><b>${fmt(c.venta - gTot)}</b></div>
@@ -2514,7 +2538,8 @@ function cierreNumeros(f) {
     <p class="hint">Día ${fmt(c.dia)} · Noche ${fmt(c.noche)} · ${c.enlace} pedidos por WhatsApp · ${c.mostrador} de mostrador · ${c.devueltos} devueltos${c.devol ? ` (${fmt(c.devol)} devueltos)` : ""}${c.abonosDeudas > 0.009 ? ` · Incluye ${fmt(c.abonosDeudas)} cobrados de deudas` : ""}. Meta diaria: ${META_DIA} $.</p>
     ${totalDeudasPend > 0.009 ? `<p class="msg w">Deudas por cobrar: <b>${fmt(totalDeudasPend)}</b> (${cantDeudasPend} pendiente(s)). <button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irDeudas">Ver Deudas</button></p>` : ""}
     ${pend.length ? `<p class="msg w">Efectivo por entregar: ${pend.map(([k, v]) => `${esc(k)} debe ${fmt(v.reduce((a, x) => a + x.usd, 0))} (${v.map(x => esc(x.id)).join(", ")})`).join(" · ")}</p>` : ""}
-    ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}`;
+    ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}
+    ${abonosHTML}`;
 }
 function pintarCierreNumeros() {
   const el = $("#cierreNum"); if (el) el.innerHTML = cierreNumeros(diaSel);
