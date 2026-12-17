@@ -487,6 +487,17 @@ main:has(> .invMenu) {padding-top:0}
   body.conNavMovil .vpie { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
   body.conNavMovil:has(.vpie) .toast { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
 }
+.cierreEvGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:12px; }
+.cierreEvCard { display:grid; gap:10px; align-content:start; padding:12px; border:1.5px solid var(--line); border-radius:14px; background:var(--bg); transition:border-color .2s, box-shadow .2s; }
+.cierreEvCard.ok { border-color:var(--ok); background:var(--surface); }
+.cierreEvCard.falta { border-color:var(--brand); background:var(--warnbg); }
+.cierreEvCard.resaltar { border-color:var(--bad); box-shadow:0 0 0 3px var(--badbg); }
+.cierreEvTop { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.cierreEvTop b { font:700 1.02rem var(--display); }
+.cierreEvMeta { font-size:.84rem; color:var(--muted); }
+.cierreEvThumb { width:100%; max-height:180px; object-fit:cover; border-radius:10px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; }
+.cierreEvActs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.cierreEvActs .btn { flex:1; min-height:40px; }
 @media print { .navMovil { display: none !important; } }
 </style>
 <script src="acceso.js"></script>
@@ -1434,9 +1445,10 @@ const apkVersionActual = () => {
 const esApkVieja = () => { const v = apkVersionActual(); return v === "1.0" || v === "1.1" || v === "1.2"; };
 const esApkSinCamara = () => { const v = apkVersionActual(); return v === "1.0" || v === "1.1"; };
 
-function mostrarFallbackCamaraPago(k, err) {
+function mostrarFallbackCamara(opts, err) {
   const prev = $("#camPagoFallback"); if (prev) prev.remove();
   const ver = apkVersionActual(), sinCam = esApkSinCamara(), vieja = esApkVieja();
+  const titulo = opts.titulo || "📷 Tomar foto";
   let msg = "";
   if (sinCam) {
     msg = `Esta tablet tiene el APK v${ver} (sin permiso de cámara). Elige la foto aquí abajo, abre Caja en Chrome, o desinstala esta app e instala el APK v1.3.`;
@@ -1449,9 +1461,9 @@ function mostrarFallbackCamaraPago(k, err) {
   v.id = "camPagoFallback";
   v.setAttribute("role", "dialog");
   v.setAttribute("aria-modal", "true");
-  v.setAttribute("aria-label", "Tomar foto del comprobante");
+  v.setAttribute("aria-label", titulo);
   v.innerHTML = `<div class="camFbCard">
-    <h3>📷 Tomar foto del comprobante</h3>
+    <h3>${esc(titulo)}</h3>
     <p class="hint" style="margin:0">${esc(msg)}</p>
     <div class="camFbActs">
       <label class="btn brand subir">📷 Abrir cámara del equipo<input type="file" accept="image/*" capture="environment" data-camfb-inp="cam"></label>
@@ -1472,7 +1484,7 @@ function mostrarFallbackCamaraPago(k, err) {
     if (e.target === v || (btn && btn.dataset.camfb === "cerrar")) { cerrar(); return; }
     if (btn && btn.dataset.camfb === "reintentar") {
       cerrar();
-      abrirCamaraPagoVenta(k);
+      abrirCamaraLive(opts);
     }
   });
   v.addEventListener("change", e => {
@@ -1482,16 +1494,16 @@ function mostrarFallbackCamaraPago(k, err) {
     inp.value = "";
     if (!f) return;
     cerrar();
-    procesarFotoPagoVenta(k, f);
+    if (typeof opts.onFoto === "function") opts.onFoto(f);
   });
   document.body.appendChild(v);
 }
 
-async function abrirCamaraPagoVenta(k) {
+async function abrirCamaraLive(opts) {
   const prev = $("#camPagoVelo"); if (prev) prev.remove();
   const prevFb = $("#camPagoFallback"); if (prevFb) prevFb.remove();
   if (esApkSinCamara() || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    mostrarFallbackCamaraPago(k, null);
+    mostrarFallbackCamara(opts, null);
     return;
   }
   let modo = "environment";
@@ -1537,18 +1549,20 @@ async function abrirCamaraPagoVenta(k) {
     intentarAutofoco(stream);
   } catch (err) {
     pararStream();
-    mostrarFallbackCamaraPago(k, err);
+    mostrarFallbackCamara(opts, err);
     return;
   }
   let zoom = 1, zoomHw = false;
   const ZOOM_NIVELES = [1, 1.5, 2];
+  const titulo = opts.titulo || "📷 Tomar foto";
+  const guia = opts.guia || "Enfoca claro · usa 🔍 si está lejos";
   const v = document.createElement("div");
   v.id = "camPagoVelo";
   v.setAttribute("role", "dialog");
   v.setAttribute("aria-modal", "true");
-  v.setAttribute("aria-label", "Tomar foto del comprobante");
+  v.setAttribute("aria-label", titulo);
   v.innerHTML = `<div class="camPagoTop">
-    <h3>📷 Foto del comprobante</h3>
+    <h3>${esc(titulo)}</h3>
     <div style="display:flex;gap:8px;align-items:center">
       <button type="button" class="btn ghost" style="background:#262626;color:#F2B705;border:1px solid #3D3D3D" data-cam="zoom">🔍 1×</button>
       <button type="button" class="btn ghost" style="background:#262626;color:#fff" data-cam="cerrar">Cerrar</button>
@@ -1556,7 +1570,7 @@ async function abrirCamaraPagoVenta(k) {
   </div>
   <div class="camPagoStage">
     <video id="camPagoVid" autoplay playsinline muted></video>
-    <div class="camPagoGuia"><span>Enfoca el comprobante · usa 🔍 si está lejos</span></div>
+    <div class="camPagoGuia"><span>${esc(guia)}</span></div>
   </div>
   <div class="camPagoBar">
     <button type="button" class="btn camSide" data-cam="girar">🔄 Girar</button>
@@ -1605,8 +1619,7 @@ async function abrirCamaraPagoVenta(k) {
     }
     if (act === "galeria") {
       cerrar();
-      const gal = document.querySelector(`input[data-vpfoto="${k}"]`);
-      if (gal) gal.click();
+      if (typeof opts.onGaleria === "function") opts.onGaleria();
       return;
     }
     if (act === "girar") {
@@ -1652,14 +1665,26 @@ async function abrirCamaraPagoVenta(k) {
         const dataUrl = cv.toDataURL("image/jpeg", 0.90);
         let blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.90));
         if (!blob) blob = await (await fetch(dataUrl)).blob();
-        const file = new File([blob], `comprobante-${Date.now()}.jpg`, { type: "image/jpeg" });
+        const file = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
         cerrar();
-        await procesarFotoPagoVenta(k, file, dataUrl);
+        if (typeof opts.onFoto === "function") await opts.onFoto(file, dataUrl);
       } catch (_) {
         btn.disabled = false;
         toast("No se pudo capturar la foto. Intenta de nuevo.");
       }
     }
+  });
+}
+
+function abrirCamaraPagoVenta(k) {
+  return abrirCamaraLive({
+    titulo: "📷 Foto del comprobante",
+    guia: "Enfoca el comprobante · usa 🔍 si está lejos",
+    onFoto: (file, dataUrl) => procesarFotoPagoVenta(k, file, dataUrl),
+    onGaleria: () => {
+      const gal = document.querySelector(`input[data-vpfoto="${k}"]`);
+      if (gal) gal.click();
+    },
   });
 }
 async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
@@ -2114,6 +2139,13 @@ $("#main").addEventListener("click", e => {
   if (a === "irDeudas") { if (!tabPermitida("deudas")) return; tab = "deudas"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "irGastos") { if (!tabPermitida("personal")) return; tab = "personal"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
+  if (a === "camFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) abrirCamaraFotoCierre(b.dataset.tipo); return; }
+  if (a === "verFotoCierre") {
+    const ruta = (diaDe(diaSel).fotos || {})[b.dataset.tipo];
+    if (ruta) verFoto(ruta);
+    return;
+  }
+  if (a === "quitarFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) quitarFotoCierre(b.dataset.tipo); return; }
   if (a === "gasto") {
     if (!tabPermitida("cierre")) return;
     const d = diaDe(diaSel); if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para editar."); return; }
@@ -2143,6 +2175,17 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "cerrarDia") {
     if (!tabPermitida("cierre")) return;
+    const falt = cierreFotosFaltantes(diaSel);
+    if (falt.length) {
+      toast("Falta foto de: " + falt.map(x => x.corto).join(", ") + ".");
+      const card = document.querySelector(`[data-cierre-ev="${CSS.escape(falt[0].k)}"]`);
+      if (card) {
+        card.scrollIntoView({ block: "center", behavior: "smooth" });
+        card.classList.add("resaltar");
+        setTimeout(() => card.classList.remove("resaltar"), 2200);
+      }
+      return;
+    }
     if (b.dataset.cerrarArmado !== "1") {
       b.dataset.cerrarArmado = "1";
       const orig = b.textContent;
@@ -2165,14 +2208,16 @@ $("#main").addEventListener("click", e => {
       por: cfg.equipo || "Sin nombre", hora: ah.hora, t: Date.now(), tasa: calc.tasa,
       venta: Math.round(calc.c.venta * 100) / 100, pm: Math.round(calc.c.pm * 100) / 100, pmBs: Math.round(calc.c.pmBs * 100) / 100,
       punto: Math.round(calc.c.punto * 100) / 100, puntoBs: Math.round(calc.c.puntoBs * 100) / 100,
+      contadoPuntoBs: calc.contadoPuntoBs, difPuntoBs: calc.difPuntoBs,
       ef: Math.round(calc.c.ef * 100) / 100, efBs: Math.round(calc.c.efBs * 100) / 100,
       fiado: Math.round(calc.c.fiado * 100) / 100, abonosDeudas: Math.round(calc.c.abonosDeudas * 100) / 100,
       gastos: Math.round(calc.gTot * 100) / 100, queda: Math.round((calc.c.venta - calc.gTot) * 100) / 100,
       deberiaUsd: calc.deberiaUsd, contadoUsd: calc.contadoUsd, difUsd: calc.difUsd,
       deberiaBs: calc.deberiaBs, contadoBs: calc.contadoBs, difBs: calc.difBs,
+      fotos: { ...(d.fotos || {}) },
       nota: String(d.contado?.nota || "").trim(),
     };
-    tocarDia(diaSel); pintar(); toast("Día cerrado y guardado."); return;
+    tocarDia(diaSel); subirFotos(); pintar(); toast("Día cerrado y guardado."); return;
   }
   if (a === "imprimirCierre") {
     if (!tabPermitida("cierre")) return;
@@ -2212,11 +2257,12 @@ $("#main").addEventListener("input", e => {
     const d = diaDe(diaSel); (d.abrir = d.abrir || {}).fondoBs = el.value;
     pintarCierreNumeros(); tocarDia(diaSel, true); return;
   }
-  if (el.id === "contadoUsd" || el.id === "contadoBs" || el.id === "cierreNota") {
+  if (el.id === "contadoUsd" || el.id === "contadoBs" || el.id === "contadoPuntoBs" || el.id === "cierreNota") {
     if (!tabPermitida("cierre") || diaDe(diaSel).estado === "cerrado") return;
     const d = diaDe(diaSel); d.contado = d.contado || {};
     if (el.id === "contadoUsd") d.contado.usd = el.value;
     else if (el.id === "contadoBs") d.contado.bs = el.value;
+    else if (el.id === "contadoPuntoBs") d.contado.puntoBs = el.value;
     else d.contado.nota = el.value;
     pintarCierreNumeros(); tocarDia(diaSel, true); return;
   }
@@ -2255,6 +2301,13 @@ $("#main").addEventListener("input", e => {
 });
 $("#main").addEventListener("change", e => {
   if (e.target.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = e.target.value || ahoraCaracas().fecha; pintar(); return; }
+  if (e.target.dataset && e.target.dataset.cfotoInp) {
+    if (!tabPermitida("cierre")) return;
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) procesarFotoCierre(e.target.dataset.cfotoInp, f);
+    return;
+  }
   if (e.target.matches && e.target.matches("select[data-g]")) { e.target.dispatchEvent(new Event("input", { bubbles: true })); return; }
   if (e.target.dataset.usrRol) usrCambiar(e.target.dataset.email, e.target.value, null, e.target);
 });
@@ -2444,7 +2497,7 @@ function pBanco() {
 
 // ---------- Cierre ----------
 let diaSel = ahoraCaracas().fecha;
-function diaDe(f) { return dias[f] || (dias[f] = { abrir: {}, contado: {}, gastos: [], fondo: "", rev: 0 }); }
+function diaDe(f) { return dias[f] || (dias[f] = { abrir: {}, contado: {}, fotos: {}, gastos: [], fondo: "", rev: 0 }); }
 let timerDia;
 function tocarDia(f, suave) {
   const d = diaDe(f); d.rev = (d.rev || 0) + 1; d.actualizado = Date.now(); cola.push("dia:" + f); guardarTodo();
@@ -2502,26 +2555,135 @@ function cierreCuadreCalculo(f) {
   const deberiaBs = Math.round((fondoBs + efBsBruto - gEfBs) * 100) / 100;
   const rawUsd = String((d.contado && d.contado.usd) ?? "").trim();
   const rawBs = String((d.contado && d.contado.bs) ?? "").trim();
-  const tieneContadoUsd = rawUsd !== "", tieneContadoBs = rawBs !== "";
+  const rawPuntoBs = String((d.contado && d.contado.puntoBs) ?? "").trim();
+  const tieneContadoUsd = rawUsd !== "", tieneContadoBs = rawBs !== "", tieneContadoPunto = rawPuntoBs !== "";
   const contadoUsd = tieneContadoUsd ? num(rawUsd) : null;
   const contadoBs = tieneContadoBs ? num(rawBs) : null;
+  const contadoPuntoBs = tieneContadoPunto ? num(rawPuntoBs) : null;
   const difUsd = tieneContadoUsd ? Math.round((contadoUsd - deberiaUsd) * 100) / 100 : null;
   const difBs = tieneContadoBs ? Math.round((contadoBs - deberiaBs) * 100) / 100 : null;
-  return { c, d, tasa: t, gEfUsd, gEfBs, gTot, efBsBruto, fondoUsd, fondoBs, deberiaUsd, deberiaBs, contadoUsd, contadoBs, difUsd, difBs };
+  const difPuntoBs = tieneContadoPunto ? Math.round((contadoPuntoBs - c.puntoBs) * 100) / 100 : null;
+  return { c, d, tasa: t, gEfUsd, gEfBs, gTot, efBsBruto, fondoUsd, fondoBs, deberiaUsd, deberiaBs, contadoUsd, contadoBs, contadoPuntoBs, difUsd, difBs, difPuntoBs };
+}
+const CIERRE_FOTOS = [
+  { k: "punto", titulo: "1. Cierre del punto", ico: "💳", corto: "Cierre del punto", camTit: "💳 Foto del cierre del punto", camGuia: "Enfoca el ticket de cierre del punto · usa 🔍 si está lejos" },
+  { k: "divisa", titulo: "2. Divisas ($)", ico: "💵", corto: "Divisas ($)", camTit: "💵 Foto de las divisas ($)", camGuia: "Extiende los billetes en $ para que se vean claros" },
+  { k: "efectivoBs", titulo: "3. Efectivo (Bs)", ico: "💴", corto: "Efectivo (Bs)", camTit: "💴 Foto del efectivo en Bs", camGuia: "Extiende los billetes en Bs para que se vean claros" },
+];
+const badgeDifCierre = (dif, fFn) => {
+  if (dif === null) return "";
+  if (Math.abs(dif) <= 0.01) return `<span class="msg ok">✓ Cuadrado (${fFn(0)})</span>`;
+  return dif < 0 ? `<span class="msg bad">⚠️ Falta ${fFn(Math.abs(dif))}</span>` : `<span class="msg w">Sobra ${fFn(dif)}</span>`;
+};
+function cierreFotosEstado(f) {
+  const q = cierreCuadreCalculo(f), fotos = (q.d && q.d.fotos) || {};
+  const reqDe = {
+    punto: q.c.puntoBs > 0.01 || (q.contadoPuntoBs || 0) > 0.01,
+    divisa: q.deberiaUsd > 0.01 || (q.contadoUsd || 0) > 0.01,
+    efectivoBs: q.deberiaBs > 0.01 || (q.contadoBs || 0) > 0.01,
+  };
+  return CIERRE_FOTOS.map(m => {
+    const ruta = String(fotos[m.k] || "");
+    return { ...m, ruta, req: Boolean(reqDe[m.k]), lista: Boolean(ruta) };
+  });
+}
+const cierreFotosFaltantes = f => cierreFotosEstado(f).filter(x => x.req && !x.lista);
+const cierreFotoPreview = new Map();
+const cierreFotoHidratando = new Set();
+function hidratarFotoCierre(ruta) {
+  if (!ruta || cierreFotoPreview.has(ruta) || cierreFotoHidratando.has(ruta)) return;
+  cierreFotoHidratando.add(ruta);
+  (async () => {
+    let src = await fotosDB.leer(ruta).catch(() => null);
+    if (!src && navigator.onLine) {
+      const s = await sesionViva().catch(() => null);
+      if (s && s.access_token) {
+        const { bucket, obj } = bucketDeFoto(ruta);
+        const r = await fetch(`${SB_URL}/storage/v1/object/authenticated/${bucket}/${obj}`, { headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token } });
+        if (r.ok) src = URL.createObjectURL(await r.blob());
+      }
+    }
+    if (src) {
+      cierreFotoPreview.set(ruta, src);
+      document.querySelectorAll(`img[data-cfoto-img="${CSS.escape(ruta)}"]`).forEach(el => {
+        el.src = src;
+        el.hidden = false;
+      });
+    }
+  })().catch(() => {}).finally(() => cierreFotoHidratando.delete(ruta));
+}
+async function procesarFotoCierre(tipo, file, dataUrlDirecto) {
+  const meta = CIERRE_FOTOS.find(x => x.k === tipo);
+  if (!meta || !file || !file.type.startsWith("image/")) return;
+  const f = diaSel, d = diaDe(f);
+  if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para cambiar la foto."); return; }
+  try {
+    const dataUrl = dataUrlDirecto || await achicarFoto(file, 2000, 0.88);
+    const ruta = `cierre/${f}/${tipo}-${uid()}.jpg`;
+    d.fotos = d.fotos || {};
+    const ant = d.fotos[tipo];
+    if (ant) {
+      const prevUrl = cierreFotoPreview.get(ant);
+      if (prevUrl && prevUrl.startsWith("blob:")) URL.revokeObjectURL(prevUrl);
+      cierreFotoPreview.delete(ant);
+      fotosDB.quitar(ant).catch(() => {});
+    }
+    await fotosDB.poner(ruta, dataUrl);
+    cierreFotoPreview.set(ruta, dataUrl);
+    d.fotos[tipo] = ruta;
+    tocarDia(f);
+    subirFotos();
+    if (tab === "cierre") pintar();
+    toast(`Foto de ${meta.corto} guardada.`);
+  } catch (_) {
+    toast("No se pudo guardar la foto.");
+  }
+}
+function quitarFotoCierre(tipo) {
+  const f = diaSel, d = diaDe(f);
+  if (d.estado === "cerrado") { toast("El día está cerrado."); return; }
+  if (!d.fotos || !d.fotos[tipo]) return;
+  const ant = d.fotos[tipo];
+  const prevUrl = cierreFotoPreview.get(ant);
+  if (prevUrl && prevUrl.startsWith("blob:")) URL.revokeObjectURL(prevUrl);
+  cierreFotoPreview.delete(ant);
+  fotosDB.quitar(ant).catch(() => {});
+  delete d.fotos[tipo];
+  tocarDia(f);
+  if (tab === "cierre") pintar();
+}
+function abrirCamaraFotoCierre(tipo) {
+  const meta = CIERRE_FOTOS.find(x => x.k === tipo);
+  if (!meta) return;
+  if (diaDe(diaSel).estado === "cerrado") { toast("El día está cerrado."); return; }
+  return abrirCamaraLive({
+    titulo: meta.camTit,
+    guia: meta.camGuia,
+    onFoto: (file, dataUrl) => procesarFotoCierre(tipo, file, dataUrl),
+    onGaleria: () => {
+      const gal = document.querySelector(`input[data-cfoto-inp="${tipo}"]`);
+      if (gal) gal.click();
+    },
+  });
 }
 function cierreCuadreResumenHTML(f) {
   const q = cierreCuadreCalculo(f);
-  const badgeDif = (dif, fFn) => {
-    if (dif === null) return "";
-    if (Math.abs(dif) <= 0.01) return `<span class="msg ok">✓ Gaveta cuadrada (${fFn(0)})</span>`;
-    return dif < 0 ? `<span class="msg bad">⚠️ Falta ${fFn(Math.abs(dif))}</span>` : `<span class="msg w">Sobra ${fFn(dif)}</span>`;
-  };
-  return `<p>Fondo ${fmt(q.fondoUsd)} + efectivo ${fmt(q.c.ef)} − gastos en efectivo ${fmt(q.gEfUsd)} = <b>debería haber ${fmt(q.deberiaUsd)}</b> en la gaveta.</p>
-    ${badgeDif(q.difUsd, fmt)}
-    ${(q.deberiaBs > 0.01 || q.fondoBs > 0.01 || q.contadoBs !== null) ? `<p class="meta">En Bs: fondo ${fbs(q.fondoBs)} + efectivo Bs ${fbs(q.efBsBruto)} − gastos ${fbs(q.gEfBs)} = <b>debería haber ${fbs(q.deberiaBs)}</b>.</p>${badgeDif(q.difBs, fbs)}` : ""}`;
+  const falt = cierreFotosFaltantes(f), reqs = cierreFotosEstado(f).filter(x => x.req);
+  const evMsg = reqs.length
+    ? (falt.length
+      ? `<p class="msg w">📷 Falta foto de: <b>${falt.map(x => esc(x.corto)).join(", ")}</b> (requerida para cerrar el día).</p>`
+      : `<p class="msg ok">📷 Todas las fotos de respaldo están listas (${reqs.length}/${reqs.length}).</p>`)
+    : "";
+  return `${evMsg}
+    <p>Fondo ${fmt(q.fondoUsd)} + efectivo ${fmt(q.c.ef)} − gastos en efectivo ${fmt(q.gEfUsd)} = <b>debería haber ${fmt(q.deberiaUsd)}</b> en la gaveta.</p>
+    ${badgeDifCierre(q.difUsd, fmt)}
+    ${(q.deberiaBs > 0.01 || q.fondoBs > 0.01 || q.contadoBs !== null) ? `<p class="meta">En Bs: fondo ${fbs(q.fondoBs)} + efectivo Bs ${fbs(q.efBsBruto)} − gastos ${fbs(q.gEfBs)} = <b>debería haber ${fbs(q.deberiaBs)}</b>.</p>${badgeDifCierre(q.difBs, fbs)}` : ""}
+    ${(q.c.puntoBs > 0.01 || q.contadoPuntoBs !== null) ? `<p class="meta">Punto de venta: caja registró <b>${fbs(q.c.puntoBs)}</b> (${fmt(q.c.punto)}).</p>${badgeDifCierre(q.difPuntoBs, fbs)}` : ""}`;
 }
 function pCierre() {
   const f = diaSel, d = diaDe(f), cerrado = d.estado === "cerrado", abierto = d.estado === "abierto";
+  const q = cierreCuadreCalculo(f);
+  const fotosEst = cierreFotosEstado(f);
   const pill = cerrado ? `<span class="pill g">🔒 Día cerrado</span>` : abierto ? `<span class="pill g">🟢 Caja abierta</span>` : `<span class="pill w">⏳ Sin abrir</span>`;
   const estInfo = cerrado
     ? `Cerrado a las <b>${esc(h12(d.cierre?.hora || ""))}</b>${d.cierre?.por ? ` por <b>${esc(d.cierre.por)}</b>` : ""}${d.abrir?.hora ? ` · Abrió ${esc(h12(d.abrir.hora))}${d.abrir.por ? ` (${esc(d.abrir.por)})` : ""}` : ""}`
@@ -2537,6 +2699,62 @@ function pCierre() {
          <button type="button" class="btn ghost" data-a="copiarCierre">📋 Copiar resumen</button>`
       : `<button type="button" class="btn brand" data-a="abrirDia">🟢 Abrir día</button>
          <button type="button" class="btn ghost" data-a="cerrarDia">🔒 Cerrar día</button>`;
+
+  const cfgEv = {
+    punto: {
+      inpId: "contadoPuntoBs", inpLbl: "Total del cierre del punto (Bs)", val: (d.contado && d.contado.puntoBs) ?? "", ph: "Ej. 15400",
+      esp: `Caja registró: <b>${fbs(q.c.puntoBs)}</b> <span class="meta">(${fmt(q.c.punto)})</span>`,
+      difHtml: badgeDifCierre(q.difPuntoBs, fbs),
+    },
+    divisa: {
+      inpId: "contadoUsd", inpLbl: "Divisas contadas al cerrar ($)", val: (d.contado && d.contado.usd) ?? "", ph: "Al cerrar",
+      esp: `Debería haber: <b>${fmt(q.deberiaUsd)}</b>`,
+      difHtml: badgeDifCierre(q.difUsd, fmt),
+    },
+    efectivoBs: {
+      inpId: "contadoBs", inpLbl: "Efectivo contado al cerrar (Bs)", val: (d.contado && d.contado.bs) ?? "", ph: "Al cerrar",
+      esp: `Debería haber: <b>${fbs(q.deberiaBs)}</b>`,
+      difHtml: badgeDifCierre(q.difBs, fbs),
+    },
+  };
+
+  const evCardsHTML = fotosEst.map(ev => {
+    const info = cfgEv[ev.k];
+    const clsCard = ev.lista ? "ok" : ev.req ? "falta" : "";
+    const pillEst = ev.lista
+      ? `<span class="pill g cierreEvPill">✓ Foto lista</span>`
+      : ev.req
+        ? `<span class="pill w cierreEvPill">Falta foto</span>`
+        : `<span class="pill cierreEvPill">Opcional</span>`;
+    let fotoBloque = "";
+    if (ev.ruta) {
+      const prevSrc = cierreFotoPreview.get(ev.ruta) || "";
+      if (!prevSrc) hidratarFotoCierre(ev.ruta);
+      fotoBloque = `${prevSrc
+        ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" alt="Foto ${esc(ev.corto)}">`
+        : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" alt="Foto ${esc(ev.corto)}">`}
+        <div class="cierreEvActs">
+          <button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}">🔍 Ver</button>
+          ${cerrado ? "" : `<button type="button" class="btn ghost" data-a="camFotoCierre" data-tipo="${ev.k}">📷 Cambiar</button>
+            <button type="button" class="btn link" data-a="quitarFotoCierre" data-tipo="${ev.k}">× Quitar</button>`}
+        </div>`;
+    } else if (cerrado) {
+      fotoBloque = `<p class="note">Sin foto adjunta.</p>`;
+    } else {
+      fotoBloque = `<div class="cierreEvActs">
+        <button type="button" class="btn ${ev.req ? "brand" : "ghost"}" data-a="camFotoCierre" data-tipo="${ev.k}">📷 Tomar foto</button>
+        <label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-cfoto-inp="${ev.k}"></label>
+      </div>`;
+    }
+    return `<article class="cierreEvCard ${clsCard}" data-cierre-ev="${ev.k}">
+      <div class="cierreEvTop"><b>${ev.ico} ${esc(ev.titulo)}</b>${pillEst}</div>
+      <div class="cierreEvMeta">${info.esp}</div>
+      <label>${esc(info.inpLbl)}<input id="${info.inpId}" inputmode="decimal" value="${esc(info.val)}" placeholder="${esc(info.ph)}"${cerrado ? " disabled" : ""}></label>
+      <div id="cierreDif-${ev.k}">${info.difHtml}</div>
+      ${fotoBloque}
+    </article>`;
+  }).join("");
+
   return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
   <section class="card" id="cierreEstadoCard">
     <div class="oh"><h3>${cerrado ? "Día cerrado" : abierto ? "Caja abierta" : "Estado del día"}</h3>${pill}</div>
@@ -2545,12 +2763,15 @@ function pCierre() {
     <div class="acts">${estActs}</div>
   </section>
   <div id="cierreNum" class="pila">${cierreNumeros(f)}</div>
-  <section class="card"><h3>Cuadre del efectivo en gaveta</h3>
+  <section class="card" id="cierreFotosCard">
+    <h3>Cuadre y fotos de respaldo</h3>
+    <p class="hint">Anota lo contado en cada renglón y toma la foto del <b>cierre del punto</b>, las <b>divisas ($)</b> y el <b>efectivo (Bs)</b> para cuadrar antes de cerrar.</p>
     <div class="fields">
       <label>Fondo al abrir ($)<input id="fondo" inputmode="decimal" value="${esc(d.fondo)}"${cerrado ? " disabled" : ""}></label>
       <label>Fondo al abrir (Bs)<input id="fondoBs" inputmode="decimal" value="${esc((d.abrir && d.abrir.fondoBs) ?? "")}" placeholder="Opcional"${cerrado ? " disabled" : ""}></label>
-      <label>Efectivo contado al cerrar ($)<input id="contadoUsd" inputmode="decimal" value="${esc((d.contado && d.contado.usd) ?? "")}" placeholder="Al cerrar"${cerrado ? " disabled" : ""}></label>
-      <label>Efectivo contado al cerrar (Bs)<input id="contadoBs" inputmode="decimal" value="${esc((d.contado && d.contado.bs) ?? "")}" placeholder="Opcional"${cerrado ? " disabled" : ""}></label>
+    </div>
+    <div class="cierreEvGrid">${evCardsHTML}</div>
+    <div class="fields">
       <label class="ancho">Nota de cierre (opcional)<input id="cierreNota" value="${esc((d.contado && d.contado.nota) ?? "")}" placeholder="Ej. faltó 1 $ por cambio"${cerrado ? " disabled" : ""}></label>
     </div>
     <div id="cierreCuadreRes" class="pila" style="gap:6px">${cierreCuadreResumenHTML(f)}</div>
@@ -2604,6 +2825,26 @@ function cierreNumeros(f) {
 function pintarCierreNumeros() {
   const el = $("#cierreNum"); if (el) el.innerHTML = cierreNumeros(diaSel);
   const res = $("#cierreCuadreRes"); if (res) res.innerHTML = cierreCuadreResumenHTML(diaSel);
+  const q = cierreCuadreCalculo(diaSel);
+  const difMap = {
+    punto: badgeDifCierre(q.difPuntoBs, fbs),
+    divisa: badgeDifCierre(q.difUsd, fmt),
+    efectivoBs: badgeDifCierre(q.difBs, fbs),
+  };
+  cierreFotosEstado(diaSel).forEach(ev => {
+    const difEl = $("#cierreDif-" + ev.k);
+    if (difEl) difEl.innerHTML = difMap[ev.k] || "";
+    const card = document.querySelector(`[data-cierre-ev="${CSS.escape(ev.k)}"]`);
+    if (card) {
+      card.classList.toggle("ok", ev.lista);
+      card.classList.toggle("falta", !ev.lista && ev.req);
+      const pill = card.querySelector(".cierreEvPill");
+      if (pill) {
+        pill.className = `pill ${ev.lista ? "g" : ev.req ? "w" : ""} cierreEvPill`;
+        pill.textContent = ev.lista ? "✓ Foto lista" : ev.req ? "Falta foto" : "Opcional";
+      }
+    }
+  });
 }
 
 // ---------- Inventario: ingredientes, preparaciones y recetas ----------
@@ -3185,7 +3426,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v97";
+const APP_VERSION = "v99";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -3533,24 +3774,29 @@ function ticketCierreHTML(f) {
     <div class="row"><span>Fondo $</span><span>${fmt(q.fondoUsd)}</span></div>
     <div class="row"><span>Debería $</span><span>${fmt(q.deberiaUsd)}</span></div>
     ${q.contadoUsd !== null ? `<div class="row"><span>Contado $</span><span>${fmt(q.contadoUsd)}</span></div><div class="row"><b>Dif. $</b><b>${fmt(q.difUsd)}</b></div>` : ""}
+    ${q.contadoBs !== null ? `<div class="row"><span>Contado Bs</span><span>${fbs(q.contadoBs)}</span></div><div class="row"><b>Dif. Bs</b><b>${fbs(q.difBs)}</b></div>` : ""}
+    ${q.contadoPuntoBs !== null ? `<div class="row"><span>Punto ticket</span><span>${fbs(q.contadoPuntoBs)}</span></div><div class="row"><b>Dif. punto</b><b>${fbs(q.difPuntoBs)}</b></div>` : ""}
     ${d.contado?.nota ? `<hr><div>Nota: ${esc(d.contado.nota)}</div>` : ""}
   </div>`;
 }
 function resumenCierreTexto(f) {
   const q = cierreCuadreCalculo(f), { c, d } = q;
+  const reqs = cierreFotosEstado(f).filter(x => x.req);
   const lns = [
     `📊 *Cierre Pa'l Antojo · ${f}*`,
     d.abrir?.hora ? `Abrió: ${h12(d.abrir.hora)}${d.abrir.por ? ` (${d.abrir.por})` : ""}` : "",
     d.cierre?.hora ? `Cerró: ${h12(d.cierre.hora)}${d.cierre.por ? ` (${d.cierre.por})` : ""}` : "",
     `Vendido (cobrado): ${fmt(c.venta)}`,
     `· Pago móvil: ${fmt(c.pm)} (${fbs(c.pmBs)})`,
-    `· Punto: ${fmt(c.punto)} (${fbs(c.puntoBs)})`,
+    `· Punto: ${fmt(c.punto)} (${fbs(c.puntoBs)})${q.contadoPuntoBs !== null ? ` · Cierre punto: ${fbs(q.contadoPuntoBs)} (Dif. ${fbs(q.difPuntoBs)})` : ""}`,
     `· Efectivo $: ${fmt(c.ef)}`,
     `· Efectivo Bs: ${fmt(c.efBs)}`,
     c.fiado > 0.009 ? `· Fiado hoy: ${fmt(c.fiado)}` : "",
     c.abonosDeudas > 0.009 ? `· Cobrado de deudas: ${fmt(c.abonosDeudas)}` : "",
     `Gastos: ${fmt(q.gTot)} | Queda: ${fmt(c.venta - q.gTot)}`,
     `Gaveta $: Fondo ${fmt(q.fondoUsd)} · Debería ${fmt(q.deberiaUsd)}${q.contadoUsd !== null ? ` · Contado ${fmt(q.contadoUsd)} (Dif. ${fmt(q.difUsd)})` : ""}`,
+    q.contadoBs !== null ? `Gaveta Bs: Debería ${fbs(q.deberiaBs)} · Contado ${fbs(q.contadoBs)} (Dif. ${fbs(q.difBs)})` : "",
+    reqs.length ? `Fotos respaldo: ${reqs.filter(x => x.lista).length}/${reqs.length} (${reqs.filter(x => x.lista).map(x => x.corto).join(", ") || "ninguna"})` : "",
     d.contado?.nota ? `Nota: ${d.contado.nota}` : "",
   ];
   return lns.filter(Boolean).join("\n");
@@ -3688,7 +3934,7 @@ function unir(id, l, r) {
     if (l.limpiadoMovsT || r.limpiadoMovsT) u.limpiadoMovsT = Math.max(+l.limpiadoMovsT || 0, +r.limpiadoMovsT || 0);
   } else if (id.startsWith("dia:")) {
     u.quitados = { ...(r.quitados || {}), ...(l.quitados || {}) };
-    u.abrir = unir3(o.abrir, l.abrir, r.abrir, ganaL); u.contado = unir3(o.contado, l.contado, r.contado, ganaL);
+    u.abrir = unir3(o.abrir, l.abrir, r.abrir, ganaL); u.contado = unir3(o.contado, l.contado, r.contado, ganaL); u.fotos = unir3(o.fotos, l.fotos, r.fotos, ganaL);
     u.gastos = unirLista(l.gastos, r.gastos, o.gastos, u.quitados, ganaL);
   } else if (id.startsWith("mov:")) {
     if (l.anulado || r.anulado) { const x = l.anulado ? l : r; Object.assign(u, { anulado: true, motivo: x.motivo, anuladoPor: x.anuladoPor, anuladoT: x.anuladoT }); }
@@ -3713,7 +3959,7 @@ function ponerLocal(id, d) {
     if (corte && (+(d && d.t) || 0) <= corte) return;
     movs[id.slice(4)] = d; LS.set("pa.movs", movs);
   }
-  else if (id.startsWith("dia:")) dias[id.slice(4)] = Object.assign({ abrir: {}, contado: {}, gastos: [], fondo: "" }, d);
+  else if (id.startsWith("dia:")) dias[id.slice(4)] = Object.assign({ abrir: {}, contado: {}, fotos: {}, gastos: [], fondo: "" }, d);
   else pedidos[id] = d;
 }
 // Quita de la cola solo lo que se envió tal cual: si mientras tanto se cambió otra vez, se queda para el próximo envío
@@ -3824,7 +4070,7 @@ async function traer(H) {
   }
 }
 async function sincronizar(manual) {
-  if (tabPermitida("inventario")) subirFotos();
+  if (tabPermitida("inventario") || tabPermitida("cierre") || tabPermitida("vender")) subirFotos();
   if (!navigator.onLine || sincronizando) { pintarSync(); return; }
   sincronizando = true;
   const msg = t => { if (manual && $("#cfgMsg")) $("#cfgMsg").textContent = t; };
