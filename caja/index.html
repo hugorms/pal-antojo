@@ -324,12 +324,13 @@ details summary { cursor: pointer; font-weight: 800; }
 /* Reportes */
 .rleyenda { font-size: .8rem; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .rleyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-left: 4px; }
-.rd { background: var(--brand); } .rn { background: var(--fg); } .rleyenda .rm { width: 3px; background: var(--bad); }
+.rd { background: var(--brand); } .rn { background: var(--fg); } .rleyenda .rm { width: 3px; background: #d97706; } .rleyenda .rmg { width: 3px; background: #16a34a; }
 .rbarras { display: grid; gap: 6px; }
 .rfila { display: grid; grid-template-columns: 92px minmax(0, 1fr) 74px; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
 .rf { font-size: .82rem; color: var(--muted); font-weight: 700; white-space: nowrap; }
 .rbar { position: relative; display: flex; height: 18px; border-radius: 6px; background: var(--bg); overflow: hidden; }
-.rbar::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--meta); width: 2px; background: var(--bad); }
+.rbar::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--meta); width: 2px; background: #d97706; }
+.rbar::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--metag, -99px); width: 2px; background: #16a34a; z-index: 1; }
 .rbar i { display: block; height: 100%; }
 .rv { text-align: right; font-size: .9rem; }
 td.n { white-space: nowrap; }
@@ -518,6 +519,7 @@ main:has(> .invMenu) {padding-top:0}
 <div class="toast" id="toast" hidden></div>
 
 <script src="personal.js"></script>
+<script src="gastos.js"></script>
 <script src="deudas.js"></script>
 <script src="pantallas.js"></script>
 <script src="recibir.js"></script>
@@ -733,11 +735,11 @@ let tab = LS.get("pa.tab", "nuevo");
 // Módulos del menú lateral: [clave, nombre, ícono, grupo]. Para agregar un módulo, se suma aquí y en pintar().
 const TABS = [
   ["vender", "Vender", "vender", "Caja"], ["nuevo", "Recibir", "recibir", "Caja"], ["cocina", "Pedidos", "cocina", "Caja"], ["banco", "Banco", "banco", "Caja"], ["deudas", "Deudas", "deudas", "Caja"], ["cierre", "Cierre", "cierre", "Caja"], ["reportes", "Reportes", "reportes", "Caja"], ["inventario", "Inventario", "inventario", "Caja"], ["delivery", "Delivery", "delivery", "Caja"],
-  ["personal", "Personal y sueldos", "personal", "Administración"], ["menu", "Menú del enlace", "menu", "Administración"], ["pantallas", "Pantallas TV", "pantallas", "Administración"], ["ajustes", "Ajustes", "ajustes", "Administración"],
+  ["personal", "Gastos y Nómina", "personal", "Administración"], ["menu", "Menú del enlace", "menu", "Administración"], ["pantallas", "Pantallas TV", "pantallas", "Administración"], ["ajustes", "Ajustes", "ajustes", "Administración"],
 ];
 const ROLES = {
   caja: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "delivery", "ajustes"]),
-  encargado: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "inventario", "delivery", "personal", "pantallas", "ajustes"]),
+  encargado: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "pantallas", "ajustes"]),
   admin: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "menu", "pantallas", "ajustes"]),
 };
 const ROL_ETIQUETAS = { caja: "Facturar / Caja", encargado: "Encargado", admin: "Administración" };
@@ -752,9 +754,8 @@ const esAdmin = () => rolActual() === "admin";
 const esEncargadoOAdmin = () => rolActual() === "encargado" || rolActual() === "admin";
 const tabPermitida = k => (ROLES[rolActual()] || ROLES.caja).has(k);
 const tabsVisibles = () => TABS.filter(([k]) => tabPermitida(k));
-const rolPuedeEditarId = (rol, id) => rol === "admin" ? true
-  : rol === "encargado" ? (id !== "personal" && !id.startsWith("per:pag:"))
-  : (id !== "personal" && !id.startsWith("per:") && id !== "inv" && !id.startsWith("mov:") && !id.startsWith("dia:"));
+const rolPuedeEditarId = (rol, id) => (rol === "admin" || rol === "encargado") ? true
+  : (id !== "personal" && !id.startsWith("per:") && !id.startsWith("gf:") && id !== "inv" && !id.startsWith("mov:") && !id.startsWith("dia:"));
 
 let rolCargando = false;
 async function cargarRol(forzar) {
@@ -793,14 +794,16 @@ async function cargarRol(forzar) {
     }
     if (basesCambio) guardarBases();
     if (nuevoRol !== "admin") {
-      if (typeof perLimpiarPrivado === "function") perLimpiarPrivado();
       usrLista = null; LS.set("pa.usuarios", null);
+      retirosCaja = [];
     }
     if (nuevoRol === "caja") {
+      if (typeof perLimpiarPrivado === "function") perLimpiarPrivado();
+      if (typeof gfLimpiarPrivado === "function") gfLimpiarPrivado();
       dias = {}; movs = {}; inv = { insumos: [], preps: [], recetas: {} };
       LS.set("pa.dias", {}); LS.set("pa.movs", {}); LS.set("pa.inv", inv);
       try { localStorage.removeItem("pa.perTrn"); localStorage.removeItem("pa.fac"); localStorage.removeItem("pa.dlv"); localStorage.removeItem("pa.tv.borrador"); } catch (_) {}
-      dlv.datos = null; retirosCaja = [];
+      dlv.datos = null;
     }
     if (typeof tvState !== "undefined") tvState.puedeEditar = esEncargadoOAdmin();
     if (cambio) pintar();
@@ -870,18 +873,19 @@ function pintarTabs() {
     cocina: lista.filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo")).length,
     banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").filter(r => !r.a.revisado).length : 0),
     deudas: typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0,
+    personal: typeof gfAlertasCount === "function" ? gfAlertasCount() : 0,
     delivery: dlvPendientes(),
     ajustes: nuevaVersion ? 1 : 0 };
   let grupo = "";
   $("#lado").innerHTML = `<div class="marca"><img src="inicio-caja-192.png" alt="">Pa'l Antojo</div>` + vis.map(([k, t, ico, g]) => {
     const cab = g !== grupo ? `<div class="grupo">${g}</div>` : ""; grupo = g;
-    const label = k === "personal" && !esAdmin() ? "Turnos del personal" : t;
+    const label = t;
     const badgeTxt = k === "ajustes" ? "Nuevo" : n[k];
-    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" || k === "ajustes" ? " red" : ""}">${badgeTxt}</span>` : ""}</button>`;
+    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" || k === "ajustes" || k === "personal" ? " red" : ""}">${badgeTxt}</span>` : ""}</button>`;
   }).join("") + `<div class="pie"><a href="../" target="_blank" rel="noopener">${icono("enlace")}Enlace de pedidos ↗</a><button onclick="salirApp()">${icono("salir")}Cerrar sesión</button></div>`;
   actualizarNavMovil(n);
   const actual = vis.find(t => t[0] === tab) || vis[0];
-  const titulo = actual[0] === "personal" && !esAdmin() ? "Turnos del personal" : actual[1];
+  const titulo = actual[1];
   $("#titulo").textContent = titulo;
   document.title = `${titulo} · Pa'l Antojo`;
   if (typeof pintarAvisoVersion === "function") pintarAvisoVersion();
@@ -924,8 +928,8 @@ function pintar() {
   const esWa = tab === "nuevo" && !mostrarEditor && window.PA_WA && PA_WA.activo() && !(PA_WA.enManual && PA_WA.enManual());
   $("#main").classList.toggle("waFull", !!esWa);
   document.body.classList.toggle("waBodyLock", !!esWa);
-  $("#main").classList.toggle("ancho", !esWa && (tab === "vender" || tab === "cocina" || tab === "deudas" || tab === "ajustes" || tab === "personal" || tab === "delivery" || tab === "pantallas"));
-  const f = { vender: pVender, nuevo: pNuevo, cocina: pCocina, banco: pBanco, deudas: pDeudas, cierre: pCierre, reportes: pReportes, inventario: pInventario, delivery: pDelivery, personal: pPersonal, pantallas: pPantallas, ajustes: pAjustes }[tab];
+  $("#main").classList.toggle("ancho", !esWa && (tab === "vender" || tab === "cocina" || tab === "deudas" || tab === "ajustes" || tab === "personal" || tab === "reportes" || tab === "delivery" || tab === "pantallas"));
+  const f = { vender: pVender, nuevo: pNuevo, cocina: pCocina, banco: pBanco, deudas: pDeudas, cierre: pCierre, reportes: pReportes, inventario: pInventario, delivery: pDelivery, personal: (typeof pGastosNomina === "function" ? pGastosNomina : pPersonal), pantallas: pPantallas, ajustes: pAjustes }[tab];
   $("#main").innerHTML = f();
   if (tab === "nuevo" || tab === "vender") despuesNuevo();
   medirTop();
@@ -996,7 +1000,7 @@ function refrescarPorTasa() {
   }
   if (tab === "nuevo") { refrescarRevision(); return; }
   if (tab === "vender" && venta.paso === "cobrar") { pintar(); return; }
-  if ((tab === "delivery" && dlvVista === "retiros") || (tab === "personal" && perPagar) || tab === "cierre" || tab === "reportes" || tab === "deudas") pintar();
+  if ((tab === "delivery" && dlvVista === "retiros") || (tab === "personal" && (perPagar || (typeof gfPagar !== "undefined" && gfPagar))) || tab === "cierre" || tab === "reportes" || tab === "deudas") pintar();
 }
 async function buscarTasa() {
   if (!cfg.tasaAuto) return;
@@ -2108,11 +2112,12 @@ $("#main").addEventListener("click", e => {
   if (a === "revisado") { cambiarEstado(b.dataset.id, p => { const x = p.pagos.find(y => y.id === b.dataset.pid); if (x) x.revisado = !x.revisado; }); return; }
   if (a === "revisadoDeuda") { if (typeof deudaToggleRevisadoAbono === "function") deudaToggleRevisadoAbono(b.dataset.did, b.dataset.aid); return; }
   if (a === "irDeudas") { if (!tabPermitida("deudas")) return; tab = "deudas"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "irGastos") { if (!tabPermitida("personal")) return; tab = "personal"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
   if (a === "gasto") {
     if (!tabPermitida("cierre")) return;
     const d = diaDe(diaSel); if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para editar."); return; }
-    d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", tasa: tasaHoy() || undefined });
+    d.gastos.push({ id: "g" + uid(), c: "", m: "", mon: "$", pago: "Efectivo", cat: "operativo", tasa: tasaHoy() || undefined });
     tocarDia(diaSel); pintar(); return;
   }
   if (a === "qgasto") {
@@ -2250,6 +2255,7 @@ $("#main").addEventListener("input", e => {
 });
 $("#main").addEventListener("change", e => {
   if (e.target.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = e.target.value || ahoraCaracas().fecha; pintar(); return; }
+  if (e.target.matches && e.target.matches("select[data-g]")) { e.target.dispatchEvent(new Event("input", { bubbles: true })); return; }
   if (e.target.dataset.usrRol) usrCambiar(e.target.dataset.email, e.target.value, null, e.target);
 });
 function cambiarEstado(id, f) {
@@ -2300,8 +2306,7 @@ function pCocina() {
   return html;
 }
 
-// ---------- Reportes: semana, mes o 30 días, con lo que ya guarda la caja ----------
-const META_DIA = 66;
+// ---------- Reportes: semana, mes o 30 días, con metas dinámicas de Gastos y Nómina ----------
 let repRango = LS.get("pa.repRango", "semana");
 const RANGOS = [["semana", "Esta semana"], ["pasada", "Semana pasada"], ["mes", "Este mes"], ["mesp", "Mes pasado"], ["30", "Últimos 30 días"]];
 function fechasRango(k) {
@@ -2316,6 +2321,13 @@ function fechasRango(k) {
   return out;
 }
 const diaCorto = f => new Date(f + "T12:00:00Z").toLocaleDateString("es-VE", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+function repPinPct(prom, mMin, mGan) {
+  if (!(mMin > 0)) return 50;
+  if (prom <= mMin) return Math.max(3, Math.min(38, (prom / mMin) * 38));
+  if (mGan > mMin && prom <= mGan) return 38 + ((prom - mMin) / (mGan - mMin)) * 28;
+  const techo = Math.max(mGan * 1.35, mMin * 1.5, prom);
+  return Math.min(97, 66 + ((prom - Math.max(mMin, mGan)) / Math.max(1, techo - Math.max(mMin, mGan))) * 31);
+}
 function pReportes() {
   const fechas = fechasRango(repRango), t = tasaHoy();
   const filas = fechas.map(f => {
@@ -2323,31 +2335,69 @@ function pReportes() {
     return { f, c, g, n: pedidosDe(f).filter(p => !p.devuelto).length };
   });
   const S = k => filas.reduce((a, r) => a + r.c[k], 0);
-  const venta = S("venta"), gastos = filas.reduce((a, r) => a + r.g, 0), nPed = filas.reduce((a, r) => a + r.n, 0);
+  const venta = S("venta"), gastosCierre = filas.reduce((a, r) => a + r.g, 0), nPed = filas.reduce((a, r) => a + r.n, 0);
   const conVenta = filas.filter(r => r.c.venta > 0.009), prom = conVenta.length ? venta / conVenta.length : 0;
-  const llegaron = conVenta.filter(r => r.c.venta >= META_DIA).length;
+  const metas = typeof gfCalcularMetas === "function"
+    ? gfCalcularMetas(fechas)
+    : { metaMinDia: 66, metaGanDia: 95, ventaMinMes: 1980, ventaGanMes: 2850, margenPct: 51, margenFuente: "Referencia", impPct: 1, gananciaMetaUsd: 500, gastoFijoMes: 0, imprevistosMes: 0, diasMes: 30 };
+  const pnl = typeof gfEstadoResultados === "function" ? gfEstadoResultados(fechas, venta) : null;
+  const pinPct = repPinPct(prom, metas.metaMinDia, metas.metaGanDia);
+  const llegaronMin = conVenta.filter(r => r.c.venta >= metas.metaMinDia).length;
+  const llegaronGan = conVenta.filter(r => r.c.venta >= metas.metaGanDia).length;
   const prods = {};
   fechas.forEach(f => pedidosDe(f).filter(p => !p.devuelto).forEach(p => p.items.forEach(i => { const x = prods[i.n] || (prods[i.n] = { n: i.n, q: 0, usd: 0 }); x.q += i.q; x.usd += i.q * i.p; })));
   const top = Object.values(prods).sort((a, b) => b.usd - a.usd).slice(0, 12);
-  const tope = Math.max(META_DIA, ...filas.map(r => r.c.venta));
-  const pct = v => (v / tope * 100).toFixed(1) + "%";
+  const tope = Math.max(metas.metaGanDia || 1, metas.metaMinDia || 1, ...filas.map(r => r.c.venta), 10);
+  const pct = v => (Math.min(100, (v / tope) * 100)).toFixed(1) + "%";
   const cab = `<div class="chips seg">${RANGOS.map(([k, n]) => `<button data-rep="${k}"${k === repRango ? ` aria-pressed="true"` : ""}>${n}</button>`).join("")}</div>`;
-  if (!nPed) return cab + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
-  return cab + `<div class="kpis">
+
+  const termHTML = `<section class="card gfTerm">
+    <div class="oh"><h3>Termómetro de Meta Diaria <span class="meta">(conectado a Gastos y Nómina)</span></h3>
+      ${tabPermitida("personal") ? `<button type="button" class="btn ghost" data-a="irGastos">Gastos y Nómina ↗</button>` : ""}</div>
+    <div class="gfBarWrap">
+      <div class="gfPin"><b style="left:${pinPct.toFixed(1)}%">Prom. ${fmt(prom)}/día</b></div>
+      <div class="gfBarTrack"><span class="gfZ1">Bajo eq.</span><span class="gfZ2">Subsiste</span><span class="gfZ3">Ganancia</span></div>
+    </div>
+    <div class="kpis k3">
+      <div class="kpi"><small>Mínimo para subsistir (0 $ gan.)</small><b>${fmt(metas.metaMinDia)}/día</b><span class="meta">${fmt(metas.ventaMinMes)}/mes</span></div>
+      <div class="kpi"><small>Meta con ganancia (+${fmt(metas.gananciaMetaUsd)})</small><b class="okTxt">${fmt(metas.metaGanDia)}/día</b><span class="meta">${fmt(metas.ventaGanMes)}/mes</span></div>
+      <div class="kpi"><small>Margen bruto real</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}${metas.impPct ? ` · Imp. ${metas.impPct}%` : ""}</span></div>
+    </div>
+  </section>`;
+
+  if (!nPed) return cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
+
+  const pnlHTML = pnl ? `<section class="card"><h3>Estado de Resultados del período (${pnl.diasPeriodo} d)</h3>
+    <div class="tbl"><table><tbody>
+      <tr><td>Ventas cobradas</td><td class="n"><b>${fmt(pnl.ventaCobrada)}</b></td></tr>
+      <tr><td>− Costo estimado de mercancía (${(100 - metas.margenPct).toFixed(1)}%)</td><td class="n">− ${fmt(pnl.costoMercancia)}</td></tr>
+      <tr><td><b>= Ganancia bruta</b></td><td class="n"><b>${fmt(pnl.gananciaBruta)}</b></td></tr>
+      <tr><td>− Nómina y fijos prorrateados (${fmt(metas.gastoFijoMes)}/mes)</td><td class="n">− ${fmt(pnl.fijosProrrateados)}</td></tr>
+      ${pnl.imprevistosGf > 0.009 ? `<tr><td>− Imprevistos (Gastos y Nómina)</td><td class="n">− ${fmt(pnl.imprevistosGf)}</td></tr>` : ""}
+      ${pnl.gastosCierreExtra > 0.009 ? `<tr><td>− Gastos operativos extra en Cierre</td><td class="n">− ${fmt(pnl.gastosCierreExtra)}</td></tr>` : ""}
+      ${pnl.impuestosVenta > 0.009 ? `<tr><td>− Impuestos s/ ventas (${metas.impPct}%)</td><td class="n">− ${fmt(pnl.impuestosVenta)}</td></tr>` : ""}
+    </tbody></table></div>
+    <div class="gfPnlTotal ${pnl.gananciaNeta >= 0 ? "pos" : "neg"}"><span>GANANCIA NETA REAL DEL PERÍODO</span><b>${pnl.gananciaNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(pnl.gananciaNeta))}</b></div>
+  </section>` : "";
+
+  return cab + termHTML + `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
-      <div class="kpi"><small>Promedio por día</small><b${prom < META_DIA ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Meta ${META_DIA} $</span></div>
+      <div class="kpi"><small>Promedio por día</small><b${prom < metas.metaMinDia ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Mín. ${fmt(metas.metaMinDia)} · Meta ${fmt(metas.metaGanDia)}</span></div>
       <div class="kpi"><small>Pedidos</small><b>${nPed}</b><span class="meta">${S("enlace")} WhatsApp · ${S("mostrador")} mostrador</span></div>
       <div class="kpi"><small>Ticket promedio</small><b>${fmt(nPed ? venta / nPed : 0)}</b></div>
-      <div class="kpi"><small>Gastos anotados</small><b>${fmt(gastos)}</b></div>
-      <div class="kpi"><small>Queda (venta − gastos)</small><b>${fmt(venta - gastos)}</b></div>
+      <div class="kpi"><small>Gastos en Cierre</small><b>${fmt(gastosCierre)}</b></div>
+      <div class="kpi"><small>Queda (venta − gastos Cierre)</small><b>${fmt(venta - gastosCierre)}</b></div>
     </div>
-    <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaron} de ${conVenta.length} día(s) con ventas llegaron a la meta de ${META_DIA} $. Incluye gastos y pagos anotados en Cierre.</p>
+    <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaronMin}/${conVenta.length} día(s) cubrieron el mínimo (${fmt(metas.metaMinDia)}) y ${llegaronGan}/${conVenta.length} llegaron a la meta con ganancia (${fmt(metas.metaGanDia)}).</p>
     ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
-    <section class="card"><div class="oh"><h3>Venta por día</h3><span class="rleyenda"><i class="rd"></i>Día <i class="rn"></i>Noche <i class="rm"></i>Meta</span></div>
-      <div class="rbarras" style="--meta:${pct(META_DIA)}">${filas.slice().reverse().map(r => `<div class="rfila"><span class="rf">${esc(diaCorto(r.f))}</span>
-        <span class="rbar"><i class="rd" style="width:${pct(r.c.dia)}"></i><i class="rn" style="width:${pct(r.c.noche)}"></i></span>
-        <b class="rv${r.c.venta > 0.009 && r.c.venta < META_DIA ? " low" : ""}">${r.c.venta > 0.009 ? fmt(r.c.venta) : "—"}</b></div>`).join("")}</div>
-    </section>
+    <div class="gfCols">
+      <section class="card"><div class="oh"><h3>Venta por día</h3><span class="rleyenda"><i class="rd"></i>Día <i class="rn"></i>Noche <i class="rm"></i>Mínimo <i class="rmg"></i>Meta gan.</span></div>
+        <div class="rbarras" style="--meta:${pct(metas.metaMinDia)};--metag:${pct(metas.metaGanDia)}">${filas.slice().reverse().map(r => `<div class="rfila"><span class="rf">${esc(diaCorto(r.f))}</span>
+          <span class="rbar"><i class="rd" style="width:${pct(r.c.dia)}"></i><i class="rn" style="width:${pct(r.c.noche)}"></i></span>
+          <b class="rv${r.c.venta > 0.009 && r.c.venta < metas.metaMinDia ? " low" : ""}">${r.c.venta > 0.009 ? fmt(r.c.venta) : "—"}</b></div>`).join("")}</div>
+      </section>
+      ${pnlHTML}
+    </div>
     <section class="card"><h3>Lo más vendido</h3><div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
       ${top.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`).join("")}</tbody></table></div>
       <p class="hint">Sin el delivery. Ordenado por lo que deja en dólares.</p></section>
@@ -2371,6 +2421,10 @@ function pBanco() {
   if (typeof deudasAbonosPmBanco === "function") {
     deudasAbonosPmBanco(hoy, ayer).forEach(({ d, a, ayer: esAyer }) => filas.push({ tipo: "deuda", d, a, ayer: esAyer }));
   }
+  const salidas = typeof gfSalidasPmBanco === "function" ? gfSalidasPmBanco(hoy, ayer) : [];
+  const salidasHTML = salidas.length ? `<section class="card" style="margin-top:12px"><h3>Salidas Pago móvil (Gastos y Nómina)</h3><div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Concepto</th><th>Ref. / Banco</th><th class="n">Bs</th><th class="n">$</th><th>Registró</th></tr></thead><tbody>
+    ${salidas.map(s => `<tr><td data-l="Hora">${esc(h12(s.hora))}${s.ayer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(s.n)} <span class="pill">${esc(s.origen)}</span></td><td data-l="Ref. / Banco">${esc([s.ref, s.banco].filter(Boolean).join(" · ") || "—")}</td><td class="n" data-l="Bs">${s.bs ? fbs(s.bs) : "—"}</td><td class="n" data-l="$">${fmt(s.usd)}</td><td data-l="Registró">${esc(s.quien || "—")}</td></tr>`).join("")}
+  </tbody></table></div></section>` : "";
   return `<p class="hint"><b>Pagos móviles de hoy${filas.some(f => f.ayer) ? " (y sin revisar de ayer)" : ""}.</b> Quien comparte el pedido ya vio el pago en el banco. Esto es la segunda revisión, para el cierre.</p>
   ${filas.length ? `<div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Pedido</th><th>Ref.</th><th>Banco</th><th class="n">Bs</th><th class="n">$</th><th>Lo vio</th><th></th></tr></thead><tbody>
   ${filas.map(f => {
@@ -2385,7 +2439,7 @@ function pBanco() {
       <td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : "—"}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Lo vio">${esc(x.quien || "")}</td>
       <td class="tact">${x.foto ? `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">📷 Foto</button> ` : ""}<button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`;
   }).join("")}
-  </tbody></table></div>` : `<p class="empty">Todavía no hay pagos móviles hoy.</p>`}`;
+  </tbody></table></div>` : `<p class="empty">Todavía no hay pagos móviles hoy.</p>`}${salidasHTML}`;
 }
 
 // ---------- Cierre ----------
@@ -2502,12 +2556,16 @@ function pCierre() {
     <div id="cierreCuadreRes" class="pila" style="gap:6px">${cierreCuadreResumenHTML(f)}</div>
   </section>
   <section class="card"><h3>Gastos del día</h3>
-    ${d.gastos.map((g, k) => `<div class="fields">
-      <label>Concepto<input data-g="${k}" data-f="c" value="${esc(g.c)}" placeholder="Ej. hielo"${cerrado ? " disabled" : ""}></label>
+    ${d.gastos.map((g, k) => {
+      const vinculado = String(g.id || "").startsWith("gf_") || String(g.id || "").startsWith("s");
+      return `<div class="fields">
+      <label>Concepto${vinculado ? ` <span class="meta">(Gastos y Nómina)</span>` : ""}<input data-g="${k}" data-f="c" value="${esc(g.c)}" placeholder="Ej. hielo"${cerrado ? " disabled" : ""}></label>
       <label>Monto<input data-g="${k}" data-f="m" inputmode="decimal" value="${esc(g.m)}"${cerrado ? " disabled" : ""}></label>
       <label>Moneda<select data-g="${k}" data-f="mon"${cerrado ? " disabled" : ""}>${["$", "Bs"].map(m => `<option${m === g.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
       <label>Cómo se pagó<select data-g="${k}" data-f="pago"${cerrado ? " disabled" : ""}>${["Efectivo", "Pago móvil"].map(m => `<option${m === g.pago ? " selected" : ""}>${m}</option>`).join("")}</select></label>
-      ${cerrado ? "" : `<button class="x" data-a="qgasto" data-k="${k}" aria-label="Quitar gasto">× Quitar</button>`}</div>`).join("") || `<p class="note">Sin gastos anotados.</p>`}
+      ${vinculado ? "" : `<label>Tipo<select data-g="${k}" data-f="cat"${cerrado ? " disabled" : ""}><option value="operativo"${g.cat !== "mercancia" ? " selected" : ""}>Operativo / Imprevisto</option><option value="mercancia"${g.cat === "mercancia" ? " selected" : ""}>Compra mercancía</option></select></label>`}
+      ${cerrado ? "" : `<button class="x" data-a="qgasto" data-k="${k}" aria-label="Quitar gasto">× Quitar</button>`}</div>`;
+    }).join("") || `<p class="note">Sin gastos anotados.</p>`}
     ${cerrado ? `<p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas corregir algún gasto.</p>` : `<div class="acts"><button class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>`}
   </section>
 `;
@@ -2524,6 +2582,7 @@ function cierreNumeros(f) {
       const orig = d.fecha && d.fecha !== a.fecha ? ` · Deuda del ${d.fecha}` : "";
       return `<tr><td data-l="Hora">${esc(h12(a.hora))}</td><td class="tpri">${esc(d.deudor || "Cliente")}<br><span class="meta">${esc((d.concepto || "") + orig)}</span></td><td data-l="Forma">${esc(det)}</td><td class="n" data-l="Monto"><b>${fmt(a.usd)}</b>${a.bs > 0.01 ? `<br><span class="meta">${fbs(a.bs)}</span>` : ""}</td></tr>`;
     }).join("")}</tbody></table></div></section>` : "";
+  const metas = typeof gfCalcularMetas === "function" ? gfCalcularMetas([f], f.slice(0, 7)) : { metaMinDia: 66, metaGanDia: 95 };
   return `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(c.venta)}</b></div>
       <div class="kpi"><small>Pago móvil</small><b>${fmt(c.pm)}</b><span class="meta">${fbs(c.pmBs)}</span></div>
@@ -2535,7 +2594,8 @@ function cierreNumeros(f) {
       <div class="kpi"><small>Gastos</small><b>${fmt(gTot)}</b></div>
       <div class="kpi"><small>Queda (venta − gastos)</small><b>${fmt(c.venta - gTot)}</b></div>
     </div>
-    <p class="hint">Día ${fmt(c.dia)} · Noche ${fmt(c.noche)} · ${c.enlace} pedidos por WhatsApp · ${c.mostrador} de mostrador · ${c.devueltos} devueltos${c.devol ? ` (${fmt(c.devol)} devueltos)` : ""}${c.abonosDeudas > 0.009 ? ` · Incluye ${fmt(c.abonosDeudas)} cobrados de deudas` : ""}. Meta diaria: ${META_DIA} $.</p>
+    <p class="hint">Día ${fmt(c.dia)} · Noche ${fmt(c.noche)} · ${c.enlace} pedidos por WhatsApp · ${c.mostrador} de mostrador · ${c.devueltos} devueltos${c.devol ? ` (${fmt(c.devol)} devueltos)` : ""}${c.abonosDeudas > 0.009 ? ` · Incluye ${fmt(c.abonosDeudas)} cobrados de deudas` : ""}.</p>
+    <p class="msg${c.venta >= metas.metaGanDia ? " ok" : c.venta >= metas.metaMinDia ? " w" : ""}">Mínimo subsistir hoy: <b>${fmt(metas.metaMinDia)}</b> · Meta con ganancia: <b>${fmt(metas.metaGanDia)}</b> ${tabPermitida("personal") ? `<button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irGastos">Gastos y Nómina</button>` : ""}</p>
     ${totalDeudasPend > 0.009 ? `<p class="msg w">Deudas por cobrar: <b>${fmt(totalDeudasPend)}</b> (${cantDeudasPend} pendiente(s)). <button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irDeudas">Ver Deudas</button></p>` : ""}
     ${pend.length ? `<p class="msg w">Efectivo por entregar: ${pend.map(([k, v]) => `${esc(k)} debe ${fmt(v.reduce((a, x) => a + x.usd, 0))} (${v.map(x => esc(x.id)).join(", ")})`).join(" · ")}</p>` : ""}
     ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}

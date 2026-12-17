@@ -1,0 +1,803 @@
+// Gastos fijos del local, nómina, recurrentes, imprevistos y cálculo de metas para Reportes y Cierre.
+// Se carga después de personal.js y antes del script principal de caja/index.html.
+//
+// Registros en la nube (tabla public.registros):
+//   "gf:cfg"        → { diasMes, gananciaMetaUsd, margenModo, margenManualPct, factorNominaSem, impuestoPctDefault, rev, actualizado }
+//   "gf:rec:<id>"   → gasto recurrente { id, n, cat, freq, monto, mon, diaVenc, activo, nota, borrado, rev, actualizado }
+//   "gf:pag:<id>"   → pago ejecutado (recurrente o imprevisto) { id, tipo, recId, n, cat, usd, bs, mon, tasa, forma, ref, banco, fecha, hora, mes, nota, gastoId, quien, t, anulado, motivo, anuladoPor, anuladoT, rev, actualizado }
+"use strict";
+
+const GF_CATS = ["Local y Servicios", "Impuestos y Permisos", "Cuotas y Fijos", "Otros"];
+const GF_FREQS = [
+  ["mensual", "Mensual"],
+  ["semanal", "Semanal"],
+  ["quincenal", "Quincenal"],
+  ["diario", "Diario"],
+  ["anual", "Anual (÷12)"],
+  ["pct_venta", "% sobre ventas"],
+];
+const GF_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil"];
+
+const gfLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
+const gfDefCfg = () => ({
+  diasMes: 30,
+  gananciaMetaUsd: 500,
+  margenModo: "auto",
+  margenManualPct: 51,
+  factorNominaSem: 4.33,
+  impuestoPctDefault: 1,
+  rev: 0,
+});
+
+let gfCfg = Object.assign(gfDefCfg(), gfLeer("pa.gfCfg", {}));
+let gfRec = gfLeer("pa.gfRec", {}); // id → recurrente
+let gfPag = gfLeer("pa.gfPag", {}); // id → pago
+let gfVista = gfLeer("pa.gfVista", "resumen");
+let gfMes = gfLeer("pa.gfMes", "");
+let gfHistFiltro = gfLeer("pa.gfHistFiltro", "todos");
+let gfPagar = null;   // formulario pagar recurrente
+let gfRecForm = null; // formulario crear/editar recurrente
+let gfImpForm = null; // formulario nuevo imprevisto
+let gfShowCfg = false;
+let gfTimer = 0;
+
+const gfRed = n => Math.round((Number(n) || 0) * 100) / 100;
+const gfDec = n => String(gfRed(n)).replace(".", ",");
+const gfMesActual = () => gfMes || (typeof ahoraCaracas === "function" ? ahoraCaracas().fecha.slice(0, 7) : "2026-12");
+const gfTasa = () => (typeof tasaHoy === "function" ? tasaHoy() : 0);
+const gfUsdDe = (monto, mon, tasa) => {
+  const m = num(monto);
+  if (mon === "Bs") return tasa > 0 ? m / tasa : 0;
+  return m;
+};
+const gfMesNombre = m => {
+  const [y, mm] = String(m || "").split("-").map(Number);
+  if (!y || !mm) return m || "";
+  return new Date(Date.UTC(y, mm - 1, 15, 12)).toLocaleDateString("es-VE", { timeZone: "UTC", month: "long", year: "numeric" });
+};
+const gfMesMas = (m, delta) => {
+  const [y, mm] = String(m || "").split("-").map(Number);
+  const d = new Date(Date.UTC(y || 2026, (mm || 1) - 1 + delta, 15, 12));
+  return d.toISOString().slice(0, 7);
+};
+
+// ---------- persistencia y sincronización (window.PA_EXTRA) ----------
+function gfGuardar() {
+  try {
+    localStorage.setItem("pa.gfCfg", JSON.stringify(gfCfg));
+    localStorage.setItem("pa.gfRec", JSON.stringify(gfRec));
+    localStorage.setItem("pa.gfPag", JSON.stringify(gfPag));
+  } catch (_) {
+    if (typeof toast === "function") toast("No se pudo guardar Gastos en este equipo.");
+  }
+}
+function gfDato(id) {
+  if (id === "gf:cfg") return gfCfg;
+  if (id.startsWith("gf:rec:")) return gfRec[id.slice(7)];
+  if (id.startsWith("gf:pag:")) return gfPag[id.slice(7)];
+}
+function gfTocar(id, suave) {
+  const d = gfDato(id); if (!d) return;
+  d.rev = (d.rev || 0) + 1;
+  d.actualizado = Date.now();
+  cola.push(id);
+  if (typeof LS !== "undefined" && LS.set) LS.set("pa.cola", cola);
+  gfGuardar();
+  clearTimeout(gfTimer);
+  if (suave) gfTimer = setTimeout(() => { if (typeof sincronizar === "function") sincronizar(); }, 700);
+  else if (typeof sincronizar === "function") sincronizar();
+}
+function gfLimpiarPrivado() {
+  gfCfg = gfDefCfg();
+  gfRec = {};
+  gfPag = {};
+  gfPagar = null;
+  gfRecForm = null;
+  gfImpForm = null;
+  gfShowCfg = false;
+  gfGuardar();
+}
+(window.PA_EXTRA = window.PA_EXTRA || []).push({
+  nombre: "gastos",
+  es: id => id.startsWith("gf:"),
+  fija: id => id === "gf:cfg",
+  todos: "id.like.gf:*",
+  dato: gfDato,
+  poner(id, d) {
+    if (id === "gf:cfg") gfCfg = Object.assign(gfDefCfg(), d);
+    else if (id.startsWith("gf:rec:")) gfRec[id.slice(7)] = d;
+    else if (id.startsWith("gf:pag:")) gfPag[id.slice(7)] = d;
+    gfGuardar();
+  },
+  unir(id, u, l, r) {
+    if (id.startsWith("gf:rec:") && (l.borrado || r.borrado)) {
+      const x = l.borrado ? l : r;
+      u.borrado = true;
+      u.actualizado = Math.max(l.actualizado || 0, r.actualizado || 0, x.actualizado || 0);
+    } else if (id.startsWith("gf:pag:") && (l.anulado || r.anulado)) {
+      const x = l.anulado ? l : r;
+      Object.assign(u, { anulado: true, motivo: x.motivo || "", anuladoPor: x.anuladoPor || "", anuladoT: x.anuladoT || Date.now() });
+    }
+  },
+  respaldo: () => ({ gfCfg, gfRec, gfPag }),
+});
+
+// ---------- listas vivas ----------
+const gfRecVivos = () => Object.values(gfRec).filter(r => r && !r.borrado);
+const gfRecActivos = () => gfRecVivos().filter(r => r.activo !== false);
+const gfPagVivos = () => Object.values(gfPag).filter(p => p && !p.anulado);
+
+// ---------- motor financiero ----------
+function gfNominaMensual() {
+  if (typeof per === "undefined" || !Array.isArray(per.empleados)) return 0;
+  const factor = num(gfCfg.factorNominaSem) || 4.33;
+  return gfRed(per.empleados.filter(e => e && e.activo !== false).reduce((s, e) => s + num(e.sueldo) * factor, 0));
+}
+function gfRecMensualUsd(r, tasa) {
+  if (!r || r.borrado || r.activo === false) return 0;
+  const f = r.freq || "mensual";
+  if (f === "pct_venta") return 0;
+  const u = gfUsdDe(r.monto, r.mon || "$", tasa || gfTasa());
+  if (f === "semanal") return gfRed(u * (num(gfCfg.factorNominaSem) || 4.33));
+  if (f === "quincenal") return gfRed(u * 2);
+  if (f === "diario") return gfRed(u * (num(gfCfg.diasMes) || 30));
+  if (f === "anual") return gfRed(u / 12);
+  return gfRed(u);
+}
+function gfImpuestoVentaPct() {
+  const todos = gfRecVivos();
+  const pctItems = todos.filter(r => r.freq === "pct_venta");
+  if (pctItems.length) return gfRed(pctItems.filter(r => r.activo !== false).reduce((s, r) => s + num(r.monto), 0));
+  return todos.length ? 0 : (num(gfCfg.impuestoPctDefault) || 0);
+}
+function gfPagosRecMes(recId, mes) {
+  return gfPagVivos().filter(p => p.tipo === "recurrente" && p.recId === recId && p.mes === mes);
+}
+function gfEstadoRecMes(r, mes) {
+  if (!r || r.activo === false) return { cls: "off", txt: "Pausado", alerta: false };
+  if (r.freq === "pct_venta") return { cls: "", txt: "Auto (% ventas)", alerta: false };
+  if (r.freq === "anual") {
+    const anio = mes.slice(0, 4);
+    const pagAnio = gfPagVivos().filter(p => p.tipo === "recurrente" && p.recId === r.id && String(p.fecha || "").startsWith(anio));
+    if (pagAnio.length) return { cls: "g", txt: "Pagado año ✓", alerta: false };
+    return { cls: "b", txt: "Reserva ÷12", alerta: false };
+  }
+  const pags = gfPagosRecMes(r.id, mes);
+  const esperado = r.freq === "quincenal" ? 2 : r.freq === "semanal" ? 4 : 1;
+  if (pags.length >= esperado) return { cls: "g", txt: "Pagado ✓", alerta: false };
+  const hoy = typeof ahoraCaracas === "function" ? ahoraCaracas().fecha : (mes + "-15");
+  const mesHoy = hoy.slice(0, 7);
+  if (mes < mesHoy) return { cls: "r", txt: "Atrasado", alerta: true };
+  if (mes > mesHoy) return { cls: "", txt: "Programado", alerta: false };
+  if (r.freq === "diario") return { cls: "", txt: `${pags.length} pago(s)`, alerta: false };
+  const diaHoy = Number(hoy.slice(8, 10)) || 1;
+  const diaVenc = Math.min(31, Math.max(1, Number(r.diaVenc) || 1));
+  const dif = diaVenc - diaHoy;
+  if (dif < 0) return { cls: "r", txt: `Vencido (día ${diaVenc})`, alerta: true };
+  if (dif <= 3) return { cls: "w", txt: dif === 0 ? "Vence hoy" : `Vence en ${dif} d`, alerta: true };
+  return { cls: "", txt: `Día ${diaVenc}`, alerta: false };
+}
+function gfAlertasCount() {
+  if (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin()) return 0;
+  const mes = typeof ahoraCaracas === "function" ? ahoraCaracas().fecha.slice(0, 7) : "";
+  if (!mes) return 0;
+  return gfRecActivos().filter(r => gfEstadoRecMes(r, mes).alerta).length;
+}
+function gfCostoInsumoMapa() {
+  const m = {};
+  if (typeof movs === "undefined" || !movs) return m;
+  Object.values(movs).forEach(x => {
+    if (!x || x.anulado || x.tipo !== "entrada") return;
+    const c = num(x.c), usd = num(x.usd);
+    if (!(c > 0 && usd > 0)) return;
+    const prev = m[x.ins];
+    if (!prev || (x.t || 0) >= prev.t) m[x.ins] = { u: usd / c, t: x.t || 0 };
+  });
+  return m;
+}
+function gfCalcularMargen(fechas) {
+  const manual = Math.min(92, Math.max(5, num(gfCfg.margenManualPct) || 51));
+  if (gfCfg.margenModo === "manual") return { pct: gfRed(manual), fuente: "Manual fijo", coberturaPct: 0 };
+  if (typeof consumoDe !== "function" || typeof pedidos === "undefined") return { pct: gfRed(manual), fuente: "Respaldo editable", coberturaPct: 0 };
+
+  const costos = gfCostoInsumoMapa();
+  if (!Object.keys(costos).length) return { pct: gfRed(manual), fuente: "Respaldo editable", coberturaPct: 0 };
+
+  const setF = Array.isArray(fechas) && fechas.length ? new Set(fechas) : null;
+  let lista = Object.values(pedidos).filter(p => p && !p.devuelto && (!setF || setF.has(p.fecha)));
+  if (!lista.length) lista = Object.values(pedidos).filter(p => p && !p.devuelto);
+
+  let revTotal = 0, revConCosto = 0, costoTotal = 0;
+  lista.forEach(p => (p.items || []).forEach(it => {
+    const q = num(it.q), pr = num(it.p);
+    if (!(q > 0 && pr > 0)) return;
+    const rev = q * pr;
+    revTotal += rev;
+    const cons = consumoDe(it.n, it.d);
+    const entries = Object.entries(cons);
+    if (!entries.length) return;
+    let cUnit = 0, conPrecio = 0;
+    entries.forEach(([iid, cant]) => {
+      if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+    });
+    if (conPrecio > 0 && cUnit > 0) {
+      revConCosto += rev;
+      costoTotal += cUnit * q;
+    }
+  }));
+
+  if (revConCosto > 0 && revTotal > 0 && (revConCosto / revTotal) >= 0.35) {
+    const pctRaw = ((revConCosto - costoTotal) / revConCosto) * 100;
+    const pct = Math.min(88, Math.max(15, gfRed(pctRaw)));
+    return { pct, fuente: "Automático (recetas e inventario)", coberturaPct: Math.round((revConCosto / revTotal) * 100) };
+  }
+  return { pct: gfRed(manual), fuente: "Respaldo editable", coberturaPct: 0 };
+}
+function gfGastosCierreOperativosEn(fechas) {
+  if (typeof dias === "undefined" || !Array.isArray(fechas)) return 0;
+  const t = gfTasa();
+  let sum = 0;
+  fechas.forEach(f => {
+    const gList = (dias[f] && Array.isArray(dias[f].gastos)) ? dias[f].gastos : [];
+    gList.forEach(g => {
+      const gid = String(g.id || "");
+      if (gid.startsWith("gf_") || gid.startsWith("s") || g.cat === "mercancia") return;
+      sum += g.mon === "$" ? num(g.m) : ((g.tasa || t) ? num(g.m) / (g.tasa || t) : 0);
+    });
+  });
+  return gfRed(sum);
+}
+function gfCalcularMetas(fechas, mesRef) {
+  const tasa = gfTasa();
+  const mes = mesRef || gfMesActual();
+  const diasMes = Math.max(1, num(gfCfg.diasMes) || 30);
+  const nominaMes = gfNominaMensual();
+  const recFijosMes = gfRed(gfRecActivos().reduce((s, r) => s + gfRecMensualUsd(r, tasa), 0));
+  const gastoFijoMes = gfRed(nominaMes + recFijosMes);
+  const baseFijaDia = gfRed(gastoFijoMes / diasMes);
+
+  const imprevistosGfMes = gfPagVivos()
+    .filter(p => p.tipo === "imprevisto" && p.mes === mes)
+    .reduce((s, p) => s + (num(p.usd) || 0), 0);
+  const fechasDelMes = typeof dias !== "undefined" ? Object.keys(dias).filter(f => f.startsWith(mes)) : [];
+  const cierreOpMes = gfGastosCierreOperativosEn(fechasDelMes);
+  const imprevistosMes = gfRed(imprevistosGfMes + cierreOpMes);
+
+  const impPct = gfImpuestoVentaPct();
+  const margenInfo = gfCalcularMargen(fechas);
+  const margenNetoFrac = Math.max(0.05, (margenInfo.pct - impPct) / 100);
+  const aCubrir = gastoFijoMes + imprevistosMes;
+  const ventaMinMes = gfRed(aCubrir / margenNetoFrac);
+  const metaMinDia = gfRed(ventaMinMes / diasMes);
+  const gananciaMetaUsd = Math.max(0, num(gfCfg.gananciaMetaUsd));
+  const ventaGanMes = gfRed((aCubrir + gananciaMetaUsd) / margenNetoFrac);
+  const metaGanDia = gfRed(ventaGanMes / diasMes);
+
+  return {
+    mes, diasMes, nominaMes, recFijosMes, gastoFijoMes, baseFijaDia,
+    imprevistosMes, impPct, margenPct: margenInfo.pct, margenFuente: margenInfo.fuente,
+    coberturaPct: margenInfo.coberturaPct, gananciaMetaUsd,
+    ventaMinMes, metaMinDia, ventaGanMes, metaGanDia,
+  };
+}
+function gfEstadoResultados(fechas, ventaCobrada) {
+  const fList = Array.isArray(fechas) ? fechas : [];
+  const mesRef = fList.length ? fList[fList.length - 1].slice(0, 7) : gfMesActual();
+  const metas = gfCalcularMetas(fList, mesRef);
+  const setF = new Set(fList);
+  const diasPeriodo = Math.max(1, fList.length);
+  const costoMercancia = gfRed(ventaCobrada * (1 - metas.margenPct / 100));
+  const gananciaBruta = gfRed(ventaCobrada - costoMercancia);
+  const fijosProrrateados = gfRed((metas.gastoFijoMes / metas.diasMes) * diasPeriodo);
+  const imprevistosGf = gfRed(gfPagVivos().filter(p => p.tipo === "imprevisto" && setF.has(p.fecha)).reduce((s, p) => s + (num(p.usd) || 0), 0));
+  const gastosCierreExtra = gfGastosCierreOperativosEn(fList);
+  const impuestosVenta = gfRed(ventaCobrada * (metas.impPct / 100));
+  const gananciaNeta = gfRed(gananciaBruta - fijosProrrateados - imprevistosGf - gastosCierreExtra - impuestosVenta);
+  return {
+    metas, diasPeriodo, ventaCobrada, costoMercancia, gananciaBruta,
+    fijosProrrateados, imprevistosGf, gastosCierreExtra, impuestosVenta, gananciaNeta,
+  };
+}
+function gfSalidasPmBanco(hoy, ayer) {
+  const out = [];
+  gfPagVivos().forEach(p => {
+    if (p.forma !== "Pago móvil") return;
+    if (p.fecha === hoy || (ayer && p.fecha === ayer)) {
+      out.push({ origen: p.tipo === "imprevisto" ? "Imprevisto" : "Gasto fijo", n: p.n, ref: p.ref || "", banco: p.banco || "", bs: p.bs || 0, usd: p.usd || 0, hora: p.hora || "", quien: p.quien || "", ayer: p.fecha === ayer });
+    }
+  });
+  if (typeof perPagosVivos === "function") {
+    perPagosVivos().forEach(p => {
+      if (p.forma !== "Pago móvil") return;
+      if (p.fecha === hoy || (ayer && p.fecha === ayer)) {
+        const e = typeof perEmp === "function" ? perEmp(p.emp) : null;
+        out.push({ origen: p.tipo || "Nómina", n: e ? e.n : "Personal", ref: "", banco: "", bs: p.bs || 0, usd: p.usd || 0, hora: p.hora || "", quien: p.quien || "", ayer: p.fecha === ayer });
+      }
+    });
+  }
+  return out.sort((a, b) => (a.ayer ? 1 : 0) - (b.ayer ? 1 : 0));
+}
+
+// ---------- acciones ----------
+function gfCargarBase() {
+  const presets = [
+    { n: "Alquiler del local", cat: "Local y Servicios", freq: "mensual", monto: "300", mon: "$", diaVenc: "1", nota: "Renta mensual" },
+    { n: "Servicios (Luz, Agua, Internet, Gas)", cat: "Local y Servicios", freq: "mensual", monto: "145", mon: "$", diaVenc: "10", nota: "Servicios básicos del local" },
+    { n: "Impuesto municipal (Libertador)", cat: "Impuestos y Permisos", freq: "pct_venta", monto: "1", mon: "%", diaVenc: "5", nota: "1% sobre ventas brutas (emprendimiento)" },
+    { n: "Renovaciones anuales (prorrateo)", cat: "Impuestos y Permisos", freq: "anual", monto: "444", mon: "$", diaVenc: "15", nota: "Permisos anuales divididos entre 12 meses" },
+  ];
+  presets.forEach(p => {
+    const id = "r" + uid() + uid();
+    gfRec[id] = { id, ...p, activo: true, borrado: false, rev: 0 };
+    gfTocar("gf:rec:" + id, true);
+  });
+  if (typeof toast === "function") toast("Estructura base cargada. Ajusta montos si hace falta.");
+}
+function gfGuardarRecForm() {
+  const f = gfRecForm; if (!f) return;
+  const n = String(f.n || "").trim();
+  const monto = num(f.monto);
+  if (!n) { toast("Escribe el nombre del gasto recurrente."); return; }
+  if (!(monto >= 0)) { toast("Pon un monto válido."); return; }
+  const id = f.id || ("r" + uid() + uid());
+  const prev = gfRec[id] || { rev: 0 };
+  gfRec[id] = {
+    ...prev,
+    id,
+    n,
+    cat: GF_CATS.includes(f.cat) ? f.cat : GF_CATS[0],
+    freq: GF_FREQS.some(x => x[0] === f.freq) ? f.freq : "mensual",
+    monto: String(monto),
+    mon: f.freq === "pct_venta" ? "%" : (f.mon === "Bs" ? "Bs" : "$"),
+    diaVenc: String(Math.min(31, Math.max(1, parseInt(f.diaVenc, 10) || 1))),
+    nota: String(f.nota || "").trim(),
+    activo: f.activo !== false,
+    borrado: false,
+  };
+  gfRecForm = null;
+  gfTocar("gf:rec:" + id);
+  toast(f.id ? "Gasto recurrente actualizado." : "Gasto recurrente agregado.");
+}
+function gfEjecutarPago(f, tipo) {
+  const t = gfTasa(), m = num(f.monto);
+  if (!(m > 0)) { toast("El monto debe ser mayor que cero."); return false; }
+  if ((f.mon === "Bs" || f.forma !== "Efectivo $") && !t) { toast("Pon la tasa del día arriba para pasar a Bs."); return false; }
+  const usd = gfRed(f.mon === "Bs" ? m / t : m);
+  const bs = f.forma === "Efectivo $" && f.mon === "$" ? 0 : gfRed(f.mon === "Bs" ? m : m * t);
+  const ah = ahoraCaracas();
+  const id = "gp" + uid() + uid();
+  const pag = {
+    id,
+    tipo,
+    recId: f.recId || "",
+    n: String(f.n || "").trim(),
+    cat: f.cat || "Otros",
+    usd,
+    bs,
+    mon: f.mon || "$",
+    tasa: t || 0,
+    forma: f.forma || "Efectivo $",
+    ref: f.forma === "Pago móvil" ? String(f.ref || "").trim() : "",
+    banco: f.forma === "Pago móvil" ? String(f.banco || "").trim() : "",
+    fecha: ah.fecha,
+    hora: ah.hora,
+    mes: ah.fecha.slice(0, 7),
+    nota: String(f.nota || "").trim(),
+    gastoId: "",
+    quien: (cfg && cfg.equipo) || "Sin nombre",
+    t: Date.now(),
+    anulado: false,
+    rev: 0,
+  };
+  if (f.gasto) {
+    const d = diaDe(ah.fecha);
+    const enBs = pag.forma !== "Efectivo $" || pag.mon === "Bs";
+    const gid = "gf_" + pag.id;
+    d.gastos.push({
+      id: gid,
+      c: (tipo === "imprevisto" ? "Imprevisto: " : "") + pag.n,
+      m: gfDec(enBs ? pag.bs : pag.usd),
+      mon: enBs ? "Bs" : "$",
+      pago: pag.forma === "Pago móvil" ? "Pago móvil" : "Efectivo",
+      cat: "operativo",
+      tasa: t || undefined,
+    });
+    pag.gastoId = gid;
+    tocarDia(ah.fecha);
+  }
+  gfPag[id] = pag;
+  gfTocar("gf:pag:" + id);
+  toast(`Pago de ${fmt(usd)} registrado.`);
+  return true;
+}
+function gfAnularPago(id) {
+  const p = gfPag[id];
+  if (!p || p.anulado) return;
+  const motivo = (prompt(`¿Por qué anulas "${p.n}" (${fmt(p.usd)})?`) || "").trim();
+  if (!motivo) { toast("Escribe el motivo para anular."); return; }
+  Object.assign(p, {
+    anulado: true,
+    motivo,
+    anuladoPor: (cfg && cfg.equipo) || "",
+    anuladoT: Date.now(),
+  });
+  if (p.gastoId && typeof dias !== "undefined" && dias[p.fecha]) {
+    const d = diaDe(p.fecha);
+    const idx = d.gastos.findIndex(g => g.id === p.gastoId);
+    if (idx >= 0) {
+      d.gastos.splice(idx, 1);
+      (d.quitados = d.quitados || {})[p.gastoId] = Date.now();
+      tocarDia(p.fecha);
+    }
+  }
+  gfTocar("gf:pag:" + id);
+  toast("Pago anulado.");
+}
+
+// ---------- render ----------
+function gfPanelCfgHTML(metas) {
+  if (!gfShowCfg) return "";
+  return `<section class="card velegir" id="gfCfgPanel">
+    <div class="oh"><h3>Metas y parámetros financieros</h3><span class="meta">Se refleja al instante en Reportes y Cierre</span></div>
+    <div class="fields">
+      <label>Días abiertos al mes<input data-gfc="diasMes" inputmode="numeric" value="${esc(gfCfg.diasMes)}"></label>
+      <label>Ganancia mensual objetivo ($)<input data-gfc="gananciaMetaUsd" inputmode="decimal" value="${esc(gfCfg.gananciaMetaUsd)}"></label>
+      <label>Cálculo de margen bruto<select data-gfc="margenModo">
+        <option value="auto"${gfCfg.margenModo === "auto" ? " selected" : ""}>Automático (recetas e inventario)</option>
+        <option value="manual"${gfCfg.margenModo === "manual" ? " selected" : ""}>Manual fijo (%)</option>
+      </select></label>
+      <label>${gfCfg.margenModo === "manual" ? "Margen manual (%)" : "Margen respaldo si faltan costos (%)"}<input data-gfc="margenManualPct" inputmode="decimal" value="${esc(gfCfg.margenManualPct)}"></label>
+      <label>Semanas por mes (nómina)<input data-gfc="factorNominaSem" inputmode="decimal" value="${esc(gfCfg.factorNominaSem)}"></label>
+    </div>
+    <p class="hint">Margen activo ahora: <b>${metas.margenPct}%</b> (${esc(metas.margenFuente)}). Impuesto sobre ventas activo: <b>${metas.impPct}%</b>.</p>
+    <div class="acts"><button type="button" class="btn brand" data-gf="cerrarCfg">Listo</button></div>
+  </section>`;
+}
+function gfFormPagoHTML() {
+  const f = gfPagar; if (!f) return "";
+  const t = gfTasa(), m = num(f.monto);
+  const usd = gfUsdDe(m, f.mon, t), bs = f.mon === "Bs" ? m : m * t;
+  return `<section class="card velegir" id="gfPagarCard">
+    <div class="oh"><h3>Registrar pago: ${esc(f.n)}</h3><span class="meta">${esc(f.cat)}</span></div>
+    <div class="fields">
+      <label>Forma de pago<select data-gfp="forma">${GF_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Monto<input data-gfp="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 145"></label>
+      <label>Moneda<select data-gfp="mon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      ${f.forma === "Pago móvil" ? `<label>Referencia<input data-gfp="ref" value="${esc(f.ref)}" placeholder="Últimos 4–6 dígitos"></label>
+      <label>Banco<input data-gfp="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
+      <label class="ancho">Nota (opcional)<input data-gfp="nota" value="${esc(f.nota)}" placeholder="Ej. Mes de diciembre"></label>
+    </div>
+    <p class="meta" id="gfPagEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
+    <label class="chk"><input type="checkbox" data-gfp="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
+    <div class="acts"><button type="button" class="btn brand" data-gf="confirmarPago">✓ Confirmar pago</button><button type="button" class="btn ghost" data-gf="cancelarPago">Cancelar</button></div>
+  </section>`;
+}
+function gfFormRecHTML() {
+  const f = gfRecForm; if (!f) return "";
+  const esPct = f.freq === "pct_venta";
+  return `<section class="card velegir" id="gfRecCard">
+    <div class="oh"><h3>${f.id ? "Editar gasto recurrente" : "Nuevo gasto recurrente"}</h3></div>
+    <div class="fields">
+      <label class="ancho">Concepto<input data-gfr="n" value="${esc(f.n)}" placeholder="Ej. Alquiler del local"></label>
+      <label>Categoría<select data-gfr="cat">${GF_CATS.map(c => `<option${c === f.cat ? " selected" : ""}>${c}</option>`).join("")}</select></label>
+      <label>Frecuencia<select data-gfr="freq">${GF_FREQS.map(([k, l]) => `<option value="${k}"${k === f.freq ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label>${esPct ? "Porcentaje (%)" : "Monto"}<input data-gfr="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="${esPct ? "Ej. 1" : "Ej. 300"}"></label>
+      ${esPct ? "" : `<label>Moneda<select data-gfr="mon">${["$", "Bs"].map(m => `<option${m === f.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>`}
+      ${esPct || f.freq === "diario" ? "" : `<label>Día que vence (1–31)<input data-gfr="diaVenc" inputmode="numeric" value="${esc(f.diaVenc)}" placeholder="1"></label>`}
+      <label class="ancho">Nota (opcional)<input data-gfr="nota" value="${esc(f.nota)}" placeholder="Detalle o referencia"></label>
+    </div>
+    <div class="acts"><button type="button" class="btn brand" data-gf="guardarRec">Guardar</button><button type="button" class="btn ghost" data-gf="cancelarRec">Cancelar</button></div>
+  </section>`;
+}
+function gfFormImpHTML() {
+  const f = gfImpForm; if (!f) return "";
+  const t = gfTasa(), m = num(f.monto), usd = gfUsdDe(m, f.mon, t), bs = f.mon === "Bs" ? m : m * t;
+  return `<section class="card velegir" id="gfImpCard">
+    <div class="oh"><h3>Registrar gasto imprevisto</h3><span class="meta">Reparaciones, repuestos, fletes</span></div>
+    <div class="fields">
+      <label class="ancho">Concepto<input data-gfi="n" value="${esc(f.n)}" placeholder="Ej. Reparación cerradura"></label>
+      <label>Categoría<select data-gfi="cat">${["Mantenimiento / Reparación", "Flete / Transporte", "Operativo", "Otros"].map(c => `<option${c === f.cat ? " selected" : ""}>${c}</option>`).join("")}</select></label>
+      <label>Forma de pago<select data-gfi="forma">${GF_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Monto<input data-gfi="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 25"></label>
+      <label>Moneda<select data-gfi="mon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      ${f.forma === "Pago móvil" ? `<label>Referencia<input data-gfi="ref" value="${esc(f.ref)}" placeholder="Últimos 4–6 dígitos"></label>
+      <label>Banco<input data-gfi="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
+      <label class="ancho">Nota (opcional)<input data-gfi="nota" value="${esc(f.nota)}" placeholder="Detalle breve"></label>
+    </div>
+    <p class="meta" id="gfImpEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
+    <label class="chk"><input type="checkbox" data-gfi="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
+    <div class="acts"><button type="button" class="btn brand" data-gf="guardarImp">✓ Guardar imprevisto</button><button type="button" class="btn ghost" data-gf="cancelarImp">Cancelar</button></div>
+  </section>`;
+}
+function gfBarraMesHTML(mes) {
+  const act = typeof ahoraCaracas === "function" ? ahoraCaracas().fecha.slice(0, 7) : mes;
+  return `<div class="psembar"><button type="button" class="btn ghost" data-gf="mes" data-k="-1">‹</button>
+    <div><b>${esc(gfMesNombre(mes))}</b><span class="meta">Estructura y pagos del mes</span></div>
+    <button type="button" class="btn ghost" data-gf="mes" data-k="1"${mes >= act ? " disabled" : ""}>›</button></div>`;
+}
+
+function gfVResumen(mes, metas) {
+  const tasa = gfTasa();
+  const recs = gfRecActivos();
+  const pagRecMes = gfPagVivos().filter(p => p.tipo === "recurrente" && p.mes === mes).reduce((s, p) => s + (num(p.usd) || 0), 0);
+  const pagNomMes = typeof perPagosVivos === "function" ? perPagosVivos().filter(p => String(p.fecha || "").startsWith(mes)).reduce((s, p) => s + (num(p.usd) || 0), 0) : 0;
+  const pagadoMes = gfRed(pagRecMes + pagNomMes);
+  const pendMes = gfRed(Math.max(0, metas.gastoFijoMes - pagadoMes));
+  const impRecientes = gfPagVivos().filter(p => p.tipo === "imprevisto" && p.mes === mes).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6);
+
+  return gfBarraMesHTML(mes) + `
+    <div class="kpis k4">
+      <div class="kpi main"><small>Gasto fijo mensual</small><b>${fmt(metas.gastoFijoMes)}</b><span class="meta">Base fija: ${fmt(metas.baseFijaDia)}/día (${metas.diasMes} d)</span></div>
+      <div class="kpi"><small>Pagado este mes</small><b>${fmt(pagadoMes)}</b><span class="meta">Nómina ${fmt(pagNomMes)} · Fijos ${fmt(pagRecMes)}</span></div>
+      <div class="kpi"><small>Pendiente del mes</small><b${pendMes > 0.01 ? ` class="low"` : ""}>${fmt(pendMes)}</b><span class="meta">${gfAlertasCount() ? `${gfAlertasCount()} por vencer/vencido` : "Al día"}</span></div>
+      <div class="kpi"><small>Imprevistos del mes</small><b>${fmt(metas.imprevistosMes)}</b><span class="meta">Incl. operativos Cierre</span></div>
+    </div>
+    <section class="card gfMetasCard">
+      <div class="oh"><h3>Lo mínimo para vivir hoy (según estos gastos)</h3><button type="button" class="btn ghost" data-gf="verReportes">Ver Reportes ↗</button></div>
+      <div class="kpis k3">
+        <div class="kpi"><small>Mínimo subsistir (0 $ gan.)</small><b>${fmt(metas.metaMinDia)}/día</b><span class="meta">${fmt(metas.ventaMinMes)}/mes</span></div>
+        <div class="kpi"><small>Meta con ganancia (+${fmt(metas.gananciaMetaUsd)})</small><b class="okTxt">${fmt(metas.metaGanDia)}/día</b><span class="meta">${fmt(metas.ventaGanMes)}/mes</span></div>
+        <div class="kpi"><small>Margen bruto usado</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}</span></div>
+      </div>
+    </section>
+    ${!gfRecVivos().length ? `<section class="card"><p>Todavía no has cargado los gastos recurrentes del local (alquiler, servicios, impuestos, renovaciones). Puedes cargar una plantilla base en un toque y luego editar los montos.</p>
+      <div class="acts"><button type="button" class="btn brand" data-gf="cargarBase">Cargar gastos base Pa'l Antojo</button></div></section>` : ""}
+    <div class="gfCols">
+      <section class="card">
+        <div class="oh"><h3>Estructura fija y recurrentes</h3><button type="button" class="btn ghost" data-gf="irVista" data-k="recurrentes">Gestionar</button></div>
+        <div class="tbl apilar"><table><thead><tr><th>Concepto</th><th>Frecuencia</th><th class="n">Al mes</th><th>Estado</th><th></th></tr></thead><tbody>
+          <tr><td class="tpri">Nómina del equipo (auto)<br><span class="meta">Calculado de sueldos activos × ${esc(String(gfCfg.factorNominaSem || 4.33))}</span></td>
+            <td data-l="Frecuencia"><span class="pill">Semanal</span></td>
+            <td class="n" data-l="Al mes">${fmt(metas.nominaMes)}</td>
+            <td data-l="Estado"><span class="pill g">Auto</span></td>
+            <td class="tact"><button type="button" class="btn ghost" data-gf="irVista" data-k="nomina">Nómina</button></td></tr>
+          ${recs.map(r => {
+            const est = gfEstadoRecMes(r, mes);
+            const freqTxt = (GF_FREQS.find(x => x[0] === r.freq) || ["", r.freq])[1];
+            const alMes = r.freq === "pct_venta" ? `${num(r.monto)}% ventas` : fmt(gfRecMensualUsd(r, tasa));
+            return `<tr><td class="tpri">${esc(r.n)}<br><span class="meta">${esc(r.cat)}</span></td>
+              <td data-l="Frecuencia"><span class="pill">${esc(freqTxt)}</span></td>
+              <td class="n" data-l="Al mes">${alMes}</td>
+              <td data-l="Estado"><span class="pill ${est.cls}">${esc(est.txt)}</span></td>
+              <td class="tact">${r.freq === "pct_venta" ? "" : `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">Pagar</button>`}</td></tr>`;
+          }).join("")}
+        </tbody></table></div>
+      </section>
+      <section class="card">
+        <div class="oh"><h3>Imprevistos del mes</h3><button type="button" class="btn ghost" data-gf="nuevoImp">+ Anotar</button></div>
+        ${impRecientes.length ? impRecientes.map(p => `<div class="mov">
+          <div><b>${esc(p.n)}</b><br><span class="meta">${esc(p.fecha)} · ${esc(p.forma)}${p.gastoId ? " · En Cierre" : ""}</span></div>
+          <div class="mq"><span>${fmt(p.usd)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
+        </div>`).join("") : `<p class="note">Sin imprevistos cargados en ${esc(gfMesNombre(mes))}.</p>`}
+        <p class="hint">Todo lo cargado aquí alimenta tus metas reales en <b>Reportes</b> sin duplicar los egresos en Cierre.</p>
+      </section>
+    </div>`;
+}
+
+function gfVRecurrentes(mes) {
+  const tasa = gfTasa();
+  const todos = gfRecVivos().sort((a, b) => (a.activo === false) - (b.activo === false) || a.cat.localeCompare(b.cat) || a.n.localeCompare(b.n));
+  return `
+    <div class="acts">
+      <button type="button" class="btn brand" data-gf="nuevoRec">+ Agregar pago recurrente</button>
+      ${!todos.length ? `<button type="button" class="btn ghost" data-gf="cargarBase">Cargar gastos base Pa'l Antojo</button>` : ""}
+    </div>
+    ${todos.length ? `<div class="pila">${GF_CATS.map(cat => {
+      const sub = todos.filter(r => r.cat === cat);
+      if (!sub.length) return "";
+      return `<section class="card"><h3>${esc(cat)}</h3><div class="pila" style="gap:8px">${sub.map(r => {
+        const est = gfEstadoRecMes(r, mes);
+        const freqTxt = (GF_FREQS.find(x => x[0] === r.freq) || ["", r.freq])[1];
+        const mTxt = r.freq === "pct_venta" ? `${num(r.monto)}% sobre ventas` : `${r.mon === "Bs" ? fbs(r.monto) : fmt(r.monto)} (${freqTxt} · ${fmt(gfRecMensualUsd(r, tasa))}/mes)`;
+        return `<div class="mov${r.activo === false ? " fuera" : ""}">
+          <div><b>${esc(r.n)}</b> <span class="pill ${est.cls}">${esc(est.txt)}</span><br>
+            <span class="meta">${esc(mTxt)}${r.nota ? ` · ${esc(r.nota)}` : ""}</span></div>
+          <div class="acts">
+            ${r.freq !== "pct_venta" && r.activo !== false ? `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">Pagar</button>` : ""}
+            <button type="button" class="btn ghost" data-gf="editarRec" data-id="${esc(r.id)}">Editar</button>
+            <button type="button" class="btn ghost" data-gf="toggleRec" data-id="${esc(r.id)}">${r.activo === false ? "Activar" : "Pausar"}</button>
+            <button type="button" class="x" data-gf="borrarRec" data-id="${esc(r.id)}">× Quitar</button>
+          </div>
+        </div>`;
+      }).join("")}</div></section>`;
+    }).join("")}</div>` : `<section class="card"><p>Sin pagos recurrentes cargados todavía.</p></section>`}`;
+}
+
+function gfVImprevistos(mes) {
+  const lista = gfPagVivos().filter(p => p.tipo === "imprevisto" && p.mes === mes).sort((a, b) => (b.t || 0) - (a.t || 0));
+  const tot = gfRed(lista.reduce((s, p) => s + (num(p.usd) || 0), 0));
+  return gfBarraMesHTML(mes) + `
+    <div class="acts"><button type="button" class="btn brand" data-gf="nuevoImp">+ Registrar gasto imprevisto</button></div>
+    <section class="card">
+      <div class="oh"><h3>Imprevistos de ${esc(gfMesNombre(mes))} (${lista.length})</h3><b>${fmt(tot)}</b></div>
+      ${lista.length ? lista.map(p => `<div class="mov">
+        <div><b>${esc(p.n)}</b> · <span class="meta">${esc(p.cat)}</span><br>
+          <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.ref ? ` · ref. ${esc(p.ref)}` : ""}${p.gastoId ? " · En Cierre" : ""}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}</span></div>
+        <div class="mq"><span>${fmt(p.usd)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}
+          <button type="button" class="x" style="padding:4px 0;font-size:.9rem" data-gf="anularPag" data-id="${esc(p.id)}">Anular</button></div>
+      </div>`).join("") : `<p class="note">No hay imprevistos en este mes.</p>`}
+    </section>`;
+}
+
+function gfVHistorial(mes) {
+  const rows = [];
+  if (gfHistFiltro === "todos" || gfHistFiltro === "recurrente" || gfHistFiltro === "imprevisto") {
+    Object.values(gfPag).filter(p => p && String(p.mes || p.fecha || "").startsWith(mes)).forEach(p => {
+      if (gfHistFiltro === "todos" || p.tipo === gfHistFiltro) rows.push({ src: "gf", t: p.t || 0, p });
+    });
+  }
+  if ((gfHistFiltro === "todos" || gfHistFiltro === "nomina") && typeof perPag !== "undefined") {
+    Object.values(perPag).filter(p => p && String(p.fecha || "").startsWith(mes)).forEach(p => {
+      rows.push({ src: "per", t: p.t || 0, p });
+    });
+  }
+  rows.sort((a, b) => b.t - a.t);
+  return gfBarraMesHTML(mes) + `
+    <div class="chips seg">${[["todos", "Todos"], ["recurrente", "Recurrentes"], ["imprevisto", "Imprevistos"], ["nomina", "Nómina"]].map(([k, l]) =>
+      `<button type="button" data-gf="histF" data-k="${k}"${gfHistFiltro === k ? ` aria-pressed="true"` : ""}>${l}</button>`).join("")}</div>
+    <section class="card">${rows.length ? rows.map(r => {
+      const p = r.p;
+      if (r.src === "per") {
+        const e = typeof perEmp === "function" ? perEmp(p.emp) : null;
+        return `<div class="mov${p.anulado ? " fuera" : ""}">
+          <div><b>Nómina · ${esc(p.tipo)}</b> · ${esc(e ? e.n : "Empleado")}<br>
+            <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.anulado && p.motivo ? `<br>Anulado: ${esc(p.motivo)}` : ""}</span></div>
+          <div class="mq"><span>${fmt(p.usd || 0)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}${p.anulado ? `<span class="meta">Anulado</span>` : `<span class="meta">Anular en Nómina</span>`}</div>
+        </div>`;
+      }
+      return `<div class="mov${p.anulado ? " fuera" : ""}">
+        <div><b>${esc(p.tipo === "imprevisto" ? "Imprevisto" : "Recurrente")} · ${esc(p.n)}</b><br>
+          <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.ref ? ` · ref. ${esc(p.ref)}` : ""}${p.gastoId ? " · En Cierre" : ""}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}${p.anulado && p.motivo ? `<br>Anulado: ${esc(p.motivo)}` : ""}</span></div>
+        <div class="mq"><span>${fmt(p.usd || 0)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}${p.anulado ? `<span class="meta">Anulado</span>` : `<button type="button" class="x" style="padding:4px 0;font-size:.9rem" data-gf="anularPag" data-id="${esc(p.id)}">Anular</button>`}</div>
+      </div>`;
+    }).join("") : `<p class="note">Sin movimientos en ${esc(gfMesNombre(mes))}.</p>`}</section>`;
+}
+
+function pGastosNomina() {
+  if (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin()) {
+    return `<section class="card"><p>Solo Administración y Encargado pueden ver Gastos y Nómina.</p></section>`;
+  }
+  const mes = gfMesActual();
+  const metas = gfCalcularMetas(null, mes);
+  const vistas = [["resumen", "Resumen"], ["nomina", "Nómina"], ["recurrentes", "Recurrentes"], ["imprevistos", "Imprevistos"], ["historial", "Historial"]];
+  if (!vistas.some(v => v[0] === gfVista)) gfVista = "resumen";
+
+  const head = `<div class="gfHead">
+    <div class="gfRol"><span class="pill">Gestión: Admin / Encargado</span>${gfAlertasCount() ? `<span class="pill r">${gfAlertasCount()} por vencer/vencido</span>` : ""}</div>
+    <div class="acts">
+      <button type="button" class="btn brand" data-gf="nuevoImp">+ Gasto imprevisto</button>
+      <button type="button" class="btn ghost" data-gf="nuevoRec">+ Pago recurrente</button>
+      <button type="button" class="btn ghost" data-gf="toggleCfg">⚙ Metas</button>
+    </div>
+  </div>
+  <div class="chips seg">${vistas.map(([k, l]) => `<button type="button" data-gf="vista" data-k="${k}"${gfVista === k ? ` aria-pressed="true"` : ""}>${l}</button>`).join("")}</div>`;
+
+  const modals = gfPanelCfgHTML(metas) + gfFormPagoHTML() + gfFormRecHTML() + gfFormImpHTML();
+  let cuerpo = "";
+  if (gfVista === "nomina") cuerpo = typeof pPersonal === "function" ? pPersonal() : "";
+  else if (gfVista === "recurrentes") cuerpo = gfVRecurrentes(mes);
+  else if (gfVista === "imprevistos") cuerpo = gfVImprevistos(mes);
+  else if (gfVista === "historial") cuerpo = gfVHistorial(mes);
+  else cuerpo = gfVResumen(mes, metas);
+
+  return head + modals + cuerpo;
+}
+
+// ---------- eventos ----------
+document.addEventListener("click", e => {
+  const b = e.target.closest("#main [data-gf]");
+  if (!b || typeof tab === "undefined" || tab !== "personal") return;
+  const a = b.dataset.gf, k = b.dataset.k, id = b.dataset.id;
+  if (a === "vista" || a === "irVista") { gfVista = k; LS.set("pa.gfVista", k); pintar(); return; }
+  if (a === "mes") { gfMes = gfMesMas(gfMesActual(), +k); LS.set("pa.gfMes", gfMes); pintar(); return; }
+  if (a === "histF") { gfHistFiltro = k; LS.set("pa.gfHistFiltro", k); pintar(); return; }
+  if (a === "verReportes") { if (tabPermitida("reportes")) { tab = "reportes"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); } return; }
+  if (a === "toggleCfg" || a === "cerrarCfg") { gfShowCfg = a === "toggleCfg" ? !gfShowCfg : false; pintar(); return; }
+  if (a === "cargarBase") { gfCargarBase(); pintar(); return; }
+  if (a === "nuevoRec") {
+    gfRecForm = { id: "", n: "", cat: GF_CATS[0], freq: "mensual", monto: "", mon: "$", diaVenc: "1", nota: "", activo: true };
+    gfPagar = null; gfImpForm = null; pintar(); $("#gfRecCard input[data-gfr='n']")?.focus(); return;
+  }
+  if (a === "editarRec") {
+    const r = gfRec[id]; if (!r) return;
+    gfRecForm = { ...r }; gfPagar = null; gfImpForm = null; pintar(); $("#gfRecCard input[data-gfr='n']")?.focus(); return;
+  }
+  if (a === "cancelarRec") { gfRecForm = null; pintar(); return; }
+  if (a === "guardarRec") { gfGuardarRecForm(); pintar(); return; }
+  if (a === "toggleRec") { const r = gfRec[id]; if (r) { r.activo = r.activo === false; gfTocar("gf:rec:" + id); pintar(); } return; }
+  if (a === "borrarRec") {
+    const r = gfRec[id];
+    if (r && confirm(`¿Quitar "${r.n}" de los recurrentes?`)) { r.borrado = true; gfTocar("gf:rec:" + id); pintar(); }
+    return;
+  }
+  if (a === "pagarRec") {
+    const r = gfRec[id]; if (!r) return;
+    gfPagar = { recId: r.id, n: r.n, cat: r.cat, monto: String(r.monto || ""), mon: r.mon === "Bs" ? "Bs" : "$", forma: r.mon === "Bs" ? "Pago móvil" : "Efectivo $", ref: "", banco: "", nota: "", gasto: true };
+    gfRecForm = null; gfImpForm = null; pintar(); $("#gfPagarCard input[data-gfp='monto']")?.focus(); return;
+  }
+  if (a === "cancelarPago") { gfPagar = null; pintar(); return; }
+  if (a === "confirmarPago") { if (gfPagar && gfEjecutarPago(gfPagar, "recurrente")) { gfPagar = null; pintar(); } return; }
+  if (a === "nuevoImp") {
+    gfImpForm = { n: "", cat: "Mantenimiento / Reparación", monto: "", mon: "$", forma: "Efectivo $", ref: "", banco: "", nota: "", gasto: true };
+    gfPagar = null; gfRecForm = null; pintar(); $("#gfImpCard input[data-gfi='n']")?.focus(); return;
+  }
+  if (a === "cancelarImp") { gfImpForm = null; pintar(); return; }
+  if (a === "guardarImp") {
+    if (gfImpForm && !String(gfImpForm.n || "").trim()) { toast("Escribe qué fue el gasto."); return; }
+    if (gfImpForm && gfEjecutarPago(gfImpForm, "imprevisto")) { gfImpForm = null; pintar(); }
+    return;
+  }
+  if (a === "anularPag") { gfAnularPago(id); pintar(); return; }
+});
+
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (!el.closest || !el.closest("#main") || typeof tab === "undefined" || tab !== "personal") return;
+  if (el.dataset.gfc) {
+    const k = el.dataset.gfc;
+    gfCfg[k] = k === "margenModo" ? el.value : Math.max(0, num(el.value));
+    gfTocar("gf:cfg", true);
+    if (k === "margenModo") pintar();
+    return;
+  }
+  if (el.dataset.gfr && gfRecForm) {
+    const k = el.dataset.gfr;
+    gfRecForm[k] = el.value;
+    if (k === "freq") { if (el.value === "pct_venta") gfRecForm.mon = "%"; else if (gfRecForm.mon === "%") gfRecForm.mon = "$"; pintar(); }
+    return;
+  }
+  if (el.dataset.gfp && gfPagar) {
+    const k = el.dataset.gfp;
+    gfPagar[k] = el.type === "checkbox" ? el.checked : el.value;
+    if (k === "forma") { if (el.value === "Efectivo $") gfPagar.mon = "$"; pintar(); return; }
+    if (k === "mon") { pintar(); return; }
+    if (k === "monto") {
+      const p = $("#gfPagEquiv"), t = gfTasa(), m = num(el.value), usd = gfUsdDe(m, gfPagar.mon, t), bs = gfPagar.mon === "Bs" ? m : m * t;
+      if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (gfPagar.mon === "Bs" || gfPagar.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
+    }
+    return;
+  }
+  if (el.dataset.gfi && gfImpForm) {
+    const k = el.dataset.gfi;
+    gfImpForm[k] = el.type === "checkbox" ? el.checked : el.value;
+    if (k === "forma") { if (el.value === "Efectivo $") gfImpForm.mon = "$"; pintar(); return; }
+    if (k === "mon") { pintar(); return; }
+    if (k === "monto") {
+      const p = $("#gfImpEquiv"), t = gfTasa(), m = num(el.value), usd = gfUsdDe(m, gfImpForm.mon, t), bs = gfImpForm.mon === "Bs" ? m : m * t;
+      if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (gfImpForm.mon === "Bs" || gfImpForm.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
+    }
+  }
+});
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.matches && el.matches("#main select[data-gfc], #main select[data-gfr], #main select[data-gfp], #main select[data-gfi]")) {
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+});
+
+// Estilos propios del módulo
+document.head.insertAdjacentHTML("beforeend", `<style>
+.gfHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gfRol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gfCols { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .gfCols { grid-template-columns: 1.5fr 1fr; } }
+.pill.b { background: rgba(59, 130, 246, .14); color: #1d4ed8; }
+.pill.off { background: var(--line); color: var(--muted); }
+.okTxt { color: var(--ok); }
+.gfTerm { display: grid; gap: 10px; }
+.gfBarWrap { display: grid; gap: 6px; }
+.gfBarTrack { position: relative; display: grid; grid-template-columns: 38fr 28fr 34fr; height: 22px; border-radius: 999px; overflow: hidden; background: var(--line); font-size: .72rem; font-weight: 800; color: #fff; }
+.gfZ1 { background: #dc2626; display: grid; place-items: center; }
+.gfZ2 { background: #d97706; display: grid; place-items: center; }
+.gfZ3 { background: #16a34a; display: grid; place-items: center; }
+.gfPin { position: relative; height: 18px; }
+.gfPin b { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: .78rem; background: var(--fg); color: var(--surface); padding: 2px 8px; border-radius: 999px; }
+.gfPnlTotal { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; font: 700 1rem var(--display); margin-top: 6px; }
+.gfPnlTotal.pos { background: rgba(22, 163, 74, .14); color: #15803d; }
+.gfPnlTotal.neg { background: rgba(220, 38, 38, .12); color: #b91c1c; }
+@media (prefers-color-scheme: dark) {
+  .pill.b { color: #93c5fd; }
+  .gfPnlTotal.pos { color: #4ade80; }
+  .gfPnlTotal.neg { color: #f87171; }
+}
+</style>`);

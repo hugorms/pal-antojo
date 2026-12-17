@@ -88,7 +88,7 @@ function perDato(id) {
 });
 
 // ---------- pantallas ----------
-const perSoloTurnos = () => typeof esAdmin === "function" && !esAdmin();
+const perSoloTurnos = () => typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
 let perTurnosIntentado = false, perTurnosErr = "";
 async function perCargarTurnos(forzar) {
   if (!perSoloTurnos() || !navigator.onLine) return;
