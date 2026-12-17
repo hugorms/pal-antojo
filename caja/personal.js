@@ -200,9 +200,9 @@ function perVTurnos() {
 function perVPagos() {
   const lista = Object.values(perPag).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 80);
   if (!lista.length) return `<p class="empty">Todavía no hay pagos. Se anotan desde Semana con el botón Pagar.</p>`;
-  return `<section class="card"><div>${lista.map(p => { const e = perEmp(p.emp); return `<div class="mov${p.anulado ? " fuera" : ""}">
-      <div><b>${esc(p.tipo)}</b> · ${esc(e ? e.n : "?")}<br><span class="meta">${esc(perDiaCorto(p.fecha))}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}${p.anulado && p.motivo ? `<br>Anulado: ${esc(p.motivo)}` : ""}</span></div>
-      <div class="mq"><span>${fmt(p.usd || 0)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}${p.anulado ? `<span class="meta">Anulado</span>` : `<button class="x" style="padding:4px 0;font-size:.9rem" data-ps="anular" data-k="${p.id}" data-ayuda="Anula este pago. Queda escrito con el motivo.">Anular</button>`}</div></div>`; }).join("")}</div></section>`;
+  return `<section class="card"><div>${lista.map(p => { const e = perEmp(p.emp); return `<div class="mov${p.anulado ? " fuera" : ""}" style="padding:11px 0">
+      <div><span class="pill">${esc(p.tipo)}</span>${p.anulado ? ` <span class="pill r">Anulado</span>` : ""} <b>${esc(e ? e.n : "?")}</b><br><span class="meta">${esc(perDiaCorto(p.fecha))}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}${p.anulado && p.motivo ? `<br>Anulado: ${esc(p.motivo)}` : ""}</span></div>
+      <div class="mq"><span>${fmt(p.usd || 0)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}${p.anulado ? "" : `<button class="x" style="padding:4px 0;font-size:.9rem" data-ps="anular" data-k="${p.id}" data-ayuda="Anula este pago. Queda escrito con el motivo.">Anular</button>`}</div></div>`; }).join("")}</div></section>`;
 }
 function perVEmpleados() {
   const fila = (e, k) => `<div class="card pemp${e.activo === false ? " fuera" : ""}">
@@ -326,11 +326,11 @@ document.addEventListener("change", e => { const el = e.target; if (el.matches &
 
 // Estilos propios del módulo
 document.head.insertAdjacentHTML("beforeend", `<style>
-.psembar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.psembar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 6px 8px; }
 .psembar > div { display: grid; text-align: center; } .psembar b { font: 700 1.05rem var(--display); }
-.psembar .btn { padding: 8px 16px; font-size: 1.1rem; }
+.psembar .btn { min-width: 42px; min-height: 40px; padding: 6px 12px; font-size: 1.1rem; }
 .psem { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.psem button { display: grid; gap: 0; justify-items: center; border: 0; border-radius: 12px; padding: 6px 2px; background: var(--line); color: var(--fg); font: 700 .75rem var(--body); cursor: pointer; }
+.psem button { display: grid; gap: 0; justify-items: center; min-height: 52px; touch-action: manipulation; border: 0; border-radius: 12px; padding: 6px 2px; background: var(--line); color: var(--fg); font: 700 .75rem var(--body); cursor: pointer; }
 .psem button b { font: 700 1.1rem var(--display); } .psem button small { color: var(--muted); font-size: .72rem; }
 .psem button[aria-pressed="true"] { background: var(--fg); color: var(--surface); } .psem button[aria-pressed="true"] small { color: inherit; opacity: .8; }
 .psem button:disabled { opacity: .35; cursor: default; }

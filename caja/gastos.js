@@ -550,6 +550,11 @@ function gfVResumen(mes, metas) {
   const impRecientes = gfPagVivos().filter(p => p.tipo === "imprevisto" && p.mes === mes).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6);
 
   return gfBarraMesHTML(mes) + `
+    <div class="gfQuickActs">
+      <button type="button" class="btn brand" data-gf="nuevoImp">+ Gasto imprevisto</button>
+      <button type="button" class="btn ghost" data-gf="nuevoRec">+ Pago recurrente</button>
+      <button type="button" class="btn ghost" data-gf="toggleCfg">⚙ Metas</button>
+    </div>
     <div class="kpis k4">
       <div class="kpi main"><small>Gasto fijo mensual</small><b>${fmt(metas.gastoFijoMes)}</b><span class="meta">Base fija: ${fmt(metas.baseFijaDia)}/día (${metas.diasMes} d)</span></div>
       <div class="kpi"><small>Pagado este mes</small><b>${fmt(pagadoMes)}</b><span class="meta">Nómina ${fmt(pagNomMes)} · Fijos ${fmt(pagRecMes)}</span></div>
@@ -557,7 +562,7 @@ function gfVResumen(mes, metas) {
       <div class="kpi"><small>Imprevistos del mes</small><b>${fmt(metas.imprevistosMes)}</b><span class="meta">Incl. operativos Cierre</span></div>
     </div>
     <section class="card gfMetasCard">
-      <div class="oh"><h3>Lo mínimo para vivir hoy (según estos gastos)</h3><button type="button" class="btn ghost" data-gf="verReportes">Ver Reportes ↗</button></div>
+      <div class="oh"><h3>Lo mínimo para vivir hoy</h3><button type="button" class="btn ghost" data-gf="verReportes">Ver Reportes ↗</button></div>
       <div class="kpis k3">
         <div class="kpi"><small>Mínimo subsistir (0 $ gan.)</small><b>${fmt(metas.metaMinDia)}/día</b><span class="meta">${fmt(metas.ventaMinMes)}/mes</span></div>
         <div class="kpi"><small>Meta con ganancia (+${fmt(metas.gananciaMetaUsd)})</small><b class="okTxt">${fmt(metas.metaGanDia)}/día</b><span class="meta">${fmt(metas.ventaGanMes)}/mes</span></div>
@@ -569,31 +574,46 @@ function gfVResumen(mes, metas) {
     <div class="gfCols">
       <section class="card">
         <div class="oh"><h3>Estructura fija y recurrentes</h3><button type="button" class="btn ghost" data-gf="irVista" data-k="recurrentes">Gestionar</button></div>
-        <div class="tbl apilar"><table><thead><tr><th>Concepto</th><th>Frecuencia</th><th class="n">Al mes</th><th>Estado</th><th></th></tr></thead><tbody>
-          <tr><td class="tpri">Nómina del equipo (auto)<br><span class="meta">Calculado de sueldos activos × ${esc(String(gfCfg.factorNominaSem || 4.33))}</span></td>
-            <td data-l="Frecuencia"><span class="pill">Semanal</span></td>
-            <td class="n" data-l="Al mes">${fmt(metas.nominaMes)}</td>
-            <td data-l="Estado"><span class="pill g">Auto</span></td>
-            <td class="tact"><button type="button" class="btn ghost" data-gf="irVista" data-k="nomina">Nómina</button></td></tr>
+        <div class="gfLista">
+          <div class="gfItem">
+            <div class="gfItemTop">
+              <div class="gfItemMain">
+                <div class="gfItemTit"><b>Nómina del equipo</b><span class="pill g">Auto</span></div>
+                <span class="meta">Semanal · sueldos activos × ${esc(String(gfCfg.factorNominaSem || 4.33))}</span>
+              </div>
+              <div class="gfItemVal"><b>${fmt(metas.nominaMes)}</b><span class="meta">al mes</span></div>
+            </div>
+            <div class="acts gfItemActs"><button type="button" class="btn ghost" data-gf="irVista" data-k="nomina">Ir a Nómina</button></div>
+          </div>
           ${recs.map(r => {
             const est = gfEstadoRecMes(r, mes);
             const yaPagado = est.txt === "Pagado ✓" || est.txt === "Pagado año ✓";
             const freqTxt = (GF_FREQS.find(x => x[0] === r.freq) || ["", r.freq])[1];
             const alMes = r.freq === "pct_venta" ? `${num(r.monto)}% ventas` : fmt(gfRecMensualUsd(r, tasa));
-            return `<tr><td class="tpri">${esc(r.n)}<br><span class="meta">${esc(r.cat)}</span></td>
-              <td data-l="Frecuencia"><span class="pill">${esc(freqTxt)}</span></td>
-              <td class="n" data-l="Al mes">${alMes}</td>
-              <td data-l="Estado"><span class="pill ${est.cls}">${esc(est.txt)}</span></td>
-              <td class="tact">${r.freq === "pct_venta" ? "" : `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">${yaPagado ? "+ Otro pago" : "Pagar"}</button>`}</td></tr>`;
+            return `<div class="gfItem">
+              <div class="gfItemTop">
+                <div class="gfItemMain">
+                  <div class="gfItemTit"><b>${esc(r.n)}</b><span class="pill ${est.cls}">${esc(est.txt)}</span></div>
+                  <span class="meta">${esc(r.cat)} · ${esc(freqTxt)}</span>
+                </div>
+                <div class="gfItemVal"><b>${alMes}</b>${r.freq === "pct_venta" ? "" : `<span class="meta">al mes</span>`}</div>
+              </div>
+              ${r.freq === "pct_venta" ? "" : `<div class="acts gfItemActs"><button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">${yaPagado ? "+ Otro pago" : "Pagar"}</button></div>`}
+            </div>`;
           }).join("")}
-        </tbody></table></div>
+        </div>
       </section>
       <section class="card">
         <div class="oh"><h3>Imprevistos del mes</h3><button type="button" class="btn ghost" data-gf="nuevoImp">+ Anotar</button></div>
-        ${impRecientes.length ? impRecientes.map(p => `<div class="mov">
-          <div><b>${esc(p.n)}</b><br><span class="meta">${esc(p.fecha)} · ${esc(p.forma)}${p.gastoId ? " · En Cierre" : ""}</span></div>
-          <div class="mq"><span>${fmt(p.usd)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
-        </div>`).join("") : `<p class="note">Sin imprevistos cargados en ${esc(gfMesNombre(mes))}.</p>`}
+        ${impRecientes.length ? `<div class="gfLista">${impRecientes.map(p => `<div class="gfItem">
+          <div class="gfItemTop">
+            <div class="gfItemMain">
+              <b>${esc(p.n)}</b>
+              <span class="meta">${esc(p.fecha)} · ${esc(p.forma)}${p.gastoId ? " · En Cierre" : ""}</span>
+            </div>
+            <div class="gfItemVal"><b>${fmt(p.usd)}</b>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
+          </div>
+        </div>`).join("")}</div>` : `<p class="note">Sin imprevistos cargados en ${esc(gfMesNombre(mes))}.</p>`}
         <p class="hint">Todo lo cargado aquí alimenta tus metas reales en <b>Reportes</b> sin duplicar los egresos en Cierre.</p>
       </section>
     </div>`;
@@ -603,22 +623,29 @@ function gfVRecurrentes(mes) {
   const tasa = gfTasa();
   const todos = gfRecVivos().sort((a, b) => (a.activo === false) - (b.activo === false) || a.cat.localeCompare(b.cat) || a.n.localeCompare(b.n));
   return `
-    <div class="acts">
+    <div class="gfQuickActs">
       <button type="button" class="btn brand" data-gf="nuevoRec">+ Agregar pago recurrente</button>
+      <button type="button" class="btn ghost" data-gf="toggleCfg">⚙ Metas</button>
       ${!todos.length ? `<button type="button" class="btn ghost" data-gf="cargarBase">Cargar gastos base Pa'l Antojo</button>` : ""}
     </div>
     ${todos.length ? `<div class="pila">${GF_CATS.map(cat => {
       const sub = todos.filter(r => r.cat === cat);
       if (!sub.length) return "";
-      return `<section class="card"><h3>${esc(cat)}</h3><div class="pila" style="gap:8px">${sub.map(r => {
+      return `<section class="card"><h3>${esc(cat)}</h3><div class="gfLista">${sub.map(r => {
         const est = gfEstadoRecMes(r, mes);
         const yaPagado = est.txt === "Pagado ✓" || est.txt === "Pagado año ✓";
         const freqTxt = (GF_FREQS.find(x => x[0] === r.freq) || ["", r.freq])[1];
-        const mTxt = r.freq === "pct_venta" ? `${num(r.monto)}% sobre ventas` : `${r.mon === "Bs" ? fbs(r.monto) : fmt(r.monto)} (${freqTxt} · ${fmt(gfRecMensualUsd(r, tasa))}/mes)`;
-        return `<div class="mov${r.activo === false ? " fuera" : ""}">
-          <div><b>${esc(r.n)}</b> <span class="pill ${est.cls}">${esc(est.txt)}</span><br>
-            <span class="meta">${esc(mTxt)}${r.nota ? ` · ${esc(r.nota)}` : ""}</span></div>
-          <div class="acts">
+        const mTxt = r.freq === "pct_venta" ? `${num(r.monto)}% sobre ventas` : `${r.mon === "Bs" ? fbs(r.monto) : fmt(r.monto)} · ${freqTxt}`;
+        const alMes = r.freq === "pct_venta" ? `${num(r.monto)}%` : fmt(gfRecMensualUsd(r, tasa));
+        return `<div class="gfItem${r.activo === false ? " fuera" : ""}">
+          <div class="gfItemTop">
+            <div class="gfItemMain">
+              <div class="gfItemTit"><b>${esc(r.n)}</b><span class="pill ${est.cls}">${esc(est.txt)}</span></div>
+              <span class="meta">${esc(mTxt)}${r.nota ? ` · ${esc(r.nota)}` : ""}</span>
+            </div>
+            <div class="gfItemVal"><b>${alMes}</b>${r.freq === "pct_venta" ? "" : `<span class="meta">/mes</span>`}</div>
+          </div>
+          <div class="acts gfItemActs">
             ${r.freq !== "pct_venta" && r.activo !== false ? `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">${yaPagado ? "+ Otro pago" : "Pagar"}</button>` : ""}
             <button type="button" class="btn ghost" data-gf="editarRec" data-id="${esc(r.id)}">Editar</button>
             <button type="button" class="btn ghost" data-gf="toggleRec" data-id="${esc(r.id)}">${r.activo === false ? "Activar" : "Pausar"}</button>
@@ -633,15 +660,19 @@ function gfVImprevistos(mes) {
   const lista = gfPagVivos().filter(p => p.tipo === "imprevisto" && p.mes === mes).sort((a, b) => (b.t || 0) - (a.t || 0));
   const tot = gfRed(lista.reduce((s, p) => s + (num(p.usd) || 0), 0));
   return gfBarraMesHTML(mes) + `
-    <div class="acts"><button type="button" class="btn brand" data-gf="nuevoImp">+ Registrar gasto imprevisto</button></div>
+    <div class="gfQuickActs"><button type="button" class="btn brand" data-gf="nuevoImp">+ Registrar gasto imprevisto</button></div>
     <section class="card">
       <div class="oh"><h3>Imprevistos de ${esc(gfMesNombre(mes))} (${lista.length})</h3><b>${fmt(tot)}</b></div>
-      ${lista.length ? lista.map(p => `<div class="mov">
-        <div><b>${esc(p.n)}</b> · <span class="meta">${esc(p.cat)}</span><br>
-          <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.ref ? ` · ref. ${esc(p.ref)}` : ""}${p.gastoId ? " · En Cierre" : ""}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}</span></div>
-        <div class="mq"><span>${fmt(p.usd)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}
-          <button type="button" class="x" style="padding:4px 0;font-size:.9rem" data-gf="anularPag" data-id="${esc(p.id)}">Anular</button></div>
-      </div>`).join("") : `<p class="note">No hay imprevistos en este mes.</p>`}
+      ${lista.length ? `<div class="gfLista">${lista.map(p => `<div class="gfItem">
+        <div class="gfItemTop">
+          <div class="gfItemMain">
+            <div class="gfItemTit"><b>${esc(p.n)}</b><span class="pill">${esc(p.cat)}</span></div>
+            <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.ref ? ` · ref. ${esc(p.ref)}` : ""}${p.gastoId ? " · En Cierre" : ""}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}</span>
+          </div>
+          <div class="gfItemVal"><b>${fmt(p.usd)}</b>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
+        </div>
+        <div class="acts gfItemActs"><button type="button" class="x" data-gf="anularPag" data-id="${esc(p.id)}">Anular</button></div>
+      </div>`).join("")}</div>` : `<p class="note">No hay imprevistos en este mes.</p>`}
     </section>`;
 }
 
@@ -661,22 +692,33 @@ function gfVHistorial(mes) {
   return gfBarraMesHTML(mes) + `
     <div class="chips seg">${[["todos", "Todos"], ["recurrente", "Recurrentes"], ["imprevisto", "Imprevistos"], ["nomina", "Nómina"]].map(([k, l]) =>
       `<button type="button" data-gf="histF" data-k="${k}"${gfHistFiltro === k ? ` aria-pressed="true"` : ""}>${l}</button>`).join("")}</div>
-    <section class="card">${rows.length ? rows.map(r => {
+    <section class="card">${rows.length ? `<div class="gfLista">${rows.map(r => {
       const p = r.p;
       if (r.src === "per") {
         const e = typeof perEmp === "function" ? perEmp(p.emp) : null;
-        return `<div class="mov${p.anulado ? " fuera" : ""}">
-          <div><b>Nómina · ${esc(p.tipo)}</b> · ${esc(e ? e.n : "Empleado")}<br>
-            <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.anulado && p.motivo ? `<br>Anulado: ${esc(p.motivo)}` : ""}</span></div>
-          <div class="mq"><span>${fmt(p.usd || 0)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}${p.anulado ? `<span class="meta">Anulado</span>` : `<span class="meta">Anular en Nómina</span>`}</div>
+        return `<div class="gfItem${p.anulado ? " fuera" : ""}">
+          <div class="gfItemTop">
+            <div class="gfItemMain">
+              <div class="gfItemTit"><span class="pill b">Nómina · ${esc(p.tipo)}</span><b>${esc(e ? e.n : "Empleado")}</b>${p.anulado ? `<span class="pill r">Anulado</span>` : ""}</div>
+              <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.anulado && p.motivo ? ` · Anulado: ${esc(p.motivo)}` : ""}</span>
+            </div>
+            <div class="gfItemVal"><b>${fmt(p.usd || 0)}</b>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
+          </div>
+          ${p.anulado ? "" : `<div class="acts gfItemActs"><span class="meta">Se anula desde Nómina › Pagos</span></div>`}
         </div>`;
       }
-      return `<div class="mov${p.anulado ? " fuera" : ""}">
-        <div><b>${esc(p.tipo === "imprevisto" ? "Imprevisto" : "Recurrente")} · ${esc(p.n)}</b><br>
-          <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.ref ? ` · ref. ${esc(p.ref)}` : ""}${p.gastoId ? " · En Cierre" : ""}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}${p.anulado && p.motivo ? `<br>Anulado: ${esc(p.motivo)}` : ""}</span></div>
-        <div class="mq"><span>${fmt(p.usd || 0)}</span>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}${p.anulado ? `<span class="meta">Anulado</span>` : `<button type="button" class="x" style="padding:4px 0;font-size:.9rem" data-gf="anularPag" data-id="${esc(p.id)}">Anular</button>`}</div>
+      const esImp = p.tipo === "imprevisto";
+      return `<div class="gfItem${p.anulado ? " fuera" : ""}">
+        <div class="gfItemTop">
+          <div class="gfItemMain">
+            <div class="gfItemTit"><span class="pill ${esImp ? "" : "w"}">${esImp ? "Imprevisto" : "Recurrente"}</span><b>${esc(p.n)}</b>${p.anulado ? `<span class="pill r">Anulado</span>` : ""}</div>
+            <span class="meta">${esc(p.fecha)}, ${esc(h12(p.hora))} · ${esc(p.forma)}${p.ref ? ` · ref. ${esc(p.ref)}` : ""}${p.gastoId ? " · En Cierre" : ""}${p.nota ? ` · ${esc(p.nota)}` : ""}${p.quien ? ` · ${esc(p.quien)}` : ""}${p.anulado && p.motivo ? ` · Anulado: ${esc(p.motivo)}` : ""}</span>
+          </div>
+          <div class="gfItemVal"><b>${fmt(p.usd || 0)}</b>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
+        </div>
+        ${p.anulado ? "" : `<div class="acts gfItemActs"><button type="button" class="x" data-gf="anularPag" data-id="${esc(p.id)}">Anular</button></div>`}
       </div>`;
-    }).join("") : `<p class="note">Sin movimientos en ${esc(gfMesNombre(mes))}.</p>`}</section>`;
+    }).join("")}</div>` : `<p class="note">Sin movimientos en ${esc(gfMesNombre(mes))}.</p>`}</section>`;
 }
 
 function pGastosNomina() {
@@ -687,16 +729,10 @@ function pGastosNomina() {
   const metas = gfCalcularMetas(null, mes);
   const vistas = [["resumen", "Resumen"], ["nomina", "Nómina"], ["recurrentes", "Recurrentes"], ["imprevistos", "Imprevistos"], ["historial", "Historial"]];
   if (!vistas.some(v => v[0] === gfVista)) gfVista = "resumen";
+  const alertas = gfAlertasCount();
 
-  const head = `<div class="gfHead">
-    <div class="gfRol"><span class="pill">Gestión: Admin / Encargado</span>${gfAlertasCount() ? `<span class="pill r">${gfAlertasCount()} por vencer/vencido</span>` : ""}</div>
-    <div class="acts">
-      <button type="button" class="btn brand" data-gf="nuevoImp">+ Gasto imprevisto</button>
-      <button type="button" class="btn ghost" data-gf="nuevoRec">+ Pago recurrente</button>
-      <button type="button" class="btn ghost" data-gf="toggleCfg">⚙ Metas</button>
-    </div>
-  </div>
-  <div class="chips seg">${vistas.map(([k, l]) => `<button type="button" data-gf="vista" data-k="${k}"${gfVista === k ? ` aria-pressed="true"` : ""}>${l}</button>`).join("")}</div>`;
+  const head = `<nav class="moduloMenu gfMenu" aria-label="Secciones de Gastos y Nómina">${vistas.map(([k, l]) =>
+    `<button type="button" data-gf="vista" data-k="${k}" aria-current="${gfVista === k ? "page" : "false"}">${l}${k === "recurrentes" && alertas ? `<span class="badge red">${alertas}</span>` : ""}</button>`).join("")}</nav>`;
 
   const modals = gfPanelCfgHTML(metas) + gfFormPagoHTML() + gfFormRecHTML() + gfFormImpHTML();
   let cuerpo = "";
@@ -819,11 +855,26 @@ document.addEventListener("change", e => {
 
 // Estilos propios del módulo
 document.head.insertAdjacentHTML("beforeend", `<style>
-.gfHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.gfRol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gfMenu { width: 100%; max-width: none; padding: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 2px; }
+.gfMenu::-webkit-scrollbar { display: none; }
+.gfMenu button { flex: 1 0 auto; white-space: nowrap; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.gfQuickActs { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 520px) { .gfQuickActs .btn { flex: 1 1 auto; } }
 .gfCols { display: grid; gap: 12px; grid-template-columns: 1fr; }
 .gfCols > * { min-width: 0; }
 @media (min-width: 900px) { .gfCols { grid-template-columns: 1.5fr 1fr; } }
+.gfLista { display: grid; gap: 0; }
+.gfItem { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
+.gfItem:first-child { border-top: 0; padding-top: 4px; }
+.gfItem:last-child { padding-bottom: 2px; }
+.gfItemTop { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; }
+.gfItemMain { min-width: 0; display: grid; gap: 3px; }
+.gfItemTit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gfItemMain b { overflow-wrap: anywhere; }
+.gfItemVal { text-align: right; display: grid; gap: 2px; justify-items: end; font-variant-numeric: tabular-nums; }
+.gfItemVal b { font: 700 1.02rem var(--display); white-space: nowrap; }
+.gfItemActs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gfItemActs .btn { padding: 7px 11px; font-size: .84rem; min-height: 36px; }
 .pill.b { background: rgba(59, 130, 246, .14); color: #1d4ed8; }
 .pill.off { background: var(--line); color: var(--muted); }
 .okTxt { color: var(--ok); }

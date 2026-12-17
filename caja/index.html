@@ -338,10 +338,16 @@ details summary { cursor: pointer; font-weight: 800; }
 .rbar i { display: block; height: 100%; }
 .rv { text-align: right; font-size: .9rem; }
 td.n { white-space: nowrap; }
-.kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpis.k3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpis.k3 .kpi.main { grid-column: 1 / -1; }
+.kpis.k3:not(:has(.kpi.main)) .kpi:last-child { grid-column: 1 / -1; }
+@media (min-width: 640px) {
+  .kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpis.k3 .kpi.main, .kpis.k3:not(:has(.kpi.main)) .kpi:last-child { grid-column: auto; }
+}
 .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 400px) { .kpis.k3 .kpi { padding: 8px; } .kpis.k3 .kpi b { font-size: 1.05rem; } }
+@media (max-width: 400px) { .kpis.k3 .kpi, .kpis.k4 .kpi { padding: 9px; } .kpis.k3 .kpi b, .kpis.k4 .kpi b { font-size: 1.12rem; } }
 @media (max-width: 400px) { .rfila { grid-template-columns: 70px minmax(0, 1fr) 64px; } .rf { font-size: .75rem; } }
 .reclista {display:grid;gap:6px}
 .reclista h3 {margin:28px 0 4px;color:var(--brand)}
@@ -419,7 +425,7 @@ td.n { white-space: nowrap; }
   .tbl.apilar td[data-l]::before { content: attr(data-l); display: block; font: 800 .7rem var(--body); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .tbl.apilar td.tpri { grid-column: 1 / -1; order: -1; font: 700 1rem var(--display); }
   .tbl.apilar td.tpri br { display: none; }
-  .tbl.apilar td.tpri .meta { margin-left: 8px; font: 600 .9rem var(--body); }
+  .tbl.apilar td.tpri .meta { display: block; margin-left: 0; margin-top: 2px; font: 600 .84rem var(--body); }
   .tbl.apilar td.tact { grid-column: 1 / -1; margin-top: 6px; }
   .tbl.apilar td.tact .btn { width: 100%; padding: 10px; }
 }
@@ -447,7 +453,7 @@ td.n { white-space: nowrap; }
 body:has(.dlvPanel) {background:#151410}
 main.ancho:has(.dlvPanel) {max-width:none;padding:0;display:block}
 .dlvPanel {--surface:#201e18;--bg:#151410;--line:#38342a;--fg:#f3eee0;--muted:#b8b2a2;--ok:#6fcf8a;--okbg:#1b3324;--bad:#f08a82;--badbg:#3a1e1c;--warnbg:#3a3115;color-scheme:dark;background:var(--bg);color:var(--fg);font:16px/1.45 var(--body);min-height:85vh}
-main:has(> .invMenu) {padding-top:0}
+main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 .moduloMenu {display:flex;max-width:560px;margin:0 auto;padding:0 12px;border-bottom:1px solid var(--line)}
 .moduloMenu button {flex:1;min-width:0;min-height:46px;border:0;background:none;color:var(--muted);font:800 .95rem var(--body);cursor:pointer}
 .moduloMenu [aria-current="page"] {color:var(--fg);box-shadow:inset 0 -4px var(--brand)}
@@ -3660,7 +3666,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v103";
+const APP_VERSION = "v104";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
