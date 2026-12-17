@@ -809,13 +809,13 @@ const tabsVisibles = () => TABS.filter(([k]) => tabPermitida(k));
 const rolPuedeEditarId = (rol, id) => (rol === "admin" || rol === "encargado") ? true
   : (id !== "personal" && !id.startsWith("per:") && !id.startsWith("gf:") && id !== "inv" && !id.startsWith("mov:") && !id.startsWith("dia:"));
 
-let rolCargando = false;
+let rolCargando = false, rolVerificado = false;
 async function cargarRol(forzar) {
   if (!navigator.onLine || rolCargando) return;
   const ses = typeof sesionViva === "function" ? await sesionViva().catch(() => LS.get("pa.admin.ses", null)) : LS.get("pa.admin.ses", null);
   if (!ses || !ses.access_token || !ses.email) return;
   const email = String(ses.email).toLowerCase();
-  if (!forzar && rolState && rolState.email === email && !rolState.sinSQL) return;
+  if (!forzar && rolVerificado && rolState && rolState.email === email && !rolState.sinSQL) return;
   rolCargando = true;
   try {
     const H = { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" };
@@ -834,6 +834,8 @@ async function cargarRol(forzar) {
       }
     }
     if (!nuevoRol) return;
+    rolVerificado = true;
+    const prevRol = rolState ? rolState.rol : "";
     const cambio = !rolState || rolState.email !== email || rolState.rol !== nuevoRol || !!rolState.sinSQL !== sinSQL;
     rolState = { email, rol: nuevoRol, sinSQL };
     LS.set("pa.rol", rolState);
@@ -858,7 +860,18 @@ async function cargarRol(forzar) {
       dlv.datos = null;
     }
     if (typeof tvState !== "undefined") tvState.puedeEditar = esEncargadoOAdmin();
-    if (cambio) pintar();
+    if (cambio) {
+      if (nuevoRol !== "caja" && (prevRol === "caja" || !prevRol || prevRol !== nuevoRol)) {
+        estadoSync.ultimo = "";
+        estadoSync.extraVer = "";
+        LS.set("pa.sync", estadoSync);
+      }
+      pintar();
+      if (nuevoRol !== "caja") {
+        sincronizar();
+        dlvTraer(true);
+      }
+    }
   } catch (_) {
   } finally { rolCargando = false; }
 }
@@ -949,7 +962,7 @@ function pintar() {
   // Los módulos de administración son páginas aparte dentro de la app; no se recargan con cada sincronización
   const MODULOS = { menu: "../admin/?app=1" };
   $("#main").classList.toggle("modulo", !!MODULOS[tab]);
-  if (MODULOS[tab]) { $("#main").classList.remove("waFull"); document.body.classList.remove("waBodyLock"); }
+  if (MODULOS[tab]) { $("#main").classList.remove("waFull", "ancho"); document.body.classList.remove("waBodyLock"); }
   if (MODULOS[tab] && matchMedia("(max-width: 759px)").matches) {
     // Teléfono: el módulo se abre en pantalla completa (dentro del cuadro algunos Android no lo cargan); trae "Volver a la app"
     LS.set("pa.tab", ultimoTab);
@@ -982,8 +995,30 @@ function pintar() {
   $("#main").classList.toggle("waFull", !!esWa);
   document.body.classList.toggle("waBodyLock", !!esWa);
   $("#main").classList.toggle("ancho", !esWa && (tab === "vender" || tab === "cocina" || tab === "deudas" || tab === "ajustes" || tab === "personal" || tab === "reportes" || tab === "delivery" || tab === "pantallas"));
-  const f = { vender: pVender, nuevo: pNuevo, cocina: pCocina, banco: pBanco, deudas: pDeudas, cierre: pCierre, reportes: pReportes, inventario: pInventario, delivery: pDelivery, personal: (typeof pGastosNomina === "function" ? pGastosNomina : pPersonal), pantallas: pPantallas, ajustes: pAjustes }[tab];
-  $("#main").innerHTML = f();
+  const mapa = {
+    vender: typeof pVender === "function" ? pVender : null,
+    nuevo: typeof pNuevo === "function" ? pNuevo : null,
+    cocina: typeof pCocina === "function" ? pCocina : null,
+    banco: typeof pBanco === "function" ? pBanco : null,
+    deudas: typeof pDeudas === "function" ? pDeudas : null,
+    cierre: typeof pCierre === "function" ? pCierre : null,
+    reportes: typeof pReportes === "function" ? pReportes : null,
+    inventario: typeof pInventario === "function" ? pInventario : null,
+    delivery: typeof pDelivery === "function" ? pDelivery : null,
+    personal: typeof pGastosNomina === "function" ? pGastosNomina : (typeof pPersonal === "function" ? pPersonal : null),
+    pantallas: typeof pPantallas === "function" ? pPantallas : null,
+    ajustes: typeof pAjustes === "function" ? pAjustes : null,
+  };
+  const f = mapa[tab];
+  try {
+    const html = f ? f() : "";
+    $("#main").innerHTML = (typeof html === "string" && html.trim())
+      ? html
+      : `<section class="card"><h3>No se pudo cargar este módulo</h3><p class="note">Intenta recargar o actualizar la app para descargar todos los archivos.</p><div class="acts"><button type="button" class="btn brand" onclick="pintar()">Reintentar</button><button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div></section>`;
+  } catch (err) {
+    console.error("[pintar]", tab, err);
+    $("#main").innerHTML = `<section class="card"><h3>Error al mostrar este módulo</h3><p class="note">${esc(err && err.message ? err.message : String(err))}</p><div class="acts"><button type="button" class="btn brand" onclick="pintar()">Reintentar</button><button type="button" class="btn ghost" onclick="actualizarApp()">Actualizar app</button></div></section>`;
+  }
   if (tab === "nuevo" || tab === "vender") despuesNuevo();
   medirTop();
 }
@@ -2213,6 +2248,7 @@ $("#main").addEventListener("click", e => {
     d.abrir = { ...(d.abrir || {}), fondoUsd: num(d.fondo), fondoBs: num(d.abrir?.fondoBs), por: cfg.equipo || "Sin nombre", hora: ah.hora, t: Date.now() };
     tocarDia(diaSel); pintar(); toast("Caja abierta para el día."); return;
   }
+  if (a === "verDiaCierre" && b.dataset.f) { if (!tabPermitida("cierre")) return; diaSel = b.dataset.f; pintar(); window.scrollTo(0, 0); return; }
   if (a === "reabrirDia") {
     if (!tabPermitida("cierre")) return;
     const d = diaDe(diaSel), ah = ahoraCaracas();
@@ -2264,7 +2300,7 @@ $("#main").addEventListener("click", e => {
       fotos: { ...(d.fotos || {}) },
       nota: String(d.contado?.nota || "").trim(),
     };
-    tocarDia(diaSel); subirFotos(); pintar(); toast("Día cerrado y guardado."); return;
+    tocarDia(diaSel); subirFotos(); pintar(); window.scrollTo(0, 0); toast("Día cerrado y guardado."); return;
   }
   if (a === "imprimirCierre") {
     if (!tabPermitida("cierre")) return;
@@ -2727,6 +2763,36 @@ function cierreCuadreResumenHTML(f) {
     ${(q.deberiaBs > 0.01 || q.fondoBs > 0.01 || q.contadoBs !== null) ? `<p class="meta">En Bs: fondo ${fbs(q.fondoBs)} + efectivo Bs ${fbs(q.efBsBruto)} − gastos ${fbs(q.gEfBs)} = <b>debería haber ${fbs(q.deberiaBs)}</b>.</p>${badgeDifCierre(q.difBs, fbs)}` : ""}
     ${(q.c.puntoBs > 0.01 || q.contadoPuntoBs !== null) ? `<p class="meta">Punto de venta: caja registró <b>${fbs(q.c.puntoBs)}</b> (${fmt(q.c.punto)}).</p>${badgeDifCierre(q.difPuntoBs, fbs)}` : ""}`;
 }
+function cierreHistorialHTML(fActual) {
+  const lista = Object.entries(dias)
+    .filter(([, x]) => x && x.estado === "cerrado")
+    .sort((a, b) => b[0].localeCompare(a[0]));
+  if (!lista.length) return "";
+  const t = tasaHoy();
+  return `<section class="card" id="cierreHistCard">
+    <div class="oh"><h3>📚 Historial de cierres (${lista.length})</h3><span class="meta">Toca un día para ver su resumen</span></div>
+    <div class="tbl apilar"><table><thead><tr><th>Fecha</th><th class="n">Vendido</th><th class="n">Gastos</th><th class="n">Queda</th><th>Cerró</th><th></th></tr></thead><tbody>
+      ${lista.map(([fecha, d]) => {
+        const ci = d.cierre || {};
+        const c = typeof ci.venta === "number" ? null : cuentasDia(fecha);
+        const venta = typeof ci.venta === "number" ? ci.venta : c.venta;
+        const gastos = typeof ci.gastos === "number" ? ci.gastos
+          : (d.gastos || []).reduce((a, g) => a + (g.mon === "$" ? num(g.m) : ((g.tasa || t) ? num(g.m) / (g.tasa || t) : 0)), 0);
+        const queda = typeof ci.queda === "number" ? ci.queda : (venta - gastos);
+        const actual = fecha === fActual;
+        const por = [ci.hora ? h12(ci.hora) : "", ci.por || ""].filter(Boolean).join(" · ") || "—";
+        return `<tr>
+          <td class="tpri" data-l="Fecha">${esc(diaCorto(fecha))}${actual ? ` <span class="pill g">Actual</span>` : ""}</td>
+          <td class="n" data-l="Vendido">${fmt(venta)}</td>
+          <td class="n" data-l="Gastos">${fmt(gastos)}</td>
+          <td class="n" data-l="Queda"><b>${fmt(queda)}</b></td>
+          <td data-l="Cerró"><span class="meta">${esc(por)}</span></td>
+          <td class="tact">${actual ? "" : `<button type="button" class="btn ghost" data-a="verDiaCierre" data-f="${esc(fecha)}">Ver</button>`}</td>
+        </tr>`;
+      }).join("")}
+    </tbody></table></div>
+  </section>`;
+}
 function pCierre() {
   const f = diaSel, d = diaDe(f), cerrado = d.estado === "cerrado", abierto = d.estado === "abierto";
   const q = cierreCuadreCalculo(f);
@@ -2802,11 +2868,40 @@ function pCierre() {
     </article>`;
   }).join("");
 
+  if (cerrado) {
+    const gastosLista = d.gastos || [];
+    const gastosHistHTML = `<section class="card" id="cierreGastosHist"><h3>Gastos del día (${gastosLista.length})</h3>
+      ${gastosLista.length
+        ? `<div class="tbl apilar"><table><thead><tr><th>Concepto</th><th>Forma</th><th class="n">Monto</th></tr></thead><tbody>
+            ${gastosLista.map(g => {
+              const vinculado = String(g.id || "").startsWith("gf_") || String(g.id || "").startsWith("s");
+              const m = g.mon === "Bs" ? fbs(num(g.m)) : fmt(num(g.m));
+              return `<tr>
+                <td class="tpri" data-l="Concepto">${esc(g.c || "Sin concepto")}${vinculado ? ` <span class="meta">(Gastos y Nómina)</span>` : g.cat === "mercancia" ? ` <span class="meta">(Mercancía)</span>` : ""}</td>
+                <td data-l="Forma">${esc(g.pago || "Efectivo")}</td>
+                <td class="n" data-l="Monto"><b>${m}</b></td>
+              </tr>`;
+            }).join("")}
+          </tbody></table></div>`
+        : `<p class="note">Sin gastos anotados.</p>`}
+      <p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas editar cuadre, fotos o gastos.</p>
+    </section>`;
+    return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
+  <section class="card" id="cierreEstadoCard">
+    <div class="oh"><h3>Día cerrado</h3>${pill}</div>
+    <p class="note">${estInfo}</p>
+    ${d.cierre?.nota ? `<p class="hint">Nota: ${esc(d.cierre.nota)}</p>` : ""}
+    <div class="acts">${estActs}</div>
+  </section>
+  <div id="cierreNum" class="pila">${cierreNumeros(f)}</div>
+  ${gastosHistHTML}
+  ${cierreHistorialHTML(f)}`;
+  }
+
   return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
   <section class="card" id="cierreEstadoCard">
-    <div class="oh"><h3>${cerrado ? "Día cerrado" : abierto ? "Caja abierta" : "Estado del día"}</h3>${pill}</div>
+    <div class="oh"><h3>${abierto ? "Caja abierta" : "Estado del día"}</h3>${pill}</div>
     <p class="note">${estInfo}</p>
-    ${cerrado && d.cierre?.nota ? `<p class="hint">Nota: ${esc(d.cierre.nota)}</p>` : ""}
     <div class="acts">${estActs}</div>
   </section>
   <div id="cierreNum" class="pila">${cierreNumeros(f)}</div>
@@ -2834,8 +2929,9 @@ function pCierre() {
       ${vinculado ? "" : `<label>Tipo<select data-g="${k}" data-f="cat"${cerrado ? " disabled" : ""}><option value="operativo"${g.cat !== "mercancia" ? " selected" : ""}>Operativo / Imprevisto</option><option value="mercancia"${g.cat === "mercancia" ? " selected" : ""}>Compra mercancía</option></select></label>`}
       ${cerrado ? "" : `<button class="x" data-a="qgasto" data-k="${k}" aria-label="Quitar gasto">× Quitar</button>`}</div>`;
     }).join("") || `<p class="note">Sin gastos anotados.</p>`}
-    ${cerrado ? `<p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas corregir algún gasto.</p>` : `<div class="acts"><button class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>`}
+    <div class="acts"><button class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>
   </section>
+  ${cierreHistorialHTML(f)}
 `;
 }
 function cierreNumeros(f) {
@@ -3541,7 +3637,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v101";
+const APP_VERSION = "v102";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
@@ -4140,13 +4236,13 @@ async function traer(H) {
   // Un equipo nuevo trae también las recetas y todos los movimientos de inventario, no solo los de 3 días (de a 1000)
   if (!estadoSync.ultimo) {
     for (let desdeN = 0; desdeN < 100000; desdeN += 1000) {
-      const ri = await fetch(`${BASE_REG}?select=id,datos,actualizado&or=(id.eq.inv,id.like.mov:*${EXTRA.map(m => "," + m.todos).join("")})&order=id.asc&limit=1000&offset=${desdeN}`, { headers: H });
+      const ri = await fetch(`${BASE_REG}?select=id,datos,actualizado&or=(id.eq.inv,id.like.mov:*,id.like.dia:*${EXTRA.map(m => "," + m.todos).join("")})&order=id.asc&limit=1000&offset=${desdeN}`, { headers: H });
       if (!ri.ok) throw new Error(ri.status + " " + (await ri.text()).slice(0, 160));
       const parte = await ri.json(); filas.unshift(...parte); if (parte.length < 1000) break;
     }
-  } else if (estadoSync.extraVer !== "v101" && EXTRA.length) {
+  } else if (estadoSync.extraVer !== "v102") {
     for (let desdeN = 0; desdeN < 100000; desdeN += 1000) {
-      const ri = await fetch(`${BASE_REG}?select=id,datos,actualizado&or=(${EXTRA.map(m => m.todos).join(",")})&order=id.asc&limit=1000&offset=${desdeN}`, { headers: H });
+      const ri = await fetch(`${BASE_REG}?select=id,datos,actualizado&or=(id.eq.inv,id.like.mov:*,id.like.dia:*${EXTRA.map(m => "," + m.todos).join("")})&order=id.asc&limit=1000&offset=${desdeN}`, { headers: H });
       if (!ri.ok) throw new Error(ri.status + " " + (await ri.text()).slice(0, 160));
       const parte = await ri.json(); filas.unshift(...parte); if (parte.length < 1000) break;
     }
@@ -4173,7 +4269,7 @@ async function traer(H) {
     }
     if (f.actualizado && (!estadoSync.ultimo || f.actualizado > estadoSync.ultimo)) estadoSync.ultimo = f.actualizado;
   });
-  estadoSync.extraVer = "v101";
+  estadoSync.extraVer = "v102";
   LS.set("pa.sync", estadoSync); guardarBases();
   if (cambios) {
     guardarTodo();
@@ -4543,6 +4639,7 @@ window.addEventListener("pa-sesion", e => {
   const cambioUsuario = nuevoEmail !== sesEmailActual;
   sesEmailActual = nuevoEmail;
   if (cambioUsuario) {
+    rolVerificado = false;
     rolState = null; LS.set("pa.rol", null);
     usrLista = null; usrIntentado = false; usrError = ""; LS.set("pa.usuarios", null);
     perTurnosIntentado = false;

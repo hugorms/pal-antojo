@@ -495,8 +495,9 @@ function pPantallas() {
   const tv = tvActual();
   if (!tv && tvState.vista === "detalle") tvState.vista = "lista";
   const pend = tvCambiosPendientes();
+  const esAdm = typeof esAdmin === "function" && esAdmin();
   const rolBloqueado = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
-  const soloLectura = tvState.puedeEditar === false || rolBloqueado;
+  const soloLectura = !esAdm && (tvState.puedeEditar === false || rolBloqueado);
   const dis = soloLectura || tvState.publicando ? " disabled" : "";
 
   return `<div class="tvMod">
@@ -541,7 +542,7 @@ document.addEventListener("click", async e => {
   }
   if (a === "recargarNube") {
     const rolBloq = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
-    const puedePub = tvState.puedeEditar !== false && !rolBloq;
+    const puedePub = (typeof esAdmin === "function" && esAdmin()) || (tvState.puedeEditar !== false && !rolBloq);
     if (puedePub && tvCambiosPendientes()) {
       await tvPublicar(false);
       return;
@@ -551,7 +552,7 @@ document.addEventListener("click", async e => {
     return;
   }
 
-  if (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin())) return;
+  if (!(typeof esAdmin === "function" && esAdmin()) && (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin()))) return;
   if (a === "publicar") { await tvPublicar(false); return; }
   if (a === "forzarRecarga") { await tvPublicar(true); return; }
 
