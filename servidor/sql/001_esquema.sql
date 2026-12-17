@@ -222,8 +222,8 @@ create or replace function public.rol_puede_ver_registro(p_rol text, p_id text) 
 language sql immutable set search_path = '' as $$
   select case
     when p_rol = 'admin' then true
-    when p_rol = 'encargado' then p_id <> 'personal' and p_id not like 'per:pag:%'
-    when p_rol = 'caja' then p_id <> 'personal' and p_id not like 'per:%' and p_id <> 'inv' and p_id not like 'mov:%' and p_id not like 'dia:%'
+    when p_rol = 'encargado' then true
+    when p_rol = 'caja' then p_id <> 'personal' and p_id not like 'per:%' and p_id not like 'gf:%' and p_id <> 'inv' and p_id not like 'mov:%' and p_id not like 'dia:%'
     else false
   end;
 $$;
@@ -232,8 +232,8 @@ create or replace function public.rol_puede_editar_registro(p_rol text, p_id tex
 language sql immutable set search_path = '' as $$
   select case
     when p_rol = 'admin' then true
-    when p_rol = 'encargado' then p_id <> 'personal' and p_id not like 'per:pag:%'
-    when p_rol = 'caja' then p_id <> 'personal' and p_id not like 'per:%' and p_id <> 'inv' and p_id not like 'mov:%' and p_id not like 'dia:%'
+    when p_rol = 'encargado' then true
+    when p_rol = 'caja' then p_id <> 'personal' and p_id not like 'per:%' and p_id not like 'gf:%' and p_id <> 'inv' and p_id not like 'mov:%' and p_id not like 'dia:%'
     else false
   end;
 $$;
