@@ -1432,7 +1432,7 @@ document.addEventListener("drop", e => {
 
 // Estilos del flujo móvil-primero de Recibir
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .recTopBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .recTopBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; min-width:0; max-width:100%; }
   .recTopIzq { display:flex; align-items:center; gap:10px; min-width:0; }
   .recTit { margin:0; font:800 1.12rem var(--display); line-height:1.1; }
   .recTotPill { display:flex; align-items:center; gap:8px; background:var(--surface); border:1.5px solid var(--line); border-radius:12px; padding:6px 10px; }
@@ -1440,7 +1440,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recTotNums b { font:800 1.02rem var(--display); }
   .recTotNums small { color:var(--muted); font-size:.76rem; font-weight:700; }
   .recMiniBtn { padding:5px 10px !important; font-size:.78rem !important; min-height:32px; border-radius:8px !important; }
-  .recLayout { display:grid; gap:12px; align-items:start; }
+  .recLayout { display:grid; gap:12px; align-items:start; min-width:0; max-width:100%; }
   .recLayout.conCap { grid-template-columns:1fr; }
   @media (min-width:960px) {
     .recLayout.conCap { grid-template-columns:minmax(290px, 370px) minmax(0, 1fr); gap:16px; }
@@ -1449,7 +1449,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   @media (max-width:959px) {
     .recCapDock { position:sticky; top:var(--topH, 52px); z-index:12; box-shadow:0 6px 18px rgba(0,0,0,.14); }
   }
-  .recCapDock { background:var(--surface); border:1.5px solid var(--brand); border-radius:14px; overflow:hidden; display:grid; }
+  .recCapDock { background:var(--surface); border:1.5px solid var(--brand); border-radius:14px; overflow:hidden; display:grid; min-width:0; max-width:100%; }
   .recCapBar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--warnbg); border-bottom:1px solid var(--line); }
   .recCapTit { display:flex; align-items:center; gap:6px; font-size:.86rem; }
   .recCapNav { display:inline-flex; gap:4px; }
@@ -1465,7 +1465,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recCol { display:grid; gap:12px; min-width:0; }
   .recPaso { border-width:2px; }
   .recPagoMovil { display:grid; gap:10px; }
-  .recPmGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  .recPmGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap:10px; }
   .recRefInp { font:800 1.28rem ui-monospace, SFMono-Regular, Menlo, monospace !important; letter-spacing:.14em; text-align:center; }
   .recRefInp.ok { border-color:var(--ok) !important; background:var(--okbg); }
   .recBsRow { display:flex; gap:6px; align-items:center; }
@@ -1484,7 +1484,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recAvisoCard input { width:19px; height:19px; accent-color:var(--ok); flex:none; }
   .recAvisoCard.on { border-color:#00a884; background:rgba(0,168,132,.1); }
   .recAcciones { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .recGuardarBtn { flex:1; min-width:220px; }
+  .recGuardarBtn { flex:1; min-width:min(100%, 220px); }
   .recDescartar.confirmar { background:var(--badbg); color:var(--bad); border:1.5px solid var(--bad); border-radius:10px; padding:8px 12px; font-weight:800; text-decoration:none; }
   .recDescartarAvisar { border-color:var(--bad) !important; color:var(--bad) !important; font-weight:800; }
   .recSec { padding:0; overflow:hidden; }
@@ -1496,7 +1496,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recMiniItems { display:flex; flex-wrap:wrap; gap:6px; }
   .recItemPill { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:.8rem; }
   .recSecBody { padding:0 12px 12px; display:grid; gap:10px; border-top:1px dashed var(--line); padding-top:10px; }
-  .recOcrBox { border:1.5px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:7px; background:var(--bg); font-size:.84rem; }
+  .recOcrBox { border:1.5px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:7px; background:var(--bg); font-size:.84rem; min-width:0; max-width:100%; }
   .recOcrBox.loading { background:var(--warnbg); border-color:#F2B705; font-weight:700; }
   .recOcrBox.ok { border-color:var(--ok); background:var(--okbg); }
   .recOcrBox.bad { border-color:var(--bad); background:var(--badbg); }
@@ -1511,4 +1511,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recOcrQuote { background:var(--surface); border-left:3px solid #00a884; padding:6px 9px; border-radius:6px; font-size:.81rem; white-space:pre-wrap; }
   .recOcrRaw summary { cursor:pointer; font-size:.76rem; color:var(--muted); font-weight:700; }
   .recOcrRaw pre { margin:6px 0 0; white-space:pre-wrap; word-break:break-word; font-size:.74rem; max-height:140px; overflow:auto; background:var(--surface); padding:8px; border-radius:8px; border:1px solid var(--line); }
+  @media (max-width:899px), (pointer:coarse) {
+    .recBancoChip { min-height:38px; padding:8px 12px; touch-action:manipulation; }
+    .recMiniBtn { min-height:36px; touch-action:manipulation; }
+  }
 </style>`);

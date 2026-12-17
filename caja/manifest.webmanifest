@@ -1,7 +1,7 @@
 {
   "id": "/caja/",
-  "name": "Sistema administrativo",
-  "short_name": "Sistema administrativo",
+  "name": "Pa'l Antojo · Caja",
+  "short_name": "Pa'l Antojo",
   "start_url": "/caja/",
   "scope": "/caja/",
   "display": "standalone",

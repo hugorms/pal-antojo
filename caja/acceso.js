@@ -21,12 +21,12 @@
   // Mientras no haya sesión, la app no se ve
   const estilo = document.createElement("style");
   estilo.textContent = `html.bloqueado body > :not(#acceso) { display: none !important; }
-    #acceso { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: 16px; background: #1A1A1A; font-family: "Nunito", "Segoe UI", system-ui, sans-serif; }
+    #acceso { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 16px)) max(16px, env(safe-area-inset-right, 16px)) max(16px, env(safe-area-inset-bottom, 16px)) max(16px, env(safe-area-inset-left, 16px)); background: #1A1A1A; font-family: "Nunito", "Segoe UI", system-ui, sans-serif; }
     #acceso form { width: 100%; max-width: 360px; background: #FBF8EF; color: #1A1A1A; border-radius: 18px; padding: 22px; display: grid; gap: 12px; }
     #acceso .m { display: flex; align-items: center; gap: 10px; font: 700 1.3rem "Fredoka", system-ui, sans-serif; }
     #acceso img { width: 44px; height: 44px; border-radius: 50%; }
     #acceso label { display: grid; gap: 4px; font-weight: 800; font-size: .85rem; }
-    #acceso input { font: 600 1rem/1.3 "Nunito", "Segoe UI", system-ui, sans-serif; padding: 10px; border: 1.5px solid #E6E0CF; border-radius: 10px; background: #fff; color: #1A1A1A; }
+    #acceso input { font: 600 16px/1.3 "Nunito", "Segoe UI", system-ui, sans-serif; min-height: 44px; padding: 10px; border: 1.5px solid #E6E0CF; border-radius: 10px; background: #fff; color: #1A1A1A; }
     #acceso button { font: 800 1rem/1.2 "Nunito", "Segoe UI", system-ui, sans-serif; padding: 12px; border: 0; border-radius: 12px; background: #F2B705; color: #1A1A1A; cursor: pointer; }
     #acceso .ojo { color: #1A1A1A; }
     #acceso .campo-clave { position: relative; }

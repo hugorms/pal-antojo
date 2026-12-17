@@ -1951,11 +1951,11 @@
     .waBorradorActs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
     .waBarDescartar.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border-color:var(--bad) !important; font-weight:800; }
     .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f0f2f5; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e2ded3; --wa-fg:#111b21; --wa-muted:#54656f; --wa-sel:#f0f2f5;
-      display:grid; grid-template-columns:minmax(270px,340px) minmax(0,1fr); flex:1; height:100%; min-height:0;
+      display:grid; grid-template-columns:minmax(270px,340px) minmax(0,1fr); flex:1; height:100%; min-height:0; min-width:0; max-width:100%;
       border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); }
     @media (prefers-color-scheme:dark) { .waWrap { --wa-bg:#0b141a; --wa-panel:#111b21; --wa-hdr:#202c33; --wa-in:#202c33; --wa-out:#005c4b; --wa-line:#2a3942; --wa-fg:#e9edef; --wa-muted:#8696a0; --wa-sel:#2a3942; } }
-    @media (max-width:899px) { .waWrap { grid-template-columns:1fr; border:0; border-radius:0; } .waWrap .oculta { display:none !important; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
-    .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); height:100%; min-height:0; overflow:hidden; }
+    @media (max-width:899px) { .waWrap { grid-template-columns:minmax(0,1fr); border:0; border-radius:0; } .waWrap .oculta { display:none !important; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
+    .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; }
     .waTopBar { padding:10px 12px; background:var(--wa-hdr); display:grid; gap:8px; border-bottom:1px solid var(--wa-line); flex:none; }
     .waTopTit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
     .waTopTit b { font:700 1.08rem var(--display); }
@@ -1998,7 +1998,7 @@
     .waBadge { background:#25d366; color:#111b21; border-radius:999px; min-width:22px; height:22px; display:grid; place-items:center; padding:0 6px; font:800 .76rem var(--body); flex:none; }
     .waVacioLista { padding:24px 16px; text-align:center; display:grid; gap:12px; justify-items:center; }
     .waPanelVacio { display:grid; place-items:center; padding:24px; text-align:center; background:var(--wa-bg); }
-    .waChat { display:flex; flex-direction:column; height:100%; min-height:0; overflow:hidden; background:var(--wa-bg); background-image:radial-gradient(rgba(128,128,128,.08) 1px,transparent 0); background-size:18px 18px; }
+    .waChat { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; background:var(--wa-bg); background-image:radial-gradient(rgba(128,128,128,.08) 1px,transparent 0); background-size:18px 18px; }
     .waChatHdr { padding:8px 10px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:8px; flex:none; }
     .waChatWho { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
     .waChatWho .waAv { width:36px; height:36px; font-size:.92rem; }
@@ -2057,12 +2057,16 @@
     .waSendBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; font-size:1.05rem; }
     .waQrBox { margin:10px 0; display:grid; gap:8px; justify-items:center; background:#fff; color:#1a1a1a; padding:14px; border-radius:12px; max-width:280px; }
     .waQrBox img { width:220px; height:220px; object-fit:contain; }
-    .waBancosGrid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
-    .waBancoCard { border:1px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:8px; }
+    .waBancosGrid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+    .waBancoCard { border:1px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:8px; min-width:0; }
     .waBancoInfo { display:grid; gap:4px; }
     .waBancoInfo code { font-size:.92rem; font-weight:800; background:var(--line); padding:4px 8px; border-radius:8px; width:fit-content; }
     .waBancoQr { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .waBancoImg { width:72px; height:72px; object-fit:contain; background:#fff; border-radius:8px; border:1px solid var(--line); padding:3px; }
+    @media (max-width:899px), (pointer:coarse) {
+      .waInputRow textarea, .waTopBar input { font-size:16px !important; }
+      .waBack, .waSendBtn { min-height:42px; touch-action:manipulation; }
+    }
   </style>`);
 
   window.PA_WA = {

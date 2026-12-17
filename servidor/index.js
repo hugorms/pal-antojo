@@ -871,6 +871,82 @@ async function manejarStorage(req, res, url) {
   return sendJson(res, 404, { message: "Ruta de almacenamiento no soportada." });
 }
 
+let iosIconoB64Cache = null;
+function construirPerfilIos(req) {
+  const rawProto = String(req?.headers?.["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const rawHost = String(req?.headers?.["x-forwarded-host"] || req?.headers?.host || "").split(",")[0].trim();
+  const host = /^[a-z0-9.\-:]+$/i.test(rawHost) ? rawHost : "palantojo.piramide.com.ve";
+  const proto = (rawProto === "http" || rawProto === "https")
+    ? rawProto
+    : (/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(host) ? "http" : "https");
+  const appUrl = `${proto}://${host}/caja/`;
+
+  if (iosIconoB64Cache === null) {
+    try {
+      const iconoPath = path.join(WEB_DIR, "caja", "inicio-caja-192.png");
+      iosIconoB64Cache = fs.existsSync(iconoPath) ? fs.readFileSync(iconoPath).toString("base64") : "";
+    } catch (_) {
+      iosIconoB64Cache = "";
+    }
+  }
+  const iconXml = iosIconoB64Cache
+    ? `\n      <key>Icon</key>\n      <data>${iosIconoB64Cache}</data>`
+    : "";
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>${iconXml}
+      <key>IgnoreManifestScope</key>
+      <false/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>Pa'l Antojo</string>
+      <key>PayloadDescription</key>
+      <string>Acceso directo en pantalla completa a Caja Pa'l Antojo</string>
+      <key>PayloadDisplayName</key>
+      <string>Pa'l Antojo</string>
+      <key>PayloadIdentifier</key>
+      <string>ve.com.piramide.palantojo.caja.webclip</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>3C4D5E6F-7A8B-4C9D-8E0F-1A2B3C4D5E6F</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>Precomposed</key>
+      <true/>
+      <key>URL</key>
+      <string>${appUrl}</string>
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Instala el acceso directo en pantalla completa de Caja Pa'l Antojo en tu iPhone o iPad.</string>
+  <key>PayloadDisplayName</key>
+  <string>Pa'l Antojo · Caja</string>
+  <key>PayloadIdentifier</key>
+  <string>ve.com.piramide.palantojo.caja.profile</string>
+  <key>PayloadOrganization</key>
+  <string>Pa'l Antojo</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>7B2A8E40-4F92-4C1B-9A3D-1E5F6A7B8C90</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>
+`;
+}
+
 function servirEstatico(req, res, url) {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
   let pathname = "/";
@@ -915,6 +991,18 @@ const server = http.createServer(async (req, res) => {
     if (await moduloWa.manejarWa(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
     if (await manejarStorage(req, res, url)) return;
+    if (url.pathname === "/caja/pal-antojo-ios.mobileconfig" && (req.method === "GET" || req.method === "HEAD")) {
+      const buf = Buffer.from(construirPerfilIos(req), "utf8");
+      res.writeHead(200, {
+        "Content-Type": "application/x-apple-aspen-config",
+        "Content-Disposition": 'attachment; filename="Pal-Antojo-Caja.mobileconfig"',
+        "Content-Length": buf.length,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(req.method === "HEAD" ? undefined : buf);
+      return;
+    }
     if (servirEstatico(req, res, url)) return;
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...headersSeguridad(url.pathname) });
     res.end("No encontrado");
@@ -998,4 +1086,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos };

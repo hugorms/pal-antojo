@@ -5,13 +5,16 @@
 <script>if (location.pathname === "/caja") location.replace("/caja/" + location.search + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sistema administrativo · Pa’l Antojo</title>
-<meta name="apple-mobile-web-app-title" content="Sistema administrativo">
+<meta name="apple-mobile-web-app-title" content="Pa'l Antojo">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#1A1A1A">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="inicio-caja-192.png">
 <link rel="apple-touch-icon" href="inicio-caja-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="inicio-caja-192.png">
+<link rel="apple-touch-icon" sizes="512x512" href="inicio-caja-512.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
 <style>
 /* Caja de la tienda: barra arriba con tasa y estado, pestañas, y un panel por pestaña. Una columna en teléfono. */
@@ -26,9 +29,9 @@
   --bg: #151410; --surface: #201E18; --line: #38342A; --fg: #F3EEE0; --muted: #A8A291;
   --ok: #6FCF8A; --okbg: #1B3324; --bad: #F08A82; --badbg: #3A1E1C; --warnbg: #3A3115; color-scheme: dark } }
 * { box-sizing: border-box; }
-html { scroll-padding-top: calc(var(--topH, 48px) + 14px); }
+html { scroll-padding-top: calc(var(--topH, 48px) + 14px); max-width: 100%; overflow-x: clip; overscroll-behavior-x: none; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--body); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--body); padding-bottom: env(safe-area-inset-bottom, 0px); max-width: 100%; overflow-x: clip; overscroll-behavior-x: none; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.15; }
 h2 { font-size: 1.25rem; } h3 { font-size: 1.02rem; }
 p { margin: 0; }
@@ -79,14 +82,14 @@ main.ancho { max-width: 1200px; }
 .vender { display: grid; gap: 14px; align-items: start; }
 @media (min-width: 760px) { .vender { grid-template-columns: minmax(0, 1fr) 340px; } .vfac { position: sticky; top: calc(var(--topH, 48px) + 12px); max-height: calc(100dvh - var(--topH, 48px) - 24px); overflow-y: auto; } .vpie { display: none !important; } }
 .vbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; }
 .vcard { display: grid; gap: 0; padding: 0; overflow: hidden; border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / .08), 0 4px 12px rgb(0 0 0 / .05); border-radius: 16px; background: var(--surface); color: var(--fg); cursor: pointer; text-align: left; }
 .vcard b { font: 600 1.05rem var(--display); padding: 8px 10px 10px; }
 .vph { position: relative; overflow: hidden; display: grid; place-items: center; aspect-ratio: 4 / 3; font-size: 2.6rem; background: radial-gradient(circle at 30% 25%, #FFD54A, var(--brand) 70%); }
 .vph.con-foto { background: #171717; }
 .vph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vph.mini { width: 56px; aspect-ratio: 1; border-radius: 10px; font-size: 1.6rem; grid-row: span 3; }
-.vprods, .vopts, .vformas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.vprods, .vopts, .vformas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; }
 .vprod { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-content: start; text-align: left; padding: 12px; min-height: 72px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .08); color: var(--fg); cursor: pointer; font: inherit; }
 .vprod > b, .vprod > small, .vprod > .vp { grid-column: 2; }
 .vprod:not(:has(.vph)) > * { grid-column: 1 / -1; }
@@ -107,7 +110,7 @@ main.ancho { max-width: 1200px; }
 .vtot { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px dashed var(--line); padding-top: 8px; font: 700 1.4rem var(--display); }
 .vtot small, .vbig small, .vvuelto small { display: block; font: 700 .85rem var(--body); color: var(--muted); text-align: right; }
 .vcobrar { width: 100%; font-size: 1.15rem; padding: 14px; }
-.vpie { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border-top: 1px solid var(--line); margin: 0 calc(-14px - env(safe-area-inset-right, 0px)) -40px calc(-14px - env(safe-area-inset-left, 0px)); padding: 10px max(14px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); font-size: 1.05rem; z-index: 2; }
+.vpie { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; width: 100%; max-width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.14); padding: 10px max(14px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); font-size: 1.05rem; z-index: 2; }
 .vbig { background: var(--ink); color: var(--brand); border-radius: 16px; padding: 14px 16px; display: grid; gap: 2px; margin-bottom: 12px; }
 .vbig span { color: #F3EEE0; font-weight: 700; }
 .vbig b { font: 700 2.4rem var(--display); line-height: 1.1; }
@@ -206,7 +209,8 @@ main.waFull { max-width: 1200px; padding: 10px max(10px, env(safe-area-inset-rig
 @media (max-width: 899px) { main.waFull { max-width: none; padding: 0; } }
 .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--fg); color: var(--surface); font: 800 .72rem var(--body); }
 .badge.red { background: var(--bad); color: #fff; }
-main { max-width: 900px; margin: 0 auto; padding: 14px max(14px, env(safe-area-inset-right, 0px)) 40px max(14px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; }
+main { max-width: 900px; min-width: 0; margin: 0 auto; padding: 14px max(14px, env(safe-area-inset-right, 0px)) 40px max(14px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; }
+main > *, .pila, .vizq, .vfac, label, .dlvPanel, .dlvContenido { min-width: 0; }
 .hint, .note { color: var(--muted); font-size: .88rem; }
 .card { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; background: var(--surface); min-width: 0; }
 .card.new { animation: pop .7s ease; }
@@ -236,7 +240,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 label { display: grid; gap: 3px; font-size: .8rem; font-weight: 700; color: var(--muted); }
 input, select, textarea { font: 700 .95rem var(--body); color: var(--fg); background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 9px; min-width: 0; width: 100%; }
 textarea { font-weight: 600; resize: vertical; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; align-items: end; }
 /* Inventario: filas que no cortan los nombres. En teléfono el nombre va solo en su línea. */
 .irow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px 0; border-top: 1px solid var(--line); }
 .irow:first-of-type { border-top: 0; padding-top: 2px; }
@@ -299,13 +303,13 @@ textarea { font-weight: 600; resize: vertical; }
 .vprod[aria-pressed="true"] small { color: var(--onbrand); opacity: .75; }
 .chips button { border: 0; background: var(--line); color: var(--fg); border-radius: 999px; padding: 6px 12px; font: 700 .82rem var(--body); cursor: pointer; }
 .pila { display: grid; gap: 10px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
 .kpi { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 2px; background: var(--surface); }
 .kpi small { color: var(--muted); font-weight: 700; font-size: .8rem; }
 .kpi b { font: 700 1.3rem var(--display); font-variant-numeric: tabular-nums; }
 .kpi.main { background: var(--brand); border-color: var(--brand); color: var(--onbrand); }
 .kpi.main small { color: var(--onbrand); }
-.tbl { overflow-x: auto; }
+.tbl { overflow-x: auto; max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
@@ -362,22 +366,38 @@ td.n { white-space: nowrap; }
 .vph { aspect-ratio: 16 / 10; }
 .vprods:has(.vph.mini) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); }
 .vpie > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 759px) { body:has(.vpie) .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 759px) {
+  body:has(.vpie) .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.vpie) main { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+}
 @media (min-width: 760px) and (max-width: 1099px) { .vgrid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } .vgrid .vph { font-size: 2.1rem; } .vcard b { font-size: .88rem; padding: 7px 8px 9px; } }
 .vcard b { overflow-wrap: anywhere; hyphens: auto; }
 @media (max-width: 640px) {
-  .top { gap: 6px 10px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
-  .top h1 { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .top .izq { min-width: 0; flex: 1 1 auto; }
-  .top .r { gap: 6px 8px; flex-wrap: nowrap; }
+  .top { max-width: 100%; gap: 4px 8px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
+  .top h1 { font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .top .izq { min-width: 0; flex: 1 1 130px; }
+  .top .r { gap: 4px 8px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
   .top .lt { display: none; }
-  .top input { width: 74px; }
+  .top input { width: 72px; }
   #syncTxt.calma .stx { display: none; }
   #syncTxt.calma .dot { margin-right: 0; }
   .vph { aspect-ratio: 2 / 1; font-size: 2.1rem; }
   .vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vcard b { font-size: .98rem; padding: 7px 10px 9px; }
   main { gap: 12px; padding-top: 12px; }
   .card { padding: 12px 11px; }
+}
+@media (max-width: 430px) {
+  .top h1 { font-size: .96rem; }
+  .top input { width: 68px; }
+  .top .reloj { font-size: .78rem; }
+  .top .tinfo { font-size: .72rem; }
+}
+/* iOS Safari / móvil: evita auto-zoom al enfocar inputs (<16px) y mejora área táctil */
+@media (max-width: 899px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea, .pickBtn { font-size: 16px; min-height: 44px; }
+  .top input { font-size: 16px; min-height: 34px; padding: 3px 6px; }
+  .btn { min-height: 42px; touch-action: manipulation; }
+  .navMovil button, .chips button, .vq button { touch-action: manipulation; }
 }
 /* Dedos: botones pequeños más grandes en pantallas táctiles */
 @media (pointer: coarse) {
@@ -484,8 +504,23 @@ main:has(> .invMenu) {padding-top:0}
   body.conNavMovil main { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
   body.conNavMovil main.waFull { height: calc(var(--appH, 100dvh) - var(--topH, 52px) - 58px - env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
   body.conNavMovil .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
-  body.conNavMovil .vpie { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  body.conNavMovil .vpie { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: 10px; }
+  body.conNavMovil:has(.vpie) main { padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)); }
   body.conNavMovil:has(.vpie) .toast { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); }
+}
+#iosModal { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.62); display: grid; place-items: center; padding: max(14px, env(safe-area-inset-top, 14px)) max(14px, env(safe-area-inset-right, 14px)) max(14px, env(safe-area-inset-bottom, 14px)) max(14px, env(safe-area-inset-left, 14px)); }
+#iosModal[hidden] { display: none !important; }
+.iosCard { width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--surface); color: var(--fg); border: 1.5px solid var(--line); border-radius: 18px; padding: 18px; display: grid; gap: 12px; box-shadow: 0 18px 46px rgba(0,0,0,.38); }
+.iosHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.iosHead h3 { font-size: 1.12rem; }
+.iosWarn { background: var(--warnbg); border: 1.5px solid var(--brand); border-radius: 12px; padding: 12px; display: grid; gap: 8px; font-size: .9rem; }
+.iosPasos { display: grid; gap: 8px; }
+.iosPaso { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: .9rem; }
+.iosNum { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--onbrand); font: 800 .9rem var(--display); display: grid; place-items: center; }
+.iosAlt { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
+@media (max-width: 599px) {
+  #iosModal { align-items: end; padding: 0; }
+  .iosCard { max-width: none; border-radius: 20px 20px 0 0; padding: 18px max(16px, env(safe-area-inset-right, 16px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 16px)); }
 }
 .cierreEvGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:12px; }
 .cierreEvCard { display:grid; gap:10px; align-content:start; padding:12px; border:1.5px solid var(--line); border-radius:14px; background:var(--bg); transition:border-color .2s, box-shadow .2s; }
@@ -524,8 +559,14 @@ main:has(> .invMenu) {padding-top:0}
   <button type="button" class="btn brand" id="btnTasaUsarBcv">Usar BCV</button>
   <button type="button" class="btn ghost" id="btnTasaConfirmarHoy">✓ Confirmar hoy</button>
 </div>
+<div id="avisoIos" class="avisoApp" hidden>
+  <span>📲 Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span>
+  <button type="button" class="btn brand" id="btnAbrirInstalarIos">Instalar en iPhone</button>
+  <button type="button" class="x" id="btnCerrarAvisoIos" aria-label="Ocultar aviso">×</button>
+</div>
 <main id="main"></main>
 <nav class="navMovil" id="navMovil" aria-label="Accesos rápidos" hidden></nav>
+<div id="iosModal" role="dialog" aria-modal="true" aria-label="Instalar en iPhone o iPad" hidden></div>
 <div id="ticket"></div>
 <div class="toast" id="toast" hidden></div>
 
@@ -900,6 +941,7 @@ function pintarTabs() {
   $("#titulo").textContent = titulo;
   document.title = `${titulo} · Pa'l Antojo`;
   if (typeof pintarAvisoVersion === "function") pintarAvisoVersion();
+  if (typeof pintarAvisoIos === "function") pintarAvisoIos();
 }
 function pintar() {
   if (!tabPermitida(tab)) { tab = tabPermitida("nuevo") ? "nuevo" : (tabsVisibles()[0]?.[0] || "ajustes"); LS.set("pa.tab", tab); }
@@ -3400,6 +3442,12 @@ function esAppInstalada() {
     || (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches))
     || navigator.standalone === true;
 }
+function esSafariIos() {
+  if (tipoDispositivo() !== "ios") return false;
+  const ua = navigator.userAgent || "";
+  if (/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|GSA\/|WhatsApp|FBAN|FBAV|Instagram|Line\//i.test(ua)) return false;
+  return /Safari/i.test(ua);
+}
 window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault();
   promptInstalar = e;
@@ -3409,10 +3457,72 @@ window.addEventListener("appinstalled", () => {
   promptInstalar = null;
   appRecienInstalada = true;
   verGuiaInstalar = false;
+  if (typeof pintarAvisoIos === "function") pintarAvisoIos();
   if (tab === "ajustes") pintar();
   toast("App instalada en este equipo.");
 });
+function pintarAvisoIos() {
+  const box = $("#avisoIos"); if (!box) return;
+  const mostrar = tipoDispositivo() === "ios" && !esAppInstalada() && !LS.get("pa.iosBannerOff", false) && tab !== "ajustes";
+  box.hidden = !mostrar;
+}
+async function copiarEnlaceCaja() {
+  const enlace = location.origin + "/caja/";
+  try {
+    await navigator.clipboard.writeText(enlace);
+    toast("Enlace copiado. Pégalo en Safari.");
+  } catch (_) {
+    const t = document.createElement("textarea");
+    t.value = enlace;
+    t.setAttribute("readonly", "");
+    t.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    toast(ok ? "Enlace copiado. Pégalo en Safari." : "Copia este enlace: " + enlace);
+  }
+}
+function cerrarModalInstalarIos() {
+  const m = $("#iosModal");
+  if (!m) return;
+  m.hidden = true;
+  m.innerHTML = "";
+}
+function abrirModalInstalarIos() {
+  const m = $("#iosModal");
+  if (!m) { verGuiaInstalar = !verGuiaInstalar; if (tab === "ajustes") pintar(); return; }
+  const safari = esSafariIos();
+  const avisoNavegador = safari ? "" : `<div class="iosWarn">
+    <b>⚠️ Estás abriendo Caja desde otro navegador (WhatsApp o Chrome)</b>
+    <span>En iPhone, Apple solo permite instalar la app directamente desde <b>Safari</b>. Copia el enlace de abajo y ábrelo en Safari.</span>
+    <button type="button" class="btn brand" onclick="copiarEnlaceCaja()">📋 Copiar enlace para abrir en Safari</button>
+  </div>`;
+  const bloquePerfil = ES_LOCAL ? `<div class="iosAlt">
+    <b>Opción 2: Descargar perfil directo para iOS</b>
+    <span class="hint">Si prefieres descargar un archivo instalador directo al iPhone:</span>
+    <a class="btn ghost" href="pal-antojo-ios.mobileconfig" download="Pal-Antojo-Caja.mobileconfig">⬇️ Descargar perfil iOS (.mobileconfig)</a>
+    <span class="hint">Al tocar descargar en Safari, acepta <b>Permitir</b>, y luego ve a <b>Ajustes del iPhone › Perfil descargado › Instalar</b>. (Para recibir notificaciones Push te recomendamos la Opción 1 desde Safari).</span>
+  </div>` : "";
+  m.innerHTML = `<div class="iosCard">
+    <div class="iosHead">
+      <h3>📲 Instalar Pa'l Antojo en iPhone / iPad</h3>
+      <button type="button" class="x" aria-label="Cerrar" onclick="cerrarModalInstalarIos()">×</button>
+    </div>
+    ${avisoNavegador}
+    <div class="iosPasos">
+      <b>${safari ? "Pasos en Safari (recomendado):" : "Opción 1: Directo en Safari (recomendado):"}</b>
+      <div class="iosPaso"><span class="iosNum">1</span><div>Toca el botón <b>Compartir</b> (el cuadrito con flecha hacia arriba <b>↑</b>) abajo en Safari.</div></div>
+      <div class="iosPaso"><span class="iosNum">2</span><div>Desliza hacia abajo y toca <b>"Agregar a inicio"</b> (<b>+</b>).</div></div>
+      <div class="iosPaso"><span class="iosNum">3</span><div>Toca <b>"Agregar"</b> arriba a la derecha. Luego ábrela desde el ícono de tu pantalla de inicio (queda en pantalla completa y admite notificaciones).</div></div>
+    </div>
+    ${bloquePerfil}
+    <div class="acts"><button type="button" class="btn ghost" style="flex:1" onclick="cerrarModalInstalarIos()">Cerrar</button></div>
+  </div>`;
+  m.hidden = false;
+}
 async function instalarApp() {
+  if (tipoDispositivo() === "ios") { abrirModalInstalarIos(); return; }
   if (promptInstalar) {
     try {
       promptInstalar.prompt();
@@ -3426,7 +3536,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v99";
+const APP_VERSION = "v100";
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -3634,7 +3744,7 @@ function pAjustes() {
   const btnPwa = promptInstalar ? `<button type="button" class="btn brand" onclick="instalarApp()">📲 Instalar app en este equipo</button>` : "";
   const btnInstalar = inst ? ""
     : dev === "android" ? `${btnPwa}<a class="btn${btnPwa ? " ghost" : ""}" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`
-    : dev === "ios" ? `<button type="button" class="btn" onclick="instalarApp()">Instalar app en iPhone / iPad</button>`
+    : dev === "ios" ? `<button type="button" class="btn brand" onclick="abrirModalInstalarIos()">📲 Instalar en iPhone / iPad</button>${ES_LOCAL ? `<a class="btn ghost" href="pal-antojo-ios.mobileconfig" download="Pal-Antojo-Caja.mobileconfig">⬇️ Descargar perfil iOS</a>` : ""}`
     : promptInstalar ? btnPwa
     : `<button type="button" class="btn ghost" onclick="verGuiaInstalar=!verGuiaInstalar;pintar()">Cómo instalar como app</button><a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar APK (tablet Android)</a>`;
   const guiaInstalar = !inst && verGuiaInstalar
@@ -4449,6 +4559,10 @@ if ("serviceWorker" in navigator) {
 }
 $("#btnIrAjustesAct")?.addEventListener("click", irAActualizar);
 $("#btnCerrarAvisoAct")?.addEventListener("click", () => { avisoActOculto = nuevaVersion || "1"; pintarAvisoVersion(); });
+$("#btnAbrirInstalarIos")?.addEventListener("click", abrirModalInstalarIos);
+$("#btnCerrarAvisoIos")?.addEventListener("click", () => { LS.set("pa.iosBannerOff", 1); pintarAvisoIos(); });
+$("#iosModal")?.addEventListener("click", e => { if (e.target === $("#iosModal")) cerrarModalInstalarIos(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#iosModal") && !$("#iosModal").hidden) cerrarModalInstalarIos(); });
 setTimeout(buscarVersionNueva, 2500);
 setInterval(buscarVersionNueva, 5 * 60 * 1000);
 window.addEventListener("online", buscarVersionNueva);
