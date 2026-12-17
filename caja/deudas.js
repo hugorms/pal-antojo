@@ -94,7 +94,7 @@ function deudasRefsUsadas(excluirDid) {
     if (!d || d.anulado || d.id === excluirDid) return;
     deuAbonosVivos(d).forEach(a => {
       if (a.forma === "Pago móvil" && /^\d{6}$/.test(a.ref || "")) {
-        m.set(a.ref, `Deuda ${d.deudor || d.id}`);
+        m.set(a.ref, `Fiado ${d.deudor || d.id}`);
       }
     });
   });
@@ -282,18 +282,18 @@ function deuFormNuevaHTML() {
   if (!deuForm) return "";
   const f = deuForm;
   return `<section class="card velegir" id="deuNuevaCard">
-    <div class="oh"><h3>📝 Anotar deuda o préstamo</h3><span class="meta">Se suma a Deudas por cobrar</span></div>
+    <div class="oh"><h3>📝 Anotar fiado de cliente</h3><span class="meta">Se suma a Clientes con fiados</span></div>
     <div class="fields">
-      <label class="ancho">Persona / Deudor *<input data-df="deudor" list="deudoresConocidos" value="${esc(f.deudor)}" placeholder="Ej. Manuel o Juan Pérez"></label>
+      <label class="ancho">Cliente *<input data-df="deudor" list="deudoresConocidos" value="${esc(f.deudor)}" placeholder="Ej. Manuel o Juan Pérez"></label>
       <label>Teléfono (opcional)<input data-df="telefono" inputmode="tel" maxlength="15" value="${esc(f.telefono)}" placeholder="04141234567"></label>
-      <label class="ancho">Concepto<input data-df="concepto" value="${esc(f.concepto)}" placeholder="Ej. Préstamo, desayuno fiado, adelanto…"></label>
+      <label class="ancho">Concepto<input data-df="concepto" value="${esc(f.concepto)}" placeholder="Ej. Desayuno fiado, empanadas, jugo…"></label>
       <label>Monto *<input data-df="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 10"></label>
       <label>Moneda<select data-df="mon">${["$", "Bs"].map(m => `<option${m === f.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
       <label class="ancho">Nota (opcional)<input data-df="nota" value="${esc(f.nota)}" placeholder="Ej. Paga el viernes"></label>
     </div>
     <p class="meta" id="deuNuevaEquiv">${deuEquivNuevaHTML(f)}</p>
     <div class="acts">
-      <button type="button" class="btn brand" data-da="guardarNueva">✓ Guardar deuda</button>
+      <button type="button" class="btn brand" data-da="guardarNueva">✓ Guardar fiado</button>
       <button type="button" class="btn ghost" data-da="cancelarNueva">Cancelar</button>
     </div>
   </section>`;
@@ -341,12 +341,12 @@ function pDeudas() {
       <button type="button" data-da="vista" data-k="pendientes"${deuVista === "pendientes" ? ` aria-pressed="true"` : ""}>Por cobrar (${nDeudas})</button>
       <button type="button" data-da="vista" data-k="historial"${deuVista === "historial" ? ` aria-pressed="true"` : ""}>Historial</button>
     </div>
-    <button type="button" class="btn brand" data-da="nueva">+ Anotar deuda</button>
+    <button type="button" class="btn brand" data-da="nueva">+ Anotar fiado</button>
   </div>`;
 
   const kpis = `<div class="kpis k3">
     <div class="kpi main"><small>Por cobrar total</small><b>${fmt(totUsd)}</b>${t ? `<span class="meta">${fbs(totUsd * t)}</span>` : ""}</div>
-    <div class="kpi"><small>Personas con deuda</small><b>${grupos.length}</b><span class="meta">${nDeudas} cuenta(s) pendiente(s)</span></div>
+    <div class="kpi"><small>Clientes con fiados</small><b>${grupos.length}</b><span class="meta">${nDeudas} cuenta(s) pendiente(s)</span></div>
     <div class="kpi"><small>Cobrado hoy</small><b>${fmt(cobradoHoy)}</b>${t && cobradoHoy > 0 ? `<span class="meta">${fbs(cobradoHoy * t)}</span>` : `<span class="meta">Entra al cierre de hoy</span>`}</div>
   </div>`;
 
@@ -362,28 +362,28 @@ function pDeudas() {
     cuerpo = hist.length
       ? `<div class="pila">${hist.map(d => {
           const abs = deuAbonosVivos(d);
-          const pill = d.anulado ? `<span class="pill r">Anulada</span>` : `<span class="pill g">Pagada ✓</span>`;
+          const pill = d.anulado ? `<span class="pill r">Anulado</span>` : `<span class="pill g">Pagado ✓</span>`;
           return `<article class="card">
             <div class="oh"><b>${esc(d.deudor)}</b>${pill}</div>
             <div class="oh"><span class="meta">${esc(deuDiaCorto(d.fecha))}, ${esc(h12(d.hora))}${d.pedidoId ? ` · ${esc(d.pedidoId)}` : ""}</span><b>${fmt(d.usd)}</b></div>
             <p class="note">${esc(d.concepto)}${d.nota ? ` · ${esc(d.nota)}` : ""}</p>
-            ${d.anulado && d.motivo ? `<p class="msg bad">Anulada: ${esc(d.motivo)}</p>` : ""}
+            ${d.anulado && d.motivo ? `<p class="msg bad">Anulado: ${esc(d.motivo)}</p>` : ""}
             ${abs.length ? `<div class="lines">${abs.map(a => `<div class="ln"><span>✓</span><span class="nm">${esc(a.forma)}${a.ref ? ` · ref. ${esc(a.ref)}` : ""}${a.banco ? ` (${esc(a.banco)})` : ""}<small>${esc(deuDiaCorto(a.fecha))}, ${esc(h12(a.hora))}${a.nota ? ` · ${esc(a.nota)}` : ""}</small></span><span>${fmt(a.usd)}${a.bs ? `<br><small class="meta">${fbs(a.bs)}</small>` : ""}</span><span></span></div>`).join("")}</div>` : ""}
           </article>`;
         }).join("")}</div>`
-      : `<p class="empty">Todavía no hay deudas pagadas ni anuladas.</p>`;
+      : `<p class="empty">Todavía no hay fiados pagados ni anulados.</p>`;
   } else {
     const q = deuPersonaKey(deuQ);
     const filtrados = q
       ? grupos.filter(g => deuPersonaKey(`${g.deudor} ${g.telefono} ${g.items.map(i => `${i.concepto} ${i.nota} ${i.pedidoId}`).join(" ")}`).includes(q))
       : grupos;
-    const buscador = grupos.length ? `<input type="search" id="deuBuscar" value="${esc(deuQ)}" placeholder="Buscar persona o concepto…" aria-label="Buscar deuda">` : "";
+    const buscador = grupos.length ? `<input type="search" id="deuBuscar" value="${esc(deuQ)}" placeholder="Buscar cliente o concepto…" aria-label="Buscar fiado">` : "";
     const listaHTML = filtrados.length
       ? `<div class="pila">${filtrados.map(g => {
           const totBs = t ? ` · ${fbs(g.totalUsd * t)}` : "";
           return `<section class="card">
             <div class="oh">
-              <div><b style="font-size:1.08rem">${esc(g.deudor)}</b>${g.telefono ? ` · <a href="tel:${esc(g.telefono)}" class="meta">${esc(g.telefono)}</a>` : ""}<br><span class="meta">${g.items.length} ${g.items.length === 1 ? "deuda pendiente" : "deudas pendientes"}</span></div>
+              <div><b style="font-size:1.08rem">${esc(g.deudor)}</b>${g.telefono ? ` · <a href="tel:${esc(g.telefono)}" class="meta">${esc(g.telefono)}</a>` : ""}<br><span class="meta">${g.items.length} ${g.items.length === 1 ? "fiado pendiente" : "fiados pendientes"}</span></div>
               <div style="text-align:right">
                 <b style="font:700 1.35rem var(--display);color:var(--bad)">${fmt(g.totalUsd)}</b>
                 ${totBs ? `<div class="meta">${esc(totBs.slice(3))}</div>` : ""}
@@ -414,7 +414,7 @@ function pDeudas() {
             }).join("")}</div>
           </section>`;
         }).join("")}</div>`
-      : (grupos.length ? `<p class="note">No encontré "${esc(deuQ)}" en las deudas pendientes.</p>` : `<p class="empty">No hay deudas pendientes por cobrar. Cuando fíes en Vender o anotes una deuda aquí, aparecerá ordenada por persona.</p>`);
+      : (grupos.length ? `<p class="note">No encontré "${esc(deuQ)}" en los clientes con fiados.</p>` : `<p class="empty">No hay clientes con fiados pendientes por cobrar. Cuando fíes en Vender o anotes un fiado aquí, aparecerá ordenado por cliente.</p>`);
     cuerpo = buscador + listaHTML;
   }
 
@@ -425,10 +425,10 @@ function pDeudas() {
 function deuGuardarNueva() {
   if (!deuForm) return;
   const deudor = String(deuForm.deudor || "").trim();
-  const concepto = String(deuForm.concepto || "").trim() || "Deuda manual";
+  const concepto = String(deuForm.concepto || "").trim() || "Fiado manual";
   const m = num(deuForm.monto), t = tasaHoy();
-  if (deudor.length < 2) { toast("Escribe el nombre de la persona."); return; }
-  if (!(m > 0)) { toast("Pon el monto de la deuda."); return; }
+  if (deudor.length < 2) { toast("Escribe el nombre del cliente."); return; }
+  if (!(m > 0)) { toast("Pon el monto del fiado."); return; }
   if (deuForm.mon === "Bs" && !(t > 0)) { toast("Pon la tasa del día arriba para convertir Bs."); return; }
   const usd = deuForm.mon === "Bs" ? deuRed(m / t) : deuRed(m);
   if (!(usd > 0)) { toast("El monto en dólares es muy pequeño."); return; }
@@ -463,7 +463,7 @@ function deuGuardarNueva() {
   deuVista = "pendientes";
   try { localStorage.setItem("pa.deuVista", JSON.stringify(deuVista)); } catch (_) {}
   deuTocar("deu:" + id);
-  toast(`Deuda de ${fmt(usd)} anotada para ${deudor}.`);
+  toast(`Fiado de ${fmt(usd)} anotado para ${deudor}.`);
   pintar();
 }
 
@@ -540,12 +540,12 @@ function deuRegistrarCobro() {
 
 function deuAnularDeuda(id) {
   if (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin()) {
-    toast("Solo Encargado o Administración puede anular deudas.");
+    toast("Solo Encargado o Administración puede anular fiados.");
     return;
   }
   const d = deudas[id];
   if (!d || d.anulado) return;
-  const motivo = (prompt(`¿Por qué anulas la deuda de ${d.deudor}? Ej. se anotó por error`) || "").trim();
+  const motivo = (prompt(`¿Por qué anulas el fiado de ${d.deudor}? Ej. se anotó por error`) || "").trim();
   if (!motivo) { toast("Para anular escribe el motivo."); return; }
   Object.assign(d, {
     anulado: true,
@@ -554,7 +554,7 @@ function deuAnularDeuda(id) {
     anuladoT: Date.now(),
   });
   deuTocar("deu:" + id);
-  toast("Deuda anulada.");
+  toast("Fiado anulado.");
   pintar();
 }
 

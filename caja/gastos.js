@@ -40,6 +40,7 @@ let gfRecForm = null; // formulario crear/editar recurrente
 let gfImpForm = null; // formulario nuevo imprevisto
 let gfShowCfg = false;
 let gfTimer = 0;
+let gfGuardando = false;
 
 const gfRed = n => Math.round((Number(n) || 0) * 100) / 100;
 const gfDec = n => String(gfRed(n)).replace(".", ",");
@@ -433,6 +434,17 @@ function gfAnularPago(id) {
   gfTocar("gf:pag:" + id);
   toast("Pago anulado.");
 }
+function gfAnularDesdeCierre(id) {
+  const p = gfPag[id];
+  if (!p || p.anulado) return;
+  Object.assign(p, {
+    anulado: true,
+    motivo: "Quitado desde Cierre",
+    anuladoPor: (cfg && cfg.equipo) || "",
+    anuladoT: Date.now(),
+  });
+  gfTocar("gf:pag:" + id);
+}
 
 // ---------- render ----------
 function gfPanelCfgHTML(metas) {
@@ -522,7 +534,19 @@ function gfVResumen(mes, metas) {
   const pagRecMes = gfPagVivos().filter(p => p.tipo === "recurrente" && p.mes === mes).reduce((s, p) => s + (num(p.usd) || 0), 0);
   const pagNomMes = typeof perPagosVivos === "function" ? perPagosVivos().filter(p => String(p.fecha || "").startsWith(mes)).reduce((s, p) => s + (num(p.usd) || 0), 0) : 0;
   const pagadoMes = gfRed(pagRecMes + pagNomMes);
-  const pendMes = gfRed(Math.max(0, metas.gastoFijoMes - pagadoMes));
+  const anio = mes.slice(0, 4);
+  const pendRec = recs.reduce((s, r) => {
+    if (!r || r.freq === "pct_venta") return s;
+    const esperado = gfRecMensualUsd(r, tasa);
+    if (r.freq === "anual") {
+      const pagAnio = gfPagVivos().some(p => p.tipo === "recurrente" && p.recId === r.id && String(p.fecha || "").startsWith(anio));
+      return s + (pagAnio ? 0 : esperado);
+    }
+    const pagItem = gfPagosRecMes(r.id, mes).reduce((a, p) => a + (num(p.usd) || 0), 0);
+    return s + Math.max(0, esperado - pagItem);
+  }, 0);
+  const pendNom = Math.max(0, metas.nominaMes - pagNomMes);
+  const pendMes = gfRed(pendRec + pendNom);
   const impRecientes = gfPagVivos().filter(p => p.tipo === "imprevisto" && p.mes === mes).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6);
 
   return gfBarraMesHTML(mes) + `
@@ -553,13 +577,14 @@ function gfVResumen(mes, metas) {
             <td class="tact"><button type="button" class="btn ghost" data-gf="irVista" data-k="nomina">Nómina</button></td></tr>
           ${recs.map(r => {
             const est = gfEstadoRecMes(r, mes);
+            const yaPagado = est.txt === "Pagado ✓" || est.txt === "Pagado año ✓";
             const freqTxt = (GF_FREQS.find(x => x[0] === r.freq) || ["", r.freq])[1];
             const alMes = r.freq === "pct_venta" ? `${num(r.monto)}% ventas` : fmt(gfRecMensualUsd(r, tasa));
             return `<tr><td class="tpri">${esc(r.n)}<br><span class="meta">${esc(r.cat)}</span></td>
               <td data-l="Frecuencia"><span class="pill">${esc(freqTxt)}</span></td>
               <td class="n" data-l="Al mes">${alMes}</td>
               <td data-l="Estado"><span class="pill ${est.cls}">${esc(est.txt)}</span></td>
-              <td class="tact">${r.freq === "pct_venta" ? "" : `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">Pagar</button>`}</td></tr>`;
+              <td class="tact">${r.freq === "pct_venta" ? "" : `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">${yaPagado ? "+ Otro pago" : "Pagar"}</button>`}</td></tr>`;
           }).join("")}
         </tbody></table></div>
       </section>
@@ -587,13 +612,14 @@ function gfVRecurrentes(mes) {
       if (!sub.length) return "";
       return `<section class="card"><h3>${esc(cat)}</h3><div class="pila" style="gap:8px">${sub.map(r => {
         const est = gfEstadoRecMes(r, mes);
+        const yaPagado = est.txt === "Pagado ✓" || est.txt === "Pagado año ✓";
         const freqTxt = (GF_FREQS.find(x => x[0] === r.freq) || ["", r.freq])[1];
         const mTxt = r.freq === "pct_venta" ? `${num(r.monto)}% sobre ventas` : `${r.mon === "Bs" ? fbs(r.monto) : fmt(r.monto)} (${freqTxt} · ${fmt(gfRecMensualUsd(r, tasa))}/mes)`;
         return `<div class="mov${r.activo === false ? " fuera" : ""}">
           <div><b>${esc(r.n)}</b> <span class="pill ${est.cls}">${esc(est.txt)}</span><br>
             <span class="meta">${esc(mTxt)}${r.nota ? ` · ${esc(r.nota)}` : ""}</span></div>
           <div class="acts">
-            ${r.freq !== "pct_venta" && r.activo !== false ? `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">Pagar</button>` : ""}
+            ${r.freq !== "pct_venta" && r.activo !== false ? `<button type="button" class="btn ${est.alerta ? "brand" : "ghost"}" data-gf="pagarRec" data-id="${esc(r.id)}">${yaPagado ? "+ Otro pago" : "Pagar"}</button>` : ""}
             <button type="button" class="btn ghost" data-gf="editarRec" data-id="${esc(r.id)}">Editar</button>
             <button type="button" class="btn ghost" data-gf="toggleRec" data-id="${esc(r.id)}">${r.activo === false ? "Activar" : "Pausar"}</button>
             <button type="button" class="x" data-gf="borrarRec" data-id="${esc(r.id)}">× Quitar</button>
@@ -692,15 +718,22 @@ document.addEventListener("click", e => {
   if (a === "mes") { gfMes = gfMesMas(gfMesActual(), +k); LS.set("pa.gfMes", gfMes); pintar(); return; }
   if (a === "histF") { gfHistFiltro = k; LS.set("pa.gfHistFiltro", k); pintar(); return; }
   if (a === "verReportes") { if (tabPermitida("reportes")) { tab = "reportes"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); } return; }
-  if (a === "toggleCfg" || a === "cerrarCfg") { gfShowCfg = a === "toggleCfg" ? !gfShowCfg : false; pintar(); return; }
+  if (a === "toggleCfg") { gfShowCfg = !gfShowCfg; pintar(); if (gfShowCfg) $("#gfCfgPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (a === "cerrarCfg") {
+    gfCfg.diasMes = Math.min(31, Math.max(1, Math.round(num(gfCfg.diasMes) || 30)));
+    gfCfg.margenManualPct = Math.min(92, Math.max(5, num(gfCfg.margenManualPct) || 51));
+    gfCfg.factorNominaSem = Math.min(6, Math.max(1, num(gfCfg.factorNominaSem) || 4.33));
+    gfTocar("gf:cfg");
+    gfShowCfg = false; pintar(); return;
+  }
   if (a === "cargarBase") { gfCargarBase(); pintar(); return; }
   if (a === "nuevoRec") {
     gfRecForm = { id: "", n: "", cat: GF_CATS[0], freq: "mensual", monto: "", mon: "$", diaVenc: "1", nota: "", activo: true };
-    gfPagar = null; gfImpForm = null; pintar(); $("#gfRecCard input[data-gfr='n']")?.focus(); return;
+    gfPagar = null; gfImpForm = null; pintar(); $("#gfRecCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfRecCard input[data-gfr='n']")?.focus(); return;
   }
   if (a === "editarRec") {
     const r = gfRec[id]; if (!r) return;
-    gfRecForm = { ...r }; gfPagar = null; gfImpForm = null; pintar(); $("#gfRecCard input[data-gfr='n']")?.focus(); return;
+    gfRecForm = { ...r }; gfPagar = null; gfImpForm = null; pintar(); $("#gfRecCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfRecCard input[data-gfr='n']")?.focus(); return;
   }
   if (a === "cancelarRec") { gfRecForm = null; pintar(); return; }
   if (a === "guardarRec") { gfGuardarRecForm(); pintar(); return; }
@@ -712,19 +745,28 @@ document.addEventListener("click", e => {
   }
   if (a === "pagarRec") {
     const r = gfRec[id]; if (!r) return;
+    const est = gfEstadoRecMes(r, gfMesActual());
+    if ((est.txt === "Pagado ✓" || est.txt === "Pagado año ✓") && !confirm(`"${r.n}" ya está marcado como pagado en este período (${est.txt}). ¿Registrar otro pago?`)) return;
     gfPagar = { recId: r.id, n: r.n, cat: r.cat, monto: String(r.monto || ""), mon: r.mon === "Bs" ? "Bs" : "$", forma: r.mon === "Bs" ? "Pago móvil" : "Efectivo $", ref: "", banco: "", nota: "", gasto: true };
-    gfRecForm = null; gfImpForm = null; pintar(); $("#gfPagarCard input[data-gfp='monto']")?.focus(); return;
+    gfRecForm = null; gfImpForm = null; pintar(); $("#gfPagarCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfPagarCard input[data-gfp='monto']")?.focus(); return;
   }
   if (a === "cancelarPago") { gfPagar = null; pintar(); return; }
-  if (a === "confirmarPago") { if (gfPagar && gfEjecutarPago(gfPagar, "recurrente")) { gfPagar = null; pintar(); } return; }
+  if (a === "confirmarPago") {
+    if (gfGuardando || !gfPagar) return;
+    gfGuardando = true;
+    try { if (gfEjecutarPago(gfPagar, "recurrente")) { gfPagar = null; pintar(); } } finally { gfGuardando = false; }
+    return;
+  }
   if (a === "nuevoImp") {
     gfImpForm = { n: "", cat: "Mantenimiento / Reparación", monto: "", mon: "$", forma: "Efectivo $", ref: "", banco: "", nota: "", gasto: true };
-    gfPagar = null; gfRecForm = null; pintar(); $("#gfImpCard input[data-gfi='n']")?.focus(); return;
+    gfPagar = null; gfRecForm = null; pintar(); $("#gfImpCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfImpCard input[data-gfi='n']")?.focus(); return;
   }
   if (a === "cancelarImp") { gfImpForm = null; pintar(); return; }
   if (a === "guardarImp") {
-    if (gfImpForm && !String(gfImpForm.n || "").trim()) { toast("Escribe qué fue el gasto."); return; }
-    if (gfImpForm && gfEjecutarPago(gfImpForm, "imprevisto")) { gfImpForm = null; pintar(); }
+    if (gfGuardando || !gfImpForm) return;
+    if (!String(gfImpForm.n || "").trim()) { toast("Escribe qué fue el gasto."); return; }
+    gfGuardando = true;
+    try { if (gfEjecutarPago(gfImpForm, "imprevisto")) { gfImpForm = null; pintar(); } } finally { gfGuardando = false; }
     return;
   }
   if (a === "anularPag") { gfAnularPago(id); pintar(); return; }
@@ -780,6 +822,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .gfHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .gfRol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gfCols { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.gfCols > * { min-width: 0; }
 @media (min-width: 900px) { .gfCols { grid-template-columns: 1.5fr 1fr; } }
 .pill.b { background: rgba(59, 130, 246, .14); color: #1d4ed8; }
 .pill.off { background: var(--line); color: var(--muted); }

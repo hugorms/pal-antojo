@@ -786,7 +786,7 @@ let tab = LS.get("pa.tab", "nuevo");
 { const m = new URLSearchParams(location.search).get("modulo"); if (m) { tab = m; history.replaceState(null, "", location.pathname); } }
 // Módulos del menú lateral: [clave, nombre, ícono, grupo]. Para agregar un módulo, se suma aquí y en pintar().
 const TABS = [
-  ["vender", "Vender", "vender", "Caja"], ["nuevo", "Recibir", "recibir", "Caja"], ["cocina", "Pedidos", "cocina", "Caja"], ["banco", "Banco", "banco", "Caja"], ["deudas", "Deudas", "deudas", "Caja"], ["cierre", "Cierre", "cierre", "Caja"], ["reportes", "Reportes", "reportes", "Caja"], ["inventario", "Inventario", "inventario", "Caja"], ["delivery", "Delivery", "delivery", "Caja"],
+  ["vender", "Vender", "vender", "Caja"], ["nuevo", "Recibir", "recibir", "Caja"], ["cocina", "Pedidos", "cocina", "Caja"], ["banco", "Banco", "banco", "Caja"], ["deudas", "Clientes con fiados", "deudas", "Caja"], ["cierre", "Cierre", "cierre", "Caja"], ["reportes", "Reportes", "reportes", "Caja"], ["inventario", "Inventario", "inventario", "Caja"], ["delivery", "Delivery", "delivery", "Caja"],
   ["personal", "Gastos y Nómina", "personal", "Administración"], ["menu", "Menú del enlace", "menu", "Administración"], ["pantallas", "Pantallas TV", "pantallas", "Administración"], ["ajustes", "Ajustes", "ajustes", "Administración"],
 ];
 const ROLES = {
@@ -1299,7 +1299,7 @@ function pVender() {
     ...ventasHoy.map(p => ({ t: p.creado || 0, html: ventaMostradorCard(p) })),
     ...abonosHoy.map(r => ({ t: r.a.t || 0, html: abonoDeudaMostradorCard(r) })),
   ].sort((a, b) => b.t - a.t);
-  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary>🧾 Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de deuda` : ""})</summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
+  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary>🧾 Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de fiado` : ""})</summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
   return `<div class="vender">
     <section class="vizq">${izq}</section>
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
@@ -1309,11 +1309,11 @@ function pVender() {
 }
 function abonoDeudaMostradorCard({ d, a }) {
   const det = [a.forma, a.banco ? `(${a.banco})` : "", a.ref || "", a.telefono ? `· ${a.telefono}` : "", a.nota || ""].filter(Boolean).join(" ");
-  const origen = d.fecha && d.fecha !== a.fecha ? ` · Deuda del ${d.fecha}` : "";
+  const origen = d.fecha && d.fecha !== a.fecha ? ` · Fiado del ${d.fecha}` : "";
   return `<article class="card">
-    <div class="oh"><span class="id">${esc(d.pedidoId || d.id)}</span><span class="pill g">Cobro deuda</span></div>
+    <div class="oh"><span class="id">${esc(d.pedidoId || d.id)}</span><span class="pill g">Cobro fiado</span></div>
     <div class="oh"><span class="meta"><b>${esc(d.deudor || "Cliente")}</b> · ${esc(h12(a.hora))}${a.quien ? ` · ${esc(a.quien)}` : ""}</span><b>${fmt(a.usd)}${a.bs > 0.01 ? ` <small class="meta">(${fbs(a.bs)})</small>` : ""}</b></div>
-    ${d.concepto || origen ? `<p class="note">${esc(d.concepto || "Deuda")}${esc(origen)}</p>` : ""}
+    ${d.concepto || origen ? `<p class="note">${esc(d.concepto || "Fiado")}${esc(origen)}</p>` : ""}
     ${det ? `<p class="note">${esc(det)}</p>` : ""}
   </article>`;
 }
@@ -1868,7 +1868,7 @@ function estadoCobro(c, errs) {
   let h = "";
   if (!venta.pagos.length) h = `<p class="msg w">Toca cómo paga el cliente.</p>`;
   else if (c.falta > 0.01) h = `<p class="vfalta">Falta <b>${fmt(c.falta)}</b>${t ? ` · ${fbs(c.falta * t)}` : ""}</p>`;
-  else h = `<p class="msg ok">${soloFiado ? "Listo para anotar en Deudas." : hayFiado ? "Pagado + fiado completo." : "Pagado completo."}</p>`;
+  else h = `<p class="msg ok">${soloFiado ? "Listo para anotar en Clientes con fiados." : hayFiado ? "Pagado + fiado completo." : "Pagado completo."}</p>`;
   if (c.vueltoUsd > 0.009) {
     const enBs = !!c.vueltoEnBs;
     h += `<p class="vvuelto">VUELTO <b>${enBs && t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd)}</b>${t ? `<small>${enBs ? fmt(c.vueltoUsd) : fbs(c.vueltoUsd * t)}</small>` : ""}</p>`;
@@ -1974,7 +1974,7 @@ function confirmarVenta() {
   const enBs = !!c.vueltoEnBs;
   const formas = p.pagos.map(x => x.forma === "Fiado" ? `Fiado · ${x.deudor}` : x.banco ? `${x.forma} · ${x.banco}` : x.forma);
   const totalBs = t ? Math.round(c.tot * t * 100) / 100 : 0;
-  const sub = soloFiado ? "Fiado anotado en Deudas" : hayFiado ? "Venta registrada · Fiado en Deudas" : "Venta registrada";
+  const sub = soloFiado ? "Fiado anotado en Clientes con fiados" : hayFiado ? "Venta registrada · Fiado en Clientes con fiados" : "Venta registrada";
   const completada = { items: [], pagos: [], paso: "listo", cat: null, elegir: null,
     ultima: { id: p.id, cliente: fiadoDeudor, sub, total: c.tot, totalBs, formas, vuelto: c.vueltoUsd, vueltoTxt: enBs && t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd) } };
   if (!registrarPedido(p, { "pa.venta": completada })) return;
@@ -2199,6 +2199,11 @@ $("#main").addEventListener("click", e => {
     const d = diaDe(diaSel); if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para editar."); return; }
     const g = d.gastos.splice(+b.dataset.k, 1)[0];
     if (g && g.id) (d.quitados = d.quitados || {})[g.id] = Date.now();
+    if (g && g.id && g.id.startsWith("gf_") && typeof gfAnularDesdeCierre === "function") {
+      gfAnularDesdeCierre(g.id.slice(3));
+    } else if (g && g.id && g.id.startsWith("s")) {
+      toast("Quitado del Cierre. Si deseas anular el pago de nómina, anúlalo en Gastos y Nómina › Nómina.");
+    }
     tocarDia(diaSel); pintar(); return;
   }
   if (a === "abrirDia") {
@@ -2450,7 +2455,7 @@ function pReportes() {
     <div class="oh"><h3>Termómetro de Meta Diaria <span class="meta">(conectado a Gastos y Nómina)</span></h3>
       ${tabPermitida("personal") ? `<button type="button" class="btn ghost" data-a="irGastos">Gastos y Nómina ↗</button>` : ""}</div>
     <div class="gfBarWrap">
-      <div class="gfPin"><b style="left:${pinPct.toFixed(1)}%">Prom. ${fmt(prom)}/día</b></div>
+      <div class="gfPin"><b style="left:${Math.min(82, Math.max(18, pinPct)).toFixed(1)}%">Prom. ${fmt(prom)}/día</b></div>
       <div class="gfBarTrack"><span class="gfZ1">Bajo eq.</span><span class="gfZ2">Subsiste</span><span class="gfZ3">Ganancia</span></div>
     </div>
     <div class="kpis k3">
@@ -2525,7 +2530,7 @@ function pBanco() {
   ${filas.map(f => {
     if (f.tipo === "deuda") {
       const { d, a, ayer: esAyer } = f;
-      return `<tr><td data-l="Hora">${esc(h12(a.hora))}${esAyer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(d.deudor)} <span class="pill w">Abono deuda</span><br><span class="meta">${esc(d.concepto || "")}</span></td><td data-l="Ref.">${esc(a.ref)}${a.telefono ? `<br><span class="meta">📞 ${esc(a.telefono)}</span>` : ""}</td><td data-l="Banco">${esc(a.banco || "")}</td>
+      return `<tr><td data-l="Hora">${esc(h12(a.hora))}${esAyer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(d.deudor)} <span class="pill w">Abono fiado</span><br><span class="meta">${esc(d.concepto || "")}</span></td><td data-l="Ref.">${esc(a.ref)}${a.telefono ? `<br><span class="meta">📞 ${esc(a.telefono)}</span>` : ""}</td><td data-l="Banco">${esc(a.banco || "")}</td>
         <td class="n" data-l="Bs">${a.bs ? fbs(a.bs) : "—"}</td><td class="n" data-l="$">${fmt(a.usd)}</td><td data-l="Lo vio">${esc(a.quien || "")}</td>
         <td class="tact"><button class="btn ${a.revisado ? "ghost" : "brand"}" data-a="revisadoDeuda" data-did="${esc(d.id)}" data-aid="${esc(a.id)}">${a.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`;
     }
@@ -2839,10 +2844,10 @@ function cierreNumeros(f) {
   const totalDeudasPend = typeof deudasTotalPendiente === "function" ? deudasTotalPendiente() : 0;
   const cantDeudasPend = typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0;
   const abonosHoy = typeof deudasAbonosDe === "function" ? deudasAbonosDe(f) : [];
-  const abonosHTML = abonosHoy.length ? `<section class="card" style="margin-top:8px"><h3>Cobros de deudas del día (${abonosHoy.length})</h3><div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Cliente / concepto</th><th>Forma</th><th class="n">Monto</th></tr></thead><tbody>
+  const abonosHTML = abonosHoy.length ? `<section class="card" style="margin-top:8px"><h3>Cobros de fiados del día (${abonosHoy.length})</h3><div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Cliente / concepto</th><th>Forma</th><th class="n">Monto</th></tr></thead><tbody>
     ${abonosHoy.slice().sort((x, y) => (y.a.t || 0) - (x.a.t || 0)).map(({ d, a }) => {
       const det = [a.forma, a.banco ? `(${a.banco})` : "", a.ref ? `ref. ${a.ref}` : ""].filter(Boolean).join(" ");
-      const orig = d.fecha && d.fecha !== a.fecha ? ` · Deuda del ${d.fecha}` : "";
+      const orig = d.fecha && d.fecha !== a.fecha ? ` · Fiado del ${d.fecha}` : "";
       return `<tr><td data-l="Hora">${esc(h12(a.hora))}</td><td class="tpri">${esc(d.deudor || "Cliente")}<br><span class="meta">${esc((d.concepto || "") + orig)}</span></td><td data-l="Forma">${esc(det)}</td><td class="n" data-l="Monto"><b>${fmt(a.usd)}</b>${a.bs > 0.01 ? `<br><span class="meta">${fbs(a.bs)}</span>` : ""}</td></tr>`;
     }).join("")}</tbody></table></div></section>` : "";
   const metas = typeof gfCalcularMetas === "function" ? gfCalcularMetas([f], f.slice(0, 7)) : { metaMinDia: 66, metaGanDia: 95 };
@@ -2852,14 +2857,14 @@ function cierreNumeros(f) {
       <div class="kpi"><small>Punto de venta</small><b>${fmt(c.punto)}</b><span class="meta">${fbs(c.puntoBs)}</span></div>
       <div class="kpi"><small>Efectivo $</small><b>${fmt(c.ef)}</b></div>
       <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(c.efBs)}</b></div>
-      ${c.abonosDeudas > 0.009 ? `<div class="kpi"><small>Cobrado de deudas</small><b>${fmt(c.abonosDeudas)}</b><span class="meta">Ya sumado hoy (${abonosHoy.length})</span></div>` : ""}
-      ${c.fiado > 0.009 ? `<div class="kpi"><small>Fiado hoy</small><b class="low">${fmt(c.fiado)}</b><span class="meta">Por cobrar en Deudas</span></div>` : ""}
+      ${c.abonosDeudas > 0.009 ? `<div class="kpi"><small>Cobrado de fiados</small><b>${fmt(c.abonosDeudas)}</b><span class="meta">Ya sumado hoy (${abonosHoy.length})</span></div>` : ""}
+      ${c.fiado > 0.009 ? `<div class="kpi"><small>Fiado hoy</small><b class="low">${fmt(c.fiado)}</b><span class="meta">Por cobrar en Clientes con fiados</span></div>` : ""}
       <div class="kpi"><small>Gastos</small><b>${fmt(gTot)}</b></div>
       <div class="kpi"><small>Queda (venta − gastos)</small><b>${fmt(c.venta - gTot)}</b></div>
     </div>
-    <p class="hint">Día ${fmt(c.dia)} · Noche ${fmt(c.noche)} · ${c.enlace} pedidos por WhatsApp · ${c.mostrador} de mostrador · ${c.devueltos} devueltos${c.devol ? ` (${fmt(c.devol)} devueltos)` : ""}${c.abonosDeudas > 0.009 ? ` · Incluye ${fmt(c.abonosDeudas)} cobrados de deudas` : ""}.</p>
+    <p class="hint">Día ${fmt(c.dia)} · Noche ${fmt(c.noche)} · ${c.enlace} pedidos por WhatsApp · ${c.mostrador} de mostrador · ${c.devueltos} devueltos${c.devol ? ` (${fmt(c.devol)} devueltos)` : ""}${c.abonosDeudas > 0.009 ? ` · Incluye ${fmt(c.abonosDeudas)} cobrados de fiados` : ""}.</p>
     <p class="msg${c.venta >= metas.metaGanDia ? " ok" : c.venta >= metas.metaMinDia ? " w" : ""}">Mínimo subsistir hoy: <b>${fmt(metas.metaMinDia)}</b> · Meta con ganancia: <b>${fmt(metas.metaGanDia)}</b> ${tabPermitida("personal") ? `<button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irGastos">Gastos y Nómina</button>` : ""}</p>
-    ${totalDeudasPend > 0.009 ? `<p class="msg w">Deudas por cobrar: <b>${fmt(totalDeudasPend)}</b> (${cantDeudasPend} pendiente(s)). <button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irDeudas">Ver Deudas</button></p>` : ""}
+    ${totalDeudasPend > 0.009 ? `<p class="msg w">Clientes con fiados por cobrar: <b>${fmt(totalDeudasPend)}</b> (${cantDeudasPend} pendiente(s)). <button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irDeudas">Ver Clientes con fiados</button></p>` : ""}
     ${pend.length ? `<p class="msg w">Efectivo por entregar: ${pend.map(([k, v]) => `${esc(k)} debe ${fmt(v.reduce((a, x) => a + x.usd, 0))} (${v.map(x => esc(x.id)).join(", ")})`).join(" · ")}</p>` : ""}
     ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}
     ${abonosHTML}`;
@@ -3536,7 +3541,14 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v100";
+const APP_VERSION = "v101";
+try {
+  if (location.search && location.search.includes("_act=")) {
+    const u = new URL(location.href);
+    u.searchParams.delete("_act");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }
+} catch (_) {}
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
@@ -3601,7 +3613,14 @@ async function buscarVersionNueva() {
     if (r.ok) {
       const txt = await r.text();
       const m = txt.match(/const\s+CACHE\s*=\s*["']caja-(v\d+)["']/);
-      if (m && m[1] && m[1] !== APP_VERSION) marcarNuevaVersion(m[1]);
+      if (m && m[1]) {
+        if (m[1] !== APP_VERSION) marcarNuevaVersion(m[1]);
+        else if (nuevaVersion) {
+          nuevaVersion = ""; avisoActOculto = "";
+          pintarAvisoVersion(); pintarTabs();
+          if (tab === "ajustes" && !escribiendo()) pintar();
+        }
+      }
     }
   } catch (_) {}
 }
@@ -3616,26 +3635,8 @@ async function actualizarApp() {
       await Promise.all(ks.filter(k => k.startsWith("caja-")).map(k => caches.delete(k)));
     }
     if ("serviceWorker" in navigator) {
-      const registro = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
-      await registro.update().catch(() => {});
-      const worker = registro.installing || registro.waiting;
-      if (worker) {
-        try { worker.postMessage({ tipo: "SALTAR_ESPERA" }); } catch (_) {}
-        if (worker.state !== "activated") {
-          await new Promise(resolve => {
-            const limite = setTimeout(resolve, 4500);
-            function revisar() {
-              if (worker.state === "activated" || worker.state === "redundant") {
-                clearTimeout(limite);
-                worker.removeEventListener("statechange", revisar);
-                resolve();
-              }
-            }
-            worker.addEventListener("statechange", revisar);
-            revisar();
-          });
-        }
-      }
+      const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+      await Promise.all(regs.map(r => r.unregister().catch(() => {})));
     }
     const u = new URL(location.href);
     u.searchParams.set("_act", String(Date.now()));
@@ -3876,7 +3877,7 @@ function ticketCierreHTML(f) {
     <div class="row"><span>Efectivo $</span><span>${fmt(c.ef)}</span></div>
     <div class="row"><span>Efectivo Bs</span><span>${fmt(c.efBs)}</span></div>
     ${c.fiado > 0.009 ? `<div class="row"><span>Fiado hoy</span><span>${fmt(c.fiado)}</span></div>` : ""}
-    ${c.abonosDeudas > 0.009 ? `<div class="row"><span>Abonos deudas</span><span>${fmt(c.abonosDeudas)}</span></div>` : ""}
+    ${c.abonosDeudas > 0.009 ? `<div class="row"><span>Abonos fiados</span><span>${fmt(c.abonosDeudas)}</span></div>` : ""}
     <hr>
     <div class="row"><span>Gastos</span><span>${fmt(q.gTot)}</span></div>
     <div class="row"><b>QUEDA</b><b>${fmt(c.venta - q.gTot)}</b></div>
@@ -3902,7 +3903,7 @@ function resumenCierreTexto(f) {
     `· Efectivo $: ${fmt(c.ef)}`,
     `· Efectivo Bs: ${fmt(c.efBs)}`,
     c.fiado > 0.009 ? `· Fiado hoy: ${fmt(c.fiado)}` : "",
-    c.abonosDeudas > 0.009 ? `· Cobrado de deudas: ${fmt(c.abonosDeudas)}` : "",
+    c.abonosDeudas > 0.009 ? `· Cobrado de fiados: ${fmt(c.abonosDeudas)}` : "",
     `Gastos: ${fmt(q.gTot)} | Queda: ${fmt(c.venta - q.gTot)}`,
     `Gaveta $: Fondo ${fmt(q.fondoUsd)} · Debería ${fmt(q.deberiaUsd)}${q.contadoUsd !== null ? ` · Contado ${fmt(q.contadoUsd)} (Dif. ${fmt(q.difUsd)})` : ""}`,
     q.contadoBs !== null ? `Gaveta Bs: Debería ${fbs(q.deberiaBs)} · Contado ${fbs(q.contadoBs)} (Dif. ${fbs(q.difBs)})` : "",
@@ -4143,6 +4144,12 @@ async function traer(H) {
       if (!ri.ok) throw new Error(ri.status + " " + (await ri.text()).slice(0, 160));
       const parte = await ri.json(); filas.unshift(...parte); if (parte.length < 1000) break;
     }
+  } else if (estadoSync.extraVer !== "v101" && EXTRA.length) {
+    for (let desdeN = 0; desdeN < 100000; desdeN += 1000) {
+      const ri = await fetch(`${BASE_REG}?select=id,datos,actualizado&or=(${EXTRA.map(m => m.todos).join(",")})&order=id.asc&limit=1000&offset=${desdeN}`, { headers: H });
+      if (!ri.ok) throw new Error(ri.status + " " + (await ri.text()).slice(0, 160));
+      const parte = await ri.json(); filas.unshift(...parte); if (parte.length < 1000) break;
+    }
   }
   filas.forEach(f => {
     if (!f || typeof f.id !== "string" || !f.datos || typeof f.datos !== "object") return;
@@ -4166,6 +4173,7 @@ async function traer(H) {
     }
     if (f.actualizado && (!estadoSync.ultimo || f.actualizado > estadoSync.ultimo)) estadoSync.ultimo = f.actualizado;
   });
+  estadoSync.extraVer = "v101";
   LS.set("pa.sync", estadoSync); guardarBases();
   if (cambios) {
     guardarTodo();
@@ -4606,10 +4614,10 @@ const AYUDA = {
   "a:dlvGuardarEd": "Guarda los cambios del repartidor.",
   "a:dlvRecargar": "Vuelve a revisar si el delivery ya está instalado.",
   "id:dlvSeg": "Cuánto tiempo tiene cada repartidor para aceptar antes de pasar al siguiente.",
-  // Banco y Deudas
+  // Banco y Clientes con fiados
   "a:revisado": "Marca que ya viste este pago en la cuenta del banco. Es la segunda revisión, para el cierre.",
-  "a:revisadoDeuda": "Marca que ya viste este pago móvil de abono de deuda en el banco.",
-  "a:irDeudas": "Abre el módulo de Deudas para ver quién debe y registrar cobros.",
+  "a:revisadoDeuda": "Marca que ya viste este pago móvil de abono de fiado en el banco.",
+  "a:irDeudas": "Abre el módulo de Clientes con fiados para ver quién debe y registrar cobros.",
   // Cierre
   "a:abrirDia": "Registra la apertura de la caja hoy con el fondo inicial.",
   "a:cerrarDia": "Cierra la jornada del día, guarda el cuadre y bloquea cambios accidentales.",
