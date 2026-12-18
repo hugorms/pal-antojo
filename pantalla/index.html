@@ -438,7 +438,7 @@ function pintarPaso() {
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=40` : "";
+    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=41` : "";
     cont.innerHTML = `<div class="${cls}">
       <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}

@@ -1422,6 +1422,57 @@ function migrarFrapesV114(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarFrapesLaminaV41(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v41_frapes_comb.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const comb = p.laminas.find(l => l && (l.id === "base-jug-comb" || String(l.url || "").endsWith("3b_Jugos_Combinaciones.png")));
+            if (comb) {
+              comb.activa = true;
+              comb.titulo = "Combinaciones de la casa";
+            } else {
+              const nuevaComb = {
+                id: "base-jug-comb",
+                titulo: "Combinaciones de la casa",
+                url: "./laminas/3b_Jugos_Combinaciones.png",
+                activa: true,
+                mostrarTitulo: false,
+                segundos: 0,
+              };
+              const idxFrape = p.laminas.findIndex(l => l && (l.id === "base-frape" || String(l.url || "").endsWith("3c_Frapes.png")));
+              const idxJug = p.laminas.findIndex(l => l && (l.id === "base-jug" || String(l.url || "").endsWith("3_Jugo_o_Frape.png")));
+              const pos = idxFrape >= 0 ? idxFrape + 1 : (idxJug >= 0 ? idxJug + 1 : -1);
+              if (pos >= 0) p.laminas.splice(pos, 0, nuevaComb);
+              else p.laminas.push(nuevaComb);
+            }
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migFrapesCombV41 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: Combinaciones activada y recarga incrementada para v41.");
+      }
+    } catch (e) {
+      console.warn("[migrarFrapesLaminaV41 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1439,6 +1490,7 @@ async function arrancar() {
   migrarQuitarLaminaTequenosV112();
   migrarCafeBombon3UsdV113();
   migrarFrapesV114();
+  migrarFrapesLaminaV41();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1476,4 +1528,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41 };
