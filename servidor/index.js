@@ -778,6 +778,7 @@ async function manejarStorage(req, res, url) {
         res.writeHead(200, {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
+          "Access-Control-Allow-Origin": "*",
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "default-src 'none'",
           "Content-Length": Buffer.byteLength(out),
@@ -792,6 +793,7 @@ async function manejarStorage(req, res, url) {
     const baseHeaders = {
       "Content-Type": MIME[ext] || "application/octet-stream",
       "Cache-Control": ext === ".json" ? "no-store" : "public, no-cache",
+      "Access-Control-Allow-Origin": "*",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'",
       "ETag": etag,
@@ -1260,6 +1262,46 @@ function migrarEmpanadasV110(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarQuitarLaminaTequenosV112(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v112_sin_tequenos.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        const esTeqOPas = (l) => {
+          if (!l || typeof l !== "object") return false;
+          const u = String(l.url || "");
+          return l.id === "base-teq" || l.id === "base-pas" || u.endsWith("2_Tequenos_y_Pastelitos.png") || u.endsWith("2b_Pastelitos.png");
+        };
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const quitadosIds = new Set(p.laminas.filter(esTeqOPas).map((l) => l.id).filter(Boolean));
+            p.laminas = p.laminas.filter((l) => !esTeqOPas(l));
+            if (p.fijaId && quitadosIds.has(p.fijaId)) p.fijaId = "";
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migSinTequenosV112 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: láminas Tequeños y Pastelitos eliminadas y recarga incrementada.");
+      }
+    } catch (e) {
+      console.warn("[migrarQuitarLaminaTequenosV112 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1274,6 +1316,7 @@ async function arrancar() {
   migrarCafeFrioV107();
   migrarOcultarPastelitosTequenosV108();
   migrarEmpanadasV110();
+  migrarQuitarLaminaTequenosV112();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1311,4 +1354,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112 };

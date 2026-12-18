@@ -1,5 +1,5 @@
 // Pantalla TV Pa'l Antojo: mantiene la pantalla funcionando aunque falle el internet del local
-const CACHE = "pantalla-v36";
+const CACHE = "pantalla-v37";
 const BASE = [
   "./", "./index.html", "./manifest.webmanifest", "../menu.js", "../caja/inicio-caja-192.png",
   "./laminas/1_Empanadas.png", "./laminas/1b_Empanadas_Real.png", "./laminas/2b_Pastelitos.png", "./laminas/2_Tequenos_y_Pastelitos.png", "./laminas/3_Jugo_o_Frape.png", "./laminas/3b_Jugos_Combinaciones.png",
@@ -23,8 +23,8 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
   const mismoOrigen = url.origin === location.origin;
-  const esSupabasePublico = (url.origin === "https://ymzwomnzjfxznmpdouad.supabase.co" || mismoOrigen) && url.pathname.includes("/storage/v1/object/public/");
-  if (!mismoOrigen && !esSupabasePublico) return;
+  const esStoragePublico = (url.origin === "https://palantojo.piramide.com.ve" || url.origin === "https://ymzwomnzjfxznmpdouad.supabase.co" || mismoOrigen) && url.pathname.includes("/storage/v1/object/public/");
+  if (!mismoOrigen && !esStoragePublico) return;
 
   // Para JSON de configuración/menú: red primero sin caché HTTP, y respaldo en caché si no hay red
   const esConfig = url.pathname.endsWith("/pantalla.json") || url.pathname.endsWith("/menu.json");

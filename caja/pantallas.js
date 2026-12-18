@@ -153,10 +153,11 @@ async function tvCargar(forzar) {
     if (r.ok) {
       const rem = tvNormalizarCfg(await r.json());
       const remTxt = JSON.stringify(rem.pantallas);
-      const teniaBorrador = !!tvLeer("pa.tv.borrador", null);
+      const borrador = tvLeer("pa.tv.borrador", null);
+      const borradorViejo = !borrador || (+rem.actualizado || 0) > (+borrador.actualizado || 0);
       tvState.publicadoTxt = remTxt;
       tvGuardarLS("pa.tv.remoto", rem);
-      if (forzar || !teniaBorrador) {
+      if (forzar || borradorViejo) {
         tvState.cfg = rem;
         tvGuardarBorrador();
       }

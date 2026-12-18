@@ -186,8 +186,9 @@ html, body {
 <script src="../menu.js"></script>
 <script>
 "use strict";
-const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local)$/i.test(location.hostname);
-const SB_URL = ES_LOCAL ? location.origin : "https://ymzwomnzjfxznmpdouad.supabase.co";
+const PROD_API = "https://palantojo.piramide.com.ve";
+const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local|\d+\.\d+\.\d+\.\d+)$/i.test(location.hostname);
+const SB_URL = ES_LOCAL ? location.origin : PROD_API;
 const PANTALLA_URL = `${SB_URL}/storage/v1/object/public/menu/pantalla.json`;
 const MENU_URL = `${SB_URL}/storage/v1/object/public/menu/menu.json`;
 const TASA_API = "https://ve.dolarapi.com/v1/dolares/oficial";
@@ -436,7 +437,7 @@ function pintarPaso() {
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=36` : "";
+    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=37` : "";
     cont.innerHTML = `<div class="${cls}">
       <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
