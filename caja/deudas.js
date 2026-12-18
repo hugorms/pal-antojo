@@ -7,6 +7,7 @@
 "use strict";
 
 const DEU_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto"];
+const deuIco = k => (typeof icono === "function" ? icono(k) : "");
 const deuLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
 let deudas = deuLeer("pa.deudas", {}); // id → deuda
 let deuVista = deuLeer("pa.deuVista", "pendientes");
@@ -310,7 +311,7 @@ function deuFormNuevaHTML() {
   if (!deuForm) return "";
   const f = deuForm;
   return `<section class="card velegir" id="deuNuevaCard">
-    <div class="oh"><h3>📝 Anotar fiado de cliente</h3><span class="meta">Se suma a Clientes con fiados</span></div>
+    <div class="oh"><h3>${deuIco("nota")} Anotar fiado de cliente</h3><span class="meta">Se suma a Clientes con fiados</span></div>
     <div class="fields">
       <label class="ancho">Cliente *<input data-df="deudor" list="deudoresConocidos" value="${esc(f.deudor)}" placeholder="Ej. Manuel o Juan Pérez"></label>
       <label>Teléfono (opcional)<input data-df="telefono" inputmode="tel" maxlength="15" value="${esc(f.telefono)}" placeholder="04141234567"></label>
@@ -339,11 +340,11 @@ function deuFormCobrarHTML() {
       const rawPrev = typeof pagoFotoPreview !== "undefined" ? (pagoFotoPreview.get(f.foto) || "") : "";
       const prev = typeof fotoSrcSegura === "function" ? fotoSrcSegura(rawPrev) : "";
       fotoHTML = `<div class="vpmFotoBox"><div class="vpmFotoPrev">
-        <button type="button" class="vpmFotoThumbBtn" data-da="verFotoCobro" aria-label="Ver foto del comprobante">${prev ? `<img src="${esc(prev)}" data-pmfoto-img="${esc(f.foto)}" alt="Comprobante">` : `<img hidden data-pmfoto-img="${esc(f.foto)}" alt="Comprobante"><span>📷</span>`}</button>
-        <div class="vpmFotoBody"><span class="meta">📷 Comprobante guardado.</span>
+        <button type="button" class="vpmFotoThumbBtn" data-da="verFotoCobro" aria-label="Ver foto del comprobante">${prev ? `<img src="${esc(prev)}" data-pmfoto-img="${esc(f.foto)}" alt="Comprobante">` : `<img hidden data-pmfoto-img="${esc(f.foto)}" alt="Comprobante"><span>${deuIco("camara")}</span>`}</button>
+        <div class="vpmFotoBody"><span class="meta icoTxt">${deuIco("camara")} Comprobante guardado.</span>
           <div class="vpmFotoActs">
-            <button type="button" class="btn ghost" data-da="verFotoCobro">👁️ Ver</button>
-            <button type="button" class="btn ghost" data-da="camFotoCobro">📷 Otra</button>
+            <button type="button" class="btn ghost" data-da="verFotoCobro">${deuIco("ojo")} Ver</button>
+            <button type="button" class="btn ghost" data-da="camFotoCobro">${deuIco("camara")} Otra</button>
             <button type="button" class="btn link" data-da="quitarFotoCobro">× Quitar</button>
           </div>
           <input type="file" accept="image/*" capture="environment" data-dcfoto="cam" hidden>
@@ -352,15 +353,15 @@ function deuFormCobrarHTML() {
       </div></div>`;
     } else {
       fotoHTML = `<div class="vpmFotoBox">
-        <div class="acts"><button type="button" class="btn ghost" data-da="camFotoCobro">📷 Tomar foto del comprobante</button><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-dcfoto="gal"></label></div>
+        <div class="acts"><button type="button" class="btn ghost" data-da="camFotoCobro">${deuIco("camara")} Tomar foto del comprobante</button><label class="btn ghost subir">${deuIco("galeria")} Galería<input type="file" accept="image/*" data-dcfoto="gal"></label></div>
         <input type="file" accept="image/*" capture="environment" data-dcfoto="cam" hidden>
-        <small class="hint">Opcional en abonos: guarda el capture en el servidor para verificarlo en Banco y Cierre.</small>
+        <small class="hint">Opcional en abonos: guarda el capture en el servidor para verificarlo en Banco.</small>
       </div>`;
     }
   }
   return `<section class="card velegir" id="deuCobrarCard">
     <div class="oh">
-      <h3>💵 Cobrar / Abonar a ${esc(f.deudor)}</h3>
+      <h3>${deuIco("dinero")} Cobrar / Abonar a ${esc(f.deudor)}</h3>
       <span class="pill w">Debe ${saldoTxt}</span>
     </div>
     ${fotoHTML}
@@ -423,7 +424,7 @@ function pDeudas() {
             <div class="oh"><span class="meta">${esc(deuDiaCorto(d.fecha))}, ${esc(h12(d.hora))}${d.pedidoId ? ` · ${esc(d.pedidoId)}` : ""}</span><b>${fmt(d.usd)}</b></div>
             <p class="note">${esc(d.concepto)}${d.nota ? ` · ${esc(d.nota)}` : ""}</p>
             ${d.anulado && d.motivo ? `<p class="msg bad">Anulado: ${esc(d.motivo)}</p>` : ""}
-            ${abs.length ? `<div class="lines">${abs.map(a => `<div class="ln"><span>✓</span><span class="nm">${esc(a.forma)}${a.ref ? ` · ref. ${esc(a.ref)}` : ""}${a.banco ? ` (${esc(a.banco)})` : ""}${a.foto ? ` <button type="button" class="btn ghost" style="padding:3px 8px;font-size:.76rem;margin-left:4px" data-da="verFoto" data-foto="${esc(a.foto)}">📷 Foto</button>` : ""}<small>${esc(deuDiaCorto(a.fecha))}, ${esc(h12(a.hora))}${a.nota ? ` · ${esc(a.nota)}` : ""}</small></span><span>${fmt(a.usd)}${a.bs ? `<br><small class="meta">${fbs(a.bs)}</small>` : ""}</span><span></span></div>`).join("")}</div>` : ""}
+            ${abs.length ? `<div class="lines">${abs.map(a => `<div class="ln"><span>✓</span><span class="nm">${esc(a.forma)}${a.ref ? ` · ref. ${esc(a.ref)}` : ""}${a.banco ? ` (${esc(a.banco)})` : ""}${a.foto ? ` <button type="button" class="btn ghost" style="padding:3px 8px;font-size:.76rem;margin-left:4px" data-da="verFoto" data-foto="${esc(a.foto)}">${deuIco("camara")} Foto</button>` : ""}<small>${esc(deuDiaCorto(a.fecha))}, ${esc(h12(a.hora))}${a.nota ? ` · ${esc(a.nota)}` : ""}</small></span><span>${fmt(a.usd)}${a.bs ? `<br><small class="meta">${fbs(a.bs)}</small>` : ""}</span><span></span></div>`).join("")}</div>` : ""}
           </article>`;
         }).join("")}</div>`
       : `<p class="empty">Todavía no hay fiados pagados ni anulados.</p>`;
@@ -445,7 +446,7 @@ function pDeudas() {
               </div>
             </div>
             <div class="acts">
-              <button type="button" class="btn brand" data-da="cobrarPersona" data-key="${esc(g.key)}">💵 ${g.items.length > 1 ? "Cobrar todo / Abonar" : "Cobrar / Abonar"}</button>
+              <button type="button" class="btn brand" data-da="cobrarPersona" data-key="${esc(g.key)}">${deuIco("dinero")} ${g.items.length > 1 ? "Cobrar todo / Abonar" : "Cobrar / Abonar"}</button>
             </div>
             <div>${g.items.map(d => {
               const pagado = deuPagadoUsd(d), saldo = deuSaldoUsd(d), abs = deuAbonosVivos(d);
@@ -671,8 +672,8 @@ document.addEventListener("click", e => {
   if (a === "camFotoCobro") {
     if (typeof abrirCamaraLive === "function") {
       abrirCamaraLive({
-        titulo: "📷 Foto del comprobante",
-        guia: "Enfoca el comprobante · usa 🔍 si está lejos",
+        titulo: "Foto del comprobante",
+        guia: "Enfoca el comprobante · usa la lupa si está lejos",
         onFoto: (file, dataUrl) => deuProcesarFotoCobro(file, dataUrl),
         onGaleria: () => {
           const gal = document.querySelector('#deuCobrarCard input[data-dcfoto="gal"]');

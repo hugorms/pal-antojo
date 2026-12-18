@@ -226,7 +226,11 @@ main > *, .pila, .vizq, .vfac, label, .dlvPanel, .dlvContenido { min-width: 0; }
 .ln .nm small { color: var(--muted); display: block; }
 .tot { display: flex; justify-content: space-between; font: 700 1.05rem var(--display); border-top: 1px dashed var(--line); padding-top: 6px; font-variant-numeric: tabular-nums; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.btn { border: 0; background: var(--fg); color: var(--surface); border-radius: 10px; padding: 10px 14px; font: 800 .9rem var(--body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.btn { border: 0; background: var(--fg); color: var(--surface); border-radius: 10px; padding: 10px 14px; font: 800 .9rem var(--body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ico { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.18em; }
+.ico .a { fill: var(--brand); stroke: none; }
+.btn.brand .ico .a, .camDisparo .ico .a, .lado button[aria-current="page"] .ico .a { fill: #FFFFFF; }
+.icoTxt { display: inline-flex; align-items: center; gap: 6px; }
 .btn.brand { background: var(--brand); color: var(--onbrand); }
 .btn.ghost { background: var(--line); color: var(--fg); }
 .btn.link { border: 0; background: none; color: var(--bad); padding: 8px 4px; }
@@ -572,22 +576,22 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 <div class="velo" id="velo" hidden></div>
 <div class="avisosStack" id="avisosStack">
   <div id="avisoApp" class="avisoApp" hidden>
-    <span>🆕 Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span>
+    <span class="icoTxt"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="a" d="M12 3l2.2 4.8 4.8 2.2-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2z"/><path d="M12 3l2.2 4.8 4.8 2.2-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2zM18.5 16l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg><span>Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span></span>
     <button type="button" class="btn brand" id="btnIrAjustesAct">Ir a actualizar</button>
     <button type="button" class="x" id="btnCerrarAvisoAct" aria-label="Ocultar aviso">×</button>
   </div>
   <div id="avisoTasa" class="avisoApp" hidden>
-    <span id="avisoTasaTxt"></span>
+    <span id="avisoTasaTxt" class="icoTxt"></span>
     <button type="button" class="btn brand" id="btnTasaUsarBcv">Usar BCV</button>
     <button type="button" class="btn ghost" id="btnTasaConfirmarHoy">✓ Confirmar hoy</button>
   </div>
   <div id="avisoInv" class="avisoApp" hidden>
-    <span id="avisoInvTxt"></span>
+    <span id="avisoInvTxt" class="icoTxt"></span>
     <button type="button" class="btn brand" id="btnIrInvAviso">Ver Inventario</button>
     <button type="button" class="x" id="btnCerrarAvisoInv" aria-label="Ocultar aviso">×</button>
   </div>
   <div id="avisoIos" class="avisoApp" hidden>
-    <span>📲 Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span>
+    <span class="icoTxt"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect class="a" x="7" y="4" width="10" height="16" rx="2"/><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M10.5 17.5h3"/></svg><span>Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span></span>
     <button type="button" class="btn brand" id="btnAbrirInstalarIos">Instalar en iPhone</button>
     <button type="button" class="x" id="btnCerrarAvisoIos" aria-label="Ocultar aviso">×</button>
   </div>
@@ -930,8 +934,33 @@ const ICONOS = {
   ajustes: '<path d="M4 7h16M4 12h16M4 17h16"/><circle class="a" cx="9" cy="7" r="2.2"/><circle class="a" cx="15.5" cy="12" r="2.2"/><circle class="a" cx="7" cy="17" r="2.2"/><circle cx="9" cy="7" r="2.2"/><circle cx="15.5" cy="12" r="2.2"/><circle cx="7" cy="17" r="2.2"/>',
   enlace: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><circle class="a" cx="12" cy="12" r="1.6"/>',
   salir: '<path class="a" d="M5 4h8v16H5z"/><path d="M13 4H5v16h8M10 12h10.5M17.5 9l3 3-3 3"/>',
+  camara: '<circle class="a" cx="12" cy="13" r="3.2"/><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.3-2h5.4l1.3 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.2"/>',
+  lupa: '<circle class="a" cx="10.8" cy="10.8" r="5.5"/><circle cx="10.8" cy="10.8" r="6"/><path d="M15.3 15.3L20 20"/>',
+  ojo: '<circle class="a" cx="12" cy="12" r="2.7"/><path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.7"/>',
+  galeria: '<path class="a" d="M4.5 18l4.5-5 3.3 3.5 2.7-2.8 4.5 4.3z"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><circle cx="8.5" cy="9.2" r="1.4"/>',
+  candado: '<rect class="a" x="5" y="10.5" width="14" height="9.5" rx="2.2"/><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  candadoAbierto: '<rect class="a" x="5" y="10.5" width="14" height="9.5" rx="2.2"/><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/>',
+  impresora: '<rect class="a" x="7" y="14" width="10" height="6" rx="1"/><path d="M7 8V4.5h10V8M5 17H4a1.5 1.5 0 0 1-1.5-1.5v-5A2 2 0 0 1 4.5 8.5h15a2 2 0 0 1 2 2v5A1.5 1.5 0 0 1 20 17h-1"/><rect x="7" y="14" width="10" height="6" rx="1"/>',
+  copiar: '<rect class="a" x="8.5" y="8" width="11" height="12.5" rx="2"/><rect x="8.5" y="8" width="11" height="12.5" rx="2"/><path d="M15.5 8V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/>',
+  historial: '<circle class="a" cx="13" cy="12" r="7"/><path d="M4.5 12a8.5 8.5 0 1 0 2.5-6M4.5 4.5v3.5H8M13 8.5v4l2.8 1.8"/>',
+  alerta: '<path class="a" d="M12 4L2.8 19.5h18.4z"/><path d="M12 4L2.8 19.5h18.4zM12 10v4.2M12 17.1v.2"/>',
+  dinero: '<circle class="a" cx="12" cy="12" r="2.8"/><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+  billetes: '<rect class="a" x="3.5" y="8" width="15" height="10" rx="2"/><rect x="3.5" y="8" width="15" height="10" rx="2"/><path d="M7 5.5h12.5a1.5 1.5 0 0 1 1.5 1.5v8M11 13h.1"/>',
+  tarjeta: '<rect class="a" x="3" y="9" width="18" height="3"/><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 9.5h18M7 15h4"/>',
+  movil: '<rect class="a" x="7" y="5" width="10" height="12" rx="1"/><rect x="6.5" y="3" width="11" height="18" rx="2.2"/><path d="M10.5 18h3"/>',
+  nota: '<path class="a" d="M14.5 4.5l5 5-9.5 9.5H5v-5z"/><path d="M14.5 4.5l5 5-9.5 9.5H5v-5zM12.5 6.5l5 5"/>',
+  recargar: '<circle class="a" cx="12" cy="12" r="3"/><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12A8 8 0 0 1 17.7 6.4M18 3.5v3.5h-3.5M6 20.5V17h3.5"/>',
+  descargar: '<path class="a" d="M12 4v10M8.5 11.5L12 15l3.5-3.5"/><path d="M12 4v11M8 11l4 4 4-4M4.5 16.5V19a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2.5"/>',
+  engranaje: '<circle class="a" cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/>',
+  recibo: '<path class="a" d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5z"/><path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5zM9 8.5h6M9 12h6M9 15.5h3.5"/>',
+  nuevo: '<path class="a" d="M12 3l2.2 4.8 4.8 2.2-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2z"/><path d="M12 3l2.2 4.8 4.8 2.2-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2zM18.5 16l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
+  documento: '<path class="a" d="M6.5 4h8l4 4v12h-12z"/><path d="M6.5 4h8l4 4v12h-12zM14.5 4v4h4M9 12h6M9 15.5h4"/>',
+  equipo: '<rect class="a" x="4" y="5" width="16" height="11" rx="1.5"/><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5v3.5"/>',
+  llave: '<circle class="a" cx="8.5" cy="14" r="3.5"/><circle cx="8.5" cy="14" r="4"/><path d="M11.5 11.2L19.5 4M16.5 6.5l2.5 2.5"/>',
+  respaldo: '<path class="a" d="M5 4h11l3 3v13H5z"/><path d="M5 4h11l3 3v13H5zM8.5 4v5h7V4M8.5 14.5h7v5.5h-7z"/>',
 };
 const icono = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[k] || ""}</svg>`;
+window.icono = icono;
 if (!TABS.some(t => t[0] === tab) || !tabPermitida(tab)) tab = tabPermitida("nuevo") ? "nuevo" : (tabsVisibles()[0]?.[0] || "ajustes");
 let ultimoTab = tab === "menu" ? "nuevo" : tab; // a dónde vuelve el teléfono desde un módulo abierto aparte
 function abrirLado(si) {
@@ -1125,7 +1154,8 @@ function pintarAvisoInv(notificarSiNuevo) {
   bar.hidden = !mostrar;
   if (mostrar) {
     const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
-    txt.textContent = `⚠️ Stock en negativo (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
+    const texto = `Stock en negativo (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
+    txt.innerHTML = `${icono("alerta")}<span>${esc(texto)}</span>`;
   }
 }
 function pintarAvisoTasa() {
@@ -1133,7 +1163,7 @@ function pintarAvisoTasa() {
   if (!bar || !txt) return;
   const vieja = !cfg.tasaAuto && cfg.tasa > 0 && cfg.tasaManualDia !== ahoraCaracas().fecha;
   bar.hidden = !vieja;
-  if (vieja) txt.textContent = `⚠️ Tasa manual (${String(cfg.tasa).replace(".", ",")} Bs) puesta otro día. ¿Sigue igual hoy?`;
+  if (vieja) txt.innerHTML = `${icono("alerta")}<span>Tasa manual (${esc(String(cfg.tasa).replace(".", ","))} Bs) puesta otro día. ¿Sigue igual hoy?</span>`;
 }
 function pintarTasa() {
   const inp = $("#tasaTop");
@@ -1422,7 +1452,7 @@ function pVender() {
     ...ventasHoy.map(p => ({ t: p.creado || 0, html: ventaMostradorCard(p) })),
     ...abonosHoy.map(r => ({ t: r.a.t || 0, html: abonoDeudaMostradorCard(r) })),
   ].sort((a, b) => b.t - a.t);
-  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary>🧾 Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de fiado` : ""})</summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
+  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary class="icoTxt">${icono("recibo")} <span>Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de fiado` : ""})</span></summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
   return `<div class="vender">
     <section class="vizq">${izq}</section>
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
@@ -1455,7 +1485,7 @@ function ventaMostradorCard(p) {
     <div class="oh"><span class="meta">${p.cliente ? `<b>${esc(p.cliente)}</b> · ` : ""}${esc(h12(p.hora))} · ${esc(p.por || "")}</span><b>${fmt(tot)}</b></div>
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}</div>
     ${pagos ? `<p class="note">${pagos}</p>` : ""}
-    <div class="acts">${vivos(p).filter(x => x.foto).map(x => `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">📷 Comprobante</button>`).join("")}${p.estado === "devuelto" ? "" : `<button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button><button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button>`}</div>
+    <div class="acts">${vivos(p).filter(x => x.foto).map(x => `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">${icono("camara")} Comprobante</button>`).join("")}${p.estado === "devuelto" ? "" : `<button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button><button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button>`}</div>
   </article>`;
 }
 function facturaHTML(editable) {
@@ -1519,7 +1549,7 @@ function mostrarQrPago(bancoId, montoBs) {
     ${montoNum > 0 ? `<div class="qrPagoMonto">${esc(fbs(montoNum))}</div>` : ""}
     <div class="qrPagoDatos">C.I. ${esc(q.cedula)} · Telf. ${esc(q.telefonoFmt)}</div>
     <div class="acts">
-      <button type="button" class="btn brand" data-qr-act="copiar">📋 Copiar datos</button>
+      <button type="button" class="btn brand" data-qr-act="copiar">${icono("copiar")} Copiar datos</button>
       <button type="button" class="btn ghost" data-qr-act="cerrar">Cerrar</button>
     </div>
   </div>`;
@@ -1630,7 +1660,7 @@ const esApkSinCamara = () => { const v = apkVersionActual(); return v === "1.0" 
 function mostrarFallbackCamara(opts, err) {
   const prev = $("#camPagoFallback"); if (prev) prev.remove();
   const ver = apkVersionActual(), sinCam = esApkSinCamara(), vieja = esApkVieja();
-  const titulo = opts.titulo || "📷 Tomar foto";
+  const titulo = opts.titulo || "Tomar foto";
   let msg = "";
   if (sinCam) {
     msg = `Esta tablet tiene el APK v${ver} (sin permiso de cámara). Elige la foto aquí abajo, abre Caja en Chrome, o desinstala esta app e instala el APK v1.3.`;
@@ -1645,13 +1675,13 @@ function mostrarFallbackCamara(opts, err) {
   v.setAttribute("aria-modal", "true");
   v.setAttribute("aria-label", titulo);
   v.innerHTML = `<div class="camFbCard">
-    <h3>${esc(titulo)}</h3>
+    <h3 class="icoTxt">${icono(opts.tituloIco || "camara")}<span>${esc(titulo)}</span></h3>
     <p class="hint" style="margin:0">${esc(msg)}</p>
     <div class="camFbActs">
-      <label class="btn brand subir">📷 Abrir cámara del equipo<input type="file" accept="image/*" capture="environment" data-camfb-inp="cam"></label>
-      <label class="btn ghost subir">🖼️ Elegir de galería<input type="file" accept="image/*" data-camfb-inp="gal"></label>
-      ${sinCam ? "" : `<button type="button" class="btn ghost" data-camfb="reintentar">🔄 Reintentar cámara en vivo</button>`}
-      ${vieja ? `<a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk">⬇️ Descargar APK v1.3</a>` : ""}
+      <label class="btn brand subir">${icono("camara")} Abrir cámara del equipo<input type="file" accept="image/*" capture="environment" data-camfb-inp="cam"></label>
+      <label class="btn ghost subir">${icono("galeria")} Elegir de galería<input type="file" accept="image/*" data-camfb-inp="gal"></label>
+      ${sinCam ? "" : `<button type="button" class="btn ghost" data-camfb="reintentar">${icono("recargar")} Reintentar cámara en vivo</button>`}
+      ${vieja ? `<a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk">${icono("descargar")} Descargar APK v1.3</a>` : ""}
       <button type="button" class="btn link" data-camfb="cerrar">Cerrar</button>
     </div>
   </div>`;
@@ -1736,17 +1766,17 @@ async function abrirCamaraLive(opts) {
   }
   let zoom = 1, zoomHw = false;
   const ZOOM_NIVELES = [1, 1.5, 2];
-  const titulo = opts.titulo || "📷 Tomar foto";
-  const guia = opts.guia || "Enfoca claro · usa 🔍 si está lejos";
+  const titulo = opts.titulo || "Tomar foto";
+  const guia = opts.guia || "Enfoca claro · usa la lupa si está lejos";
   const v = document.createElement("div");
   v.id = "camPagoVelo";
   v.setAttribute("role", "dialog");
   v.setAttribute("aria-modal", "true");
   v.setAttribute("aria-label", titulo);
   v.innerHTML = `<div class="camPagoTop">
-    <h3>${esc(titulo)}</h3>
+    <h3 class="icoTxt">${icono(opts.tituloIco || "camara")}<span>${esc(titulo)}</span></h3>
     <div style="display:flex;gap:8px;align-items:center">
-      <button type="button" class="btn ghost" style="background:#262626;color:#F2B705;border:1px solid #3D3D3D" data-cam="zoom">🔍 1×</button>
+      <button type="button" class="btn ghost" style="background:#262626;color:#F2B705;border:1px solid #3D3D3D" data-cam="zoom">${icono("lupa")} 1×</button>
       <button type="button" class="btn ghost" style="background:#262626;color:#fff" data-cam="cerrar">Cerrar</button>
     </div>
   </div>
@@ -1755,9 +1785,9 @@ async function abrirCamaraLive(opts) {
     <div class="camPagoGuia"><span>${esc(guia)}</span></div>
   </div>
   <div class="camPagoBar">
-    <button type="button" class="btn camSide" data-cam="girar">🔄 Girar</button>
-    <button type="button" class="camDisparo" data-cam="capturar">📸 Tomar foto</button>
-    <button type="button" class="btn camSide camSideR" data-cam="galeria">🖼️ Galería</button>
+    <button type="button" class="btn camSide" data-cam="girar">${icono("recargar")} Girar</button>
+    <button type="button" class="camDisparo icoTxt" data-cam="capturar">${icono("camara")} Tomar foto</button>
+    <button type="button" class="btn camSide camSideR" data-cam="galeria">${icono("galeria")} Galería</button>
   </div>`;
   const cerrar = () => {
     document.removeEventListener("keydown", onKey);
@@ -1772,7 +1802,7 @@ async function abrirCamaraLive(opts) {
   const aplicarZoom = async nuevo => {
     zoom = nuevo;
     zoomHw = false;
-    if (zoomBtn) zoomBtn.textContent = `🔍 ${String(zoom).replace(".", ",")}×`;
+    if (zoomBtn) zoomBtn.innerHTML = `${icono("lupa")} ${esc(String(zoom).replace(".", ","))}×`;
     try {
       const tr = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
       const caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
@@ -1860,8 +1890,9 @@ async function abrirCamaraLive(opts) {
 
 function abrirCamaraPagoVenta(k) {
   return abrirCamaraLive({
-    titulo: "📷 Foto del comprobante",
-    guia: "Enfoca el comprobante · usa 🔍 si está lejos",
+    titulo: "Foto del comprobante",
+    tituloIco: "camara",
+    guia: "Enfoca el comprobante · usa la lupa si está lejos",
     onFoto: (file, dataUrl) => procesarFotoPagoVenta(k, file, dataUrl),
     onGaleria: () => {
       const gal = document.querySelector(`input[data-vpfoto="${k}"]`);
@@ -1912,8 +1943,8 @@ function vCobrar() {
             <span class="vqrDatos">C.I. ${esc(qSel.cedula)} · Telf. ${esc(qSel.telefonoFmt)}</span>
             <b class="vqrMonto" data-vqrm="${k}">${esc(montoBsTxt)}</b>
             <div class="vqrActs">
-              <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">🔍 Agrandar QR</button>
-              <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">📋 Copiar datos</button>
+              <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">${icono("lupa")} Agrandar QR</button>
+              <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">${icono("copiar")} Copiar datos</button>
               ${esAdmin() ? `<button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar QR</button>` : ""}
             </div>
           </div>
@@ -1933,9 +1964,9 @@ function vCobrar() {
         if (!ventaFotoPreview.has(x.foto)) hidratarFotoPagoVenta(x.foto);
         const srcPrev = fotoSrcSegura(ventaFotoPreview.get(x.foto) || "");
         const ocr = ventaFotoOcr.get(x.foto);
-        let ocrEstadoHTML = `<span class="meta">📷 Comprobante guardado.</span>`;
-        if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w">🔎 Leyendo comprobante…</span>`;
-        else if (ocr?.error) ocrEstadoHTML = `<span class="msg w">📷 Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span>`;
+        let ocrEstadoHTML = `<span class="meta icoTxt">${icono("camara")}<span>Comprobante guardado.</span></span>`;
+        if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("lupa")}<span>Leyendo comprobante…</span></span>`;
+        else if (ocr?.error) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("camara")}<span>Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span></span>`;
         else if (ocr?.datos) {
           const cmp = ocr.comparacion;
           const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
@@ -1951,12 +1982,12 @@ function vCobrar() {
             + (mOcr > 0 && difBs > 0.5 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fbs(mOcr))}</button>` : "");
         }
         fotoBoxHTML = `<div class="vpmFotoBox"><div class="vpmFotoPrev">
-          <button type="button" class="vpmFotoThumbBtn" data-v="pmFotoVer" data-k="${k}" aria-label="Ver foto del comprobante">${srcPrev ? `<img src="${esc(srcPrev)}" alt="Comprobante">` : "📷"}</button>
+          <button type="button" class="vpmFotoThumbBtn" data-v="pmFotoVer" data-k="${k}" aria-label="Ver foto del comprobante">${srcPrev ? `<img src="${esc(srcPrev)}" alt="Comprobante">` : icono("camara")}</button>
           <div class="vpmFotoBody">${ocrEstadoHTML}
             <div class="vpmFotoActs">
-              <button type="button" class="btn ghost" data-v="pmFotoVer" data-k="${k}">👁️ Ver</button>
-              <button type="button" class="btn ghost" data-v="pmFotoOcr" data-k="${k}">🤖 Releer</button>
-              <button type="button" class="btn ghost" data-v="pmFotoCam" data-k="${k}">📷 Otra</button>
+              <button type="button" class="btn ghost" data-v="pmFotoVer" data-k="${k}">${icono("ojo")} Ver</button>
+              <button type="button" class="btn ghost" data-v="pmFotoOcr" data-k="${k}">${icono("recargar")} Releer</button>
+              <button type="button" class="btn ghost" data-v="pmFotoCam" data-k="${k}">${icono("camara")} Otra</button>
               <button type="button" class="btn link" data-v="pmFotoQuitar" data-k="${k}">× Quitar</button>
             </div>
             <input type="file" accept="image/*" capture="environment" data-vpfoto-cam="${k}" hidden>
@@ -1965,13 +1996,14 @@ function vCobrar() {
         </div></div>`;
       } else {
         fotoBoxHTML = `<div class="vpmFotoBox">
-          <div class="acts"><button type="button" class="btn brand" data-v="pmFotoCam" data-k="${k}">📷 Tomar foto del comprobante</button><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
+          <div class="acts"><button type="button" class="btn brand" data-v="pmFotoCam" data-k="${k}">${icono("camara")} Tomar foto del comprobante</button><label class="btn ghost subir">${icono("galeria")} Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
           <input type="file" accept="image/*" capture="environment" data-vpfoto-cam="${k}" hidden>
           <small class="hint">Obligatorio: al tomar o adjuntar la foto se guarda el comprobante como respaldo y llena los campos automáticamente.</small>
         </div>`;
       }
     }
-    return `<div class="card vpago"><div class="oh"><b>${{ "Efectivo $": "💵 Efectivo $", "Efectivo Bs": "💴 Efectivo Bs", "Pago móvil": "📱 Pago móvil", "Punto": "💳 Punto", "Fiado": "📝 Fiado" }[x.forma]}</b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
+    const formaIco = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "Punto": "tarjeta", "Fiado": "nota" }[x.forma] || "dinero";
+    return `<div class="card vpago"><div class="oh"><b class="icoTxt">${icono(formaIco)}<span>${esc(x.forma)}</span></b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
       ${qrBoxHTML}
       ${fotoBoxHTML}
       <label>${x.forma === "Fiado" ? "Monto fiado ($)" : (x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
@@ -1993,7 +2025,10 @@ function vCobrar() {
       <div class="vbar"><button class="btn ghost" data-v="atras">‹ Volver a la factura</button></div>
       <div class="vbig"><span>Total a cobrar</span><b>${fmt(c.tot)}</b>${t ? `<small>${fbs(c.tot * t)}</small>` : `<small class="bad">Sin tasa del día: solo efectivo $</small>`}</div>
       <h3>¿Cómo paga?</h3>
-      <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto", "Fiado"].map(f => `<button class="vprod" data-v="pago" data-f="${f}"><b>${{ "Efectivo $": "💵", "Efectivo Bs": "💴", "Pago móvil": "📱", "Punto": "💳", "Fiado": "📝" }[f]} ${f}</b></button>`).join("")}</div>
+      <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto", "Fiado"].map(f => {
+        const ic = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "Punto": "tarjeta", "Fiado": "nota" }[f];
+        return `<button class="vprod" data-v="pago" data-f="${f}"><b class="icoTxt">${icono(ic)}<span>${f}</span></b></button>`;
+      }).join("")}</div>
       ${c.pagos.map(pagoHTMLv).join("")}
       <div id="vestado">${estadoCobro(c, errs)}</div>
       <button class="btn brand big vcobrar" data-v="confirmar" id="vconfirmar"${errs.length ? " disabled" : ""}>${confirmTxt}${cfg.imprime ? " e imprimir" : ""}</button>
@@ -2038,7 +2073,7 @@ function compraExitosaInnerHTML(u, opts = {}) {
     ? `<button type="button" class="okBtnPri" data-v="nueva">Nueva venta</button>`
     : `<button type="button" class="okBtnPri" data-ok-cerrar="1">${esc(opts.botonLabel || "Continuar")}</button>`;
   const btnImp = u.id && (esVender || opts.conImprimir)
-    ? `<button type="button" class="okBtnSec" ${esVender ? `data-v="reimprimir" data-id="${esc(u.id)}"` : `data-ok-imprimir="1"`}>🖨️ Imprimir ticket</button>`
+    ? `<button type="button" class="okBtnSec icoTxt" ${esVender ? `data-v="reimprimir" data-id="${esc(u.id)}"` : `data-ok-imprimir="1"`}>${icono("impresora")} Imprimir ticket</button>`
     : "";
   return `<div class="okCaja">
     <div class="okCirc" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4.5 4.5L19 7"/></svg></div>
@@ -2319,6 +2354,8 @@ $("#main").addEventListener("click", e => {
   if (a === "revisadoDeuda") { if (typeof deudaToggleRevisadoAbono === "function") deudaToggleRevisadoAbono(b.dataset.did, b.dataset.aid); return; }
   if (a === "irDeudas") { if (!tabPermitida("deudas")) return; tab = "deudas"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "irGastos") { if (!tabPermitida("personal")) return; tab = "personal"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "irReportes") { if (!tabPermitida("reportes")) return; tab = "reportes"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "irBanco") { if (!tabPermitida("banco")) return; tab = "banco"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
   if (a === "camFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) abrirCamaraFotoCierre(b.dataset.tipo); return; }
   if (a === "verFotoCierre") {
@@ -2569,6 +2606,65 @@ function repPinPct(prom, mMin, mGan) {
   const techo = Math.max(mGan * 1.35, mMin * 1.5, prom);
   return Math.min(97, 66 + ((prom - Math.max(mMin, mGan)) / Math.max(1, techo - Math.max(mMin, mGan))) * 31);
 }
+function saldosPorFormaPeriodo(fechas, filas) {
+  const t = tasaHoy(), setF = new Set(fechas);
+  const ent = {
+    efUsd: filas.reduce((a, r) => a + (r.c.ef || 0), 0),
+    pmUsd: filas.reduce((a, r) => a + (r.c.pm || 0), 0),
+    pmBs: filas.reduce((a, r) => a + (r.c.pmBs || 0), 0),
+    puntoUsd: filas.reduce((a, r) => a + (r.c.punto || 0), 0),
+    puntoBs: filas.reduce((a, r) => a + (r.c.puntoBs || 0), 0),
+    efBsUsd: filas.reduce((a, r) => a + (r.c.efBs || 0), 0),
+    efBs: 0,
+  };
+  fechas.forEach(f => {
+    pedidosDe(f).forEach(p => vivos(p).forEach(x => {
+      const fm = x.forma === "Devolución" ? x.medio : x.forma;
+      if (x.cobrado && fm === "Efectivo Bs") {
+        const m = num(x.bs) > 0 ? num(x.bs) : num(x.usd) * (x.tasa || t || 0);
+        ent.efBs += x.forma === "Devolución" ? -m : m;
+      }
+    }));
+    if (typeof deudasAbonosDe === "function") {
+      deudasAbonosDe(f).forEach(({ a }) => {
+        if (a.forma === "Efectivo Bs") ent.efBs += num(a.bs) > 0 ? num(a.bs) : num(a.usd) * (a.tasa || t || 0);
+      });
+    }
+  });
+  const sal = { efUsd: 0, pmUsd: 0, pmBs: 0, puntoUsd: 0, puntoBs: 0, efBsUsd: 0, efBs: 0 };
+  const sumarSalida = (forma, usd, bs, tasaRef) => {
+    const u = Math.max(0, num(usd)), b = num(bs) > 0 ? num(bs) : (tasaRef ? u * tasaRef : 0);
+    if (forma === "Pago móvil") { sal.pmUsd += u; sal.pmBs += b; }
+    else if (forma === "Punto") { sal.puntoUsd += u; sal.puntoBs += b; }
+    else if (forma === "Efectivo Bs") { sal.efBsUsd += u; sal.efBs += b; }
+    else { sal.efUsd += u; }
+  };
+  fechas.forEach(f => {
+    ((dias[f] && dias[f].gastos) || []).forEach(g => {
+      const gid = String(g.id || "");
+      if (gid.startsWith("gf_") || gid.startsWith("s")) return;
+      const m = num(g.m); if (!(m > 0)) return;
+      const tUso = g.tasa || t || 0;
+      const usd = g.mon === "$" ? m : (tUso ? m / tUso : 0);
+      const bs = g.mon === "Bs" ? m : (tUso ? m * tUso : 0);
+      if (g.pago === "Pago móvil") { sal.pmUsd += usd; sal.pmBs += bs; }
+      else if (g.mon === "$") { sal.efUsd += m; }
+      else { sal.efBsUsd += usd; sal.efBs += m; }
+    });
+  });
+  if (typeof gfPagVivos === "function") {
+    gfPagVivos().filter(p => setF.has(p.fecha)).forEach(p => sumarSalida(p.forma, p.usd, p.bs, p.tasa || t));
+  }
+  if (typeof perPagosVivos === "function") {
+    perPagosVivos().filter(p => setF.has(p.fecha)).forEach(p => sumarSalida(p.forma, p.usd, p.bs, p.tasa || t));
+  }
+  return {
+    ef: { entUsd: ent.efUsd, salUsd: sal.efUsd, quedaUsd: ent.efUsd - sal.efUsd },
+    pm: { entUsd: ent.pmUsd, entBs: ent.pmBs, salUsd: sal.pmUsd, salBs: sal.pmBs, quedaUsd: ent.pmUsd - sal.pmUsd, quedaBs: ent.pmBs - sal.pmBs },
+    punto: { entUsd: ent.puntoUsd, entBs: ent.puntoBs, salUsd: sal.puntoUsd, salBs: sal.puntoBs, quedaUsd: ent.puntoUsd - sal.puntoUsd, quedaBs: ent.puntoBs - sal.puntoBs },
+    efBs: { entUsd: ent.efBsUsd, entBs: ent.efBs, salUsd: sal.efBsUsd, salBs: sal.efBs, quedaUsd: ent.efBsUsd - sal.efBsUsd, quedaBs: ent.efBs - sal.efBs },
+  };
+}
 function pReportes() {
   const fechas = fechasRango(repRango), t = tasaHoy();
   const filas = fechas.map(f => {
@@ -2621,6 +2717,11 @@ function pReportes() {
     <div class="gfPnlTotal ${pnl.gananciaNeta >= 0 ? "pos" : "neg"}"><span>GANANCIA NETA REAL DEL PERÍODO</span><b>${pnl.gananciaNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(pnl.gananciaNeta))}</b></div>
   </section>` : "";
 
+  const saldos = saldosPorFormaPeriodo(fechas, filas);
+  const kpiForma = (icoK, tit, d, conBs) => {
+    const neg = d.quedaUsd < -0.009;
+    return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fmt(d.quedaUsd)}</b>${conBs ? `<span class="meta"><b>${fbs(d.quedaBs)}</b></span>` : ""}<span class="meta">Entró ${fmt(d.entUsd)}${conBs && d.entBs > 0.01 ? ` (${fbs(d.entBs)})` : ""}${d.salUsd > 0.009 ? ` · Salió −${fmt(d.salUsd)}` : ""}</span></div>`;
+  };
   return cab + termHTML + `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
       <div class="kpi"><small>Promedio por día</small><b${prom < metas.metaMinDia ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Mín. ${fmt(metas.metaMinDia)} · Meta ${fmt(metas.metaGanDia)}</span></div>
@@ -2629,6 +2730,15 @@ function pReportes() {
       <div class="kpi"><small>Gastos en Cierre</small><b>${fmt(gastosCierre)}</b></div>
       <div class="kpi"><small>Queda (venta − gastos Cierre)</small><b>${fmt(venta - gastosCierre)}</b></div>
     </div>
+    <section class="card" id="repFormasCard">
+      <div class="oh"><h3>${icono("dinero")} Dinero por forma de pago</h3><span class="meta">Entradas menos salidas del período (Cierre + Gastos y Nómina)</span></div>
+      <div class="kpis k4">
+        ${kpiForma("dinero", "Efectivo $", saldos.ef, false)}
+        ${kpiForma("movil", "Pago móvil", saldos.pm, true)}
+        ${kpiForma("tarjeta", "Punto de venta", saldos.punto, true)}
+        ${kpiForma("billetes", "Efectivo Bs", saldos.efBs, true)}
+      </div>
+    </section>
     <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaronMin}/${conVenta.length} día(s) cubrieron el mínimo (${fmt(metas.metaMinDia)}) y ${llegaronGan}/${conVenta.length} llegaron a la meta con ganancia (${fmt(metas.metaGanDia)}).</p>
     ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
     <div class="gfCols">
@@ -2641,12 +2751,7 @@ function pReportes() {
     </div>
     <section class="card"><h3>Lo más vendido</h3><div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
       ${top.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`).join("")}</tbody></table></div>
-      <p class="hint">Sin el delivery. Ordenado por lo que deja en dólares.</p></section>
-    <section class="card"><h3>Cómo pagaron</h3><div class="kpis k4">
-      <div class="kpi"><small>Pago móvil</small><b>${fmt(S("pm"))}</b></div>
-      <div class="kpi"><small>Punto de venta</small><b>${fmt(S("punto"))}</b></div>
-      <div class="kpi"><small>Efectivo $</small><b>${fmt(S("ef"))}</b></div>
-      <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(S("efBs"))}</b></div></div></section>`;
+      <p class="hint">Sin el delivery. Ordenado por lo que deja en dólares.</p></section>`;
 }
 $("#main").addEventListener("click", async e => {
   if (e.target.closest("[data-rep-hist]")) { await traerHistorialCompleto(e.target.closest("[data-rep-hist]")); return; }
@@ -2662,7 +2767,7 @@ function pmFotoCeldaHTML(ruta) {
   const src = fotoSrcSegura(pagoFotoPreview.get(ruta) || "");
   return `<div class="pmBancoCell">${src
     ? `<img class="pmBancoThumb" src="${esc(src)}" data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`
-    : `<img class="pmBancoThumb" hidden data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`}<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(ruta)}">📷 Foto</button></div>`;
+    : `<img class="pmBancoThumb" hidden data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`}<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(ruta)}">${icono("camara")} Foto</button></div>`;
 }
 function pBanco() {
   const hoy = ahoraCaracas().fecha, f = bancoDia || hoy, esHoy = f === hoy, ayer = fechaAnterior(hoy), filas = [];
@@ -2765,14 +2870,14 @@ function cierreCuadreCalculo(f) {
   return { c, d, tasa: t, gEfUsd, gEfBs, gTot, efBsBruto, fondoUsd, fondoBs, deberiaUsd, deberiaBs, contadoUsd, contadoBs, contadoPuntoBs, difUsd, difBs, difPuntoBs };
 }
 const CIERRE_FOTOS = [
-  { k: "punto", titulo: "1. Cierre del punto", ico: "💳", corto: "Cierre del punto", camTit: "💳 Foto del cierre del punto", camGuia: "Enfoca el ticket de cierre del punto · usa 🔍 si está lejos" },
-  { k: "divisa", titulo: "2. Divisas ($)", ico: "💵", corto: "Divisas ($)", camTit: "💵 Foto de las divisas ($)", camGuia: "Extiende los billetes en $ para que se vean claros" },
-  { k: "efectivoBs", titulo: "3. Efectivo (Bs)", ico: "💴", corto: "Efectivo (Bs)", camTit: "💴 Foto del efectivo en Bs", camGuia: "Extiende los billetes en Bs para que se vean claros" },
+  { k: "punto", titulo: "1. Cierre del punto", ico: "tarjeta", corto: "Cierre del punto", camTit: "Foto del cierre del punto", camGuia: "Enfoca el ticket de cierre del punto · usa la lupa si está lejos" },
+  { k: "divisa", titulo: "2. Divisas ($)", ico: "dinero", corto: "Divisas ($)", camTit: "Foto de las divisas ($)", camGuia: "Extiende los billetes en $ para que se vean claros" },
+  { k: "efectivoBs", titulo: "3. Efectivo (Bs)", ico: "billetes", corto: "Efectivo (Bs)", camTit: "Foto del efectivo en Bs", camGuia: "Extiende los billetes en Bs para que se vean claros" },
 ];
 const badgeDifCierre = (dif, fFn) => {
   if (dif === null) return "";
   if (Math.abs(dif) <= 0.01) return `<span class="msg ok">✓ Cuadrado (${fFn(0)})</span>`;
-  return dif < 0 ? `<span class="msg bad">⚠️ Falta ${fFn(Math.abs(dif))}</span>` : `<span class="msg w">Sobra ${fFn(dif)}</span>`;
+  return dif < 0 ? `<span class="msg bad icoTxt">${icono("alerta")}<span>Falta ${fFn(Math.abs(dif))}</span></span>` : `<span class="msg w">Sobra ${fFn(dif)}</span>`;
 };
 function cierreFotosEstado(f) {
   const q = cierreCuadreCalculo(f), fotos = (q.d && q.d.fotos) || {};
@@ -2857,6 +2962,7 @@ function abrirCamaraFotoCierre(tipo) {
   if (diaDe(diaSel).estado === "cerrado") { toast("El día está cerrado."); return; }
   return abrirCamaraLive({
     titulo: meta.camTit,
+    tituloIco: meta.ico,
     guia: meta.camGuia,
     onFoto: (file, dataUrl) => procesarFotoCierre(tipo, file, dataUrl),
     onGaleria: () => {
@@ -2870,8 +2976,8 @@ function cierreCuadreResumenHTML(f) {
   const falt = cierreFotosFaltantes(f), reqs = cierreFotosEstado(f).filter(x => x.req);
   const evMsg = reqs.length
     ? (falt.length
-      ? `<p class="msg w">📷 Falta foto de: <b>${falt.map(x => esc(x.corto)).join(", ")}</b> (requerida para cerrar el día).</p>`
-      : `<p class="msg ok">📷 Todas las fotos de respaldo están listas (${reqs.length}/${reqs.length}).</p>`)
+      ? `<p class="msg w icoTxt">${icono("camara")}<span>Falta foto de: <b>${falt.map(x => esc(x.corto)).join(", ")}</b> (requerida para cerrar el día).</span></p>`
+      : `<p class="msg ok icoTxt">${icono("camara")}<span>Todas las fotos de respaldo están listas (${reqs.length}/${reqs.length}).</span></p>`)
     : "";
   return `${evMsg}
     <p>Fondo ${fmt(q.fondoUsd)} + efectivo ${fmt(q.c.ef)} − gastos en efectivo ${fmt(q.gEfUsd)} = <b>debería haber ${fmt(q.deberiaUsd)}</b> en la gaveta.</p>
@@ -2886,7 +2992,7 @@ function cierreHistorialHTML(fActual) {
   if (!lista.length) return "";
   const t = tasaHoy();
   return `<section class="card" id="cierreHistCard">
-    <div class="oh"><h3>📚 Historial de cierres (${lista.length})</h3><span class="meta">Toca un día para ver su resumen</span></div>
+    <div class="oh"><h3 class="icoTxt">${icono("historial")}<span>Historial de cierres (${lista.length})</span></h3><span class="meta">Toca un día para ver su resumen</span></div>
     <div class="tbl apilar"><table><thead><tr><th>Fecha</th><th class="n">Vendido</th><th class="n">Gastos</th><th class="n">Queda</th><th>Cerró</th><th></th></tr></thead><tbody>
       ${lista.map(([fecha, d]) => {
         const ci = d.cierre || {};
@@ -2909,85 +3015,25 @@ function cierreHistorialHTML(fActual) {
     </tbody></table></div>
   </section>`;
 }
-function cierrePagosMovilFotosHTML(f) {
-  const items = [];
-  pedidosDe(f).forEach(p => vivos(p).forEach(x => {
-    if (x.forma === "Pago móvil") {
-      items.push({
-        tit: `${p.id}${p.cliente ? ` · ${p.cliente}` : ""}`,
-        hora: x.hora,
-        bs: num(x.bs),
-        usd: num(x.usd),
-        ref: x.ref || "",
-        tel: x.telefono || "",
-        banco: x.banco || "",
-        revisado: !!x.revisado,
-        foto: x.foto || "",
-        quien: x.quien || "",
-        t: p.creado || 0,
-      });
-    }
-  }));
-  if (typeof deudasAbonosDe === "function") {
-    deudasAbonosDe(f).forEach(({ d, a }) => {
-      if (a.forma === "Pago móvil") {
-        items.push({
-          tit: `Abono fiado · ${d.deudor || "Cliente"}`,
-          hora: a.hora,
-          bs: num(a.bs),
-          usd: num(a.usd),
-          ref: a.ref || "",
-          tel: a.telefono || "",
-          banco: a.banco || "",
-          revisado: !!a.revisado,
-          foto: a.foto || "",
-          quien: a.quien || "",
-          t: a.t || 0,
-        });
-      }
-    });
-  }
-  if (!items.length) return "";
-  items.sort((a, b) => (b.t || 0) - (a.t || 0));
-  const conFoto = items.filter(x => x.foto).length;
-  return `<section class="card" id="cierrePmFotosCard">
-    <div class="oh"><h3>📱 Comprobantes de Pago móvil (${items.length})</h3><span class="meta">${conFoto} de ${items.length} con foto</span></div>
-    <div class="cierreEvGrid">${items.map(it => {
-      if (it.foto && !pagoFotoPreview.has(it.foto)) hidratarFotoPago(it.foto);
-      const prev = it.foto ? fotoSrcSegura(pagoFotoPreview.get(it.foto) || "") : "";
-      const det = [it.ref ? `ref. ${it.ref}` : "", it.banco, it.tel ? `📞 ${it.tel}` : "", it.quien].filter(Boolean).join(" · ");
-      return `<article class="cierreEvCard ${it.foto ? "ok" : ""}">
-        <div class="cierreEvTop"><b>${esc(h12(it.hora || ""))} · ${esc(it.tit)}</b><span class="pill ${it.revisado ? "g" : "w"}">${it.revisado ? "Revisado ✓" : "Sin revisar"}</span></div>
-        <div class="cierreEvMeta"><b>${it.bs ? fbs(it.bs) : fmt(it.usd)}</b>${it.bs ? ` (${fmt(it.usd)})` : ""}${det ? `<br>${esc(det)}` : ""}</div>
-        ${it.foto
-          ? `${prev
-              ? `<img class="cierreEvThumb" src="${esc(prev)}" data-pmfoto-img="${esc(it.foto)}" data-a="verFotoPago" data-foto="${esc(it.foto)}" alt="Comprobante ${esc(it.ref || it.tit)}">`
-              : `<img class="cierreEvThumb" hidden data-pmfoto-img="${esc(it.foto)}" data-a="verFotoPago" data-foto="${esc(it.foto)}" alt="Comprobante ${esc(it.ref || it.tit)}">`}
-            <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(it.foto)}">🔍 Ver comprobante</button></div>`
-          : `<p class="note">Sin foto adjunta.</p>`}
-      </article>`;
-    }).join("")}</div>
-  </section>`;
-}
 function pCierre() {
   const f = diaSel, d = diaDe(f), cerrado = d.estado === "cerrado", abierto = d.estado === "abierto";
   const q = cierreCuadreCalculo(f);
   const fotosEst = cierreFotosEstado(f);
-  const pill = cerrado ? `<span class="pill g">🔒 Día cerrado</span>` : abierto ? `<span class="pill g">🟢 Caja abierta</span>` : `<span class="pill w">⏳ Sin abrir</span>`;
+  const pill = cerrado ? `<span class="pill g icoTxt">${icono("candado")} Día cerrado</span>` : abierto ? `<span class="pill g">Caja abierta</span>` : `<span class="pill w">Sin abrir</span>`;
   const estInfo = cerrado
     ? `Cerrado a las <b>${esc(h12(d.cierre?.hora || ""))}</b>${d.cierre?.por ? ` por <b>${esc(d.cierre.por)}</b>` : ""}${d.abrir?.hora ? ` · Abrió ${esc(h12(d.abrir.hora))}${d.abrir.por ? ` (${esc(d.abrir.por)})` : ""}` : ""}`
     : abierto
       ? `Abierta a las <b>${esc(h12(d.abrir?.hora || ""))}</b>${d.abrir?.por ? ` por <b>${esc(d.abrir.por)}</b>` : ""}${d.reabierto?.hora ? ` · Reabierta ${esc(h12(d.reabierto.hora))}` : ""}`
       : "Abre el día al iniciar con el fondo en gaveta, o cierra directamente al terminar la jornada.";
   const estActs = cerrado
-    ? `<button type="button" class="btn ghost" data-a="reabrirDia">🔓 Abrir día</button>
-       <button type="button" class="btn ghost" data-a="imprimirCierre">🖨️ Imprimir cierre</button>
-       <button type="button" class="btn brand" data-a="copiarCierre">📋 Copiar resumen</button>`
+    ? `<button type="button" class="btn ghost" data-a="reabrirDia">${icono("candadoAbierto")} Abrir día</button>
+       <button type="button" class="btn ghost" data-a="imprimirCierre">${icono("impresora")} Imprimir cierre</button>
+       <button type="button" class="btn brand" data-a="copiarCierre">${icono("copiar")} Copiar resumen</button>`
     : abierto
-      ? `<button type="button" class="btn brand" data-a="cerrarDia">🔒 Cerrar día</button>
-         <button type="button" class="btn ghost" data-a="copiarCierre">📋 Copiar resumen</button>`
-      : `<button type="button" class="btn brand" data-a="abrirDia">🟢 Abrir día</button>
-         <button type="button" class="btn ghost" data-a="cerrarDia">🔒 Cerrar día</button>`;
+      ? `<button type="button" class="btn brand" data-a="cerrarDia">${icono("candado")} Cerrar día</button>
+         <button type="button" class="btn ghost" data-a="copiarCierre">${icono("copiar")} Copiar resumen</button>`
+      : `<button type="button" class="btn brand" data-a="abrirDia">${icono("candadoAbierto")} Abrir día</button>
+         <button type="button" class="btn ghost" data-a="cerrarDia">${icono("candado")} Cerrar día</button>`;
 
   const cfgEv = {
     punto: {
@@ -3023,20 +3069,20 @@ function pCierre() {
         ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" alt="Foto ${esc(ev.corto)}">`
         : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" alt="Foto ${esc(ev.corto)}">`}
         <div class="cierreEvActs">
-          <button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}">🔍 Ver</button>
-          ${cerrado ? "" : `<button type="button" class="btn ghost" data-a="camFotoCierre" data-tipo="${ev.k}">📷 Cambiar</button>
+          <button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}">${icono("lupa")} Ver</button>
+          ${cerrado ? "" : `<button type="button" class="btn ghost" data-a="camFotoCierre" data-tipo="${ev.k}">${icono("camara")} Cambiar</button>
             <button type="button" class="btn link" data-a="quitarFotoCierre" data-tipo="${ev.k}">× Quitar</button>`}
         </div>`;
     } else if (cerrado) {
       fotoBloque = `<p class="note">Sin foto adjunta.</p>`;
     } else {
       fotoBloque = `<div class="cierreEvActs">
-        <button type="button" class="btn ${ev.req ? "brand" : "ghost"}" data-a="camFotoCierre" data-tipo="${ev.k}">📷 Tomar foto</button>
-        <label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-cfoto-inp="${ev.k}"></label>
+        <button type="button" class="btn ${ev.req ? "brand" : "ghost"}" data-a="camFotoCierre" data-tipo="${ev.k}">${icono("camara")} Tomar foto</button>
+        <label class="btn ghost subir">${icono("galeria")} Galería<input type="file" accept="image/*" data-cfoto-inp="${ev.k}"></label>
       </div>`;
     }
     return `<article class="cierreEvCard ${clsCard}" data-cierre-ev="${ev.k}">
-      <div class="cierreEvTop"><b>${ev.ico} ${esc(ev.titulo)}</b>${pillEst}</div>
+      <div class="cierreEvTop"><b class="icoTxt">${icono(ev.ico)}<span>${esc(ev.titulo)}</span></b>${pillEst}</div>
       <div class="cierreEvMeta">${info.esp}</div>
       <label>${esc(info.inpLbl)}<input id="${info.inpId}" inputmode="decimal" value="${esc(info.val)}" placeholder="${esc(info.ph)}"${cerrado ? " disabled" : ""}></label>
       <div id="cierreDif-${ev.k}">${info.difHtml}</div>
@@ -3044,22 +3090,27 @@ function pCierre() {
     </article>`;
   }).join("");
 
+  const topDiaBar = `<div class="oh" style="align-items:end">
+    <label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
+    ${tabPermitida("reportes") ? `<button type="button" class="btn ghost" data-a="irReportes">${icono("reportes")} Ver semanal / mensual</button>` : ""}
+  </div>`;
+
   if (cerrado) {
     const gastosLista = d.gastos || [];
     const evConFoto = fotosEst.filter(ev => ev.ruta);
     const fotosHistHTML = evConFoto.length ? `<section class="card" id="cierreFotosHistCard">
-      <h3>📷 Fotos de respaldo del cierre (${evConFoto.length})</h3>
+      <h3 class="icoTxt">${icono("camara")}<span>Fotos de respaldo del cierre (${evConFoto.length})</span></h3>
       <div class="cierreEvGrid">${evConFoto.map(ev => {
         const info = cfgEv[ev.k];
         const prevSrc = cierreFotoPreview.get(ev.ruta) || "";
         if (!prevSrc) hidratarFotoCierre(ev.ruta);
         return `<article class="cierreEvCard ok">
-          <div class="cierreEvTop"><b>${ev.ico} ${esc(ev.titulo)}</b><span class="pill g">Guardada ✓</span></div>
+          <div class="cierreEvTop"><b class="icoTxt">${icono(ev.ico)}<span>${esc(ev.titulo)}</span></b><span class="pill g">Guardada ✓</span></div>
           <div class="cierreEvMeta">${info.esp}${info.val !== "" ? `<br>Contado: <b>${ev.k === "divisa" ? fmt(num(info.val)) : fbs(num(info.val))}</b>` : ""}</div>
           ${prevSrc
             ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}" alt="Foto ${esc(ev.corto)}">`
             : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}" alt="Foto ${esc(ev.corto)}">`}
-          <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}">🔍 Ver foto</button></div>
+          <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}">${icono("lupa")} Ver foto</button></div>
         </article>`;
       }).join("")}</div>
     </section>` : "";
@@ -3079,7 +3130,7 @@ function pCierre() {
         : `<p class="note">Sin gastos anotados.</p>`}
       <p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas editar cuadre, fotos o gastos.</p>
     </section>`;
-    return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
+    return `${topDiaBar}
   <section class="card" id="cierreEstadoCard">
     <div class="oh"><h3>Día cerrado</h3>${pill}</div>
     <p class="note">${estInfo}</p>
@@ -3088,12 +3139,11 @@ function pCierre() {
   </section>
   <div id="cierreNum" class="pila">${cierreNumeros(f)}</div>
   ${fotosHistHTML}
-  ${cierrePagosMovilFotosHTML(f)}
   ${gastosHistHTML}
   ${cierreHistorialHTML(f)}`;
   }
 
-  return `<label style="max-width:190px">Día<input type="date" id="diaSel" value="${f}"></label>
+  return `${topDiaBar}
   <section class="card" id="cierreEstadoCard">
     <div class="oh"><h3>${abierto ? "Caja abierta" : "Estado del día"}</h3>${pill}</div>
     <p class="note">${estInfo}</p>
@@ -3113,7 +3163,6 @@ function pCierre() {
     </div>
     <div id="cierreCuadreRes" class="pila" style="gap:6px">${cierreCuadreResumenHTML(f)}</div>
   </section>
-  ${cierrePagosMovilFotosHTML(f)}
   <section class="card"><h3>Gastos del día</h3>
     ${d.gastos.map((g, k) => {
       const vinculado = String(g.id || "").startsWith("gf_") || String(g.id || "").startsWith("s");
@@ -3158,7 +3207,7 @@ function cierreNumeros(f) {
     <p class="msg${c.venta >= metas.metaGanDia ? " ok" : c.venta >= metas.metaMinDia ? " w" : ""}">Mínimo subsistir hoy: <b>${fmt(metas.metaMinDia)}</b> · Meta con ganancia: <b>${fmt(metas.metaGanDia)}</b> ${tabPermitida("personal") ? `<button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irGastos">Gastos y Nómina</button>` : ""}</p>
     ${totalDeudasPend > 0.009 ? `<p class="msg w">Clientes con fiados por cobrar: <b>${fmt(totalDeudasPend)}</b> (${cantDeudasPend} pendiente(s)). <button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irDeudas">Ver Clientes con fiados</button></p>` : ""}
     ${pend.length ? `<p class="msg w">Efectivo por entregar: ${pend.map(([k, v]) => `${esc(k)} debe ${fmt(v.reduce((a, x) => a + x.usd, 0))} (${v.map(x => esc(x.id)).join(", ")})`).join(" · ")}</p>` : ""}
-    ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco.</p>` : ""}
+    ${c.sinRevisar ? `<p class="msg w">Hay ${c.sinRevisar} ${c.sinRevisar === 1 ? "pago móvil" : "pagos móviles"} sin la segunda revisión en Banco. ${tabPermitida("banco") ? `<button type="button" class="btn ghost" style="padding:4px 10px;margin-left:6px" data-a="irBanco">Ir a Banco</button>` : ""}</p>` : ""}
     ${abonosHTML}`;
 }
 function pintarCierreNumeros() {
@@ -3505,7 +3554,7 @@ function compraHTML() {
     <p class="hint">Anota todo lo que llegó y al final toca Revisar y sumar. Lo que no exista se crea como ingrediente nuevo.</p>
     <div class="fields"><label class="ancho">Proveedor<input data-fl="prov" value="${esc(fac.prov)}" placeholder="Opcional"></label></div>
     ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="x" data-iv="fsinfoto">× Quitar foto</button></div>`
-      : `<div class="acts"><label class="btn ghost subir">📷 Foto de la factura<input type="file" accept="image/*" capture="environment" data-fac="1"></label><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-fac="1"></label></div>
+      : `<div class="acts"><label class="btn ghost subir">${icono("camara")} Foto de la factura<input type="file" accept="image/*" capture="environment" data-fac="1"></label><label class="btn ghost subir">${icono("galeria")} Galería<input type="file" accept="image/*" data-fac="1"></label></div>
       <p class="hint">Opcional. Queda guardada con lo que anotes, para revisarla después.</p>`}
     <div>${fac.lineas.map((l, k) => { const x = insumoDe(l.ins), u = x ? x.u : l.u, formas = formasDe(x, u); return `<div class="fline">
       <div class="fields">
@@ -3543,7 +3592,7 @@ function invHay() {
     return pa - pb || (pa === 0 ? ha - hb : 0);
   });
   return `
-  ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low">⚠️ Stock en negativo (${al.neg.length})</h3>
+  ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low icoTxt">${icono("alerta")}<span>Stock en negativo (${al.neg.length})</span></h3>
     <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p>
     <p class="hint">Las ventas siguen descontando sin bloquear Caja. Anota el conteo real o la compra en <b>Movimientos</b>.</p></section>` : ""}
   ${sinReceta.size ? `<p class="msg w">Hoy se vendió sin receta (no descuenta nada): ${[...sinReceta].map(esc).join(", ")}.</p>` : ""}
@@ -3575,7 +3624,7 @@ function invMovimientos() {
   </section>
   <section class="card"><h3>Últimos movimientos</h3>
     ${ult.length ? `<div>${ult.map(m => { const x = insumoDe(m.ins); return `<div class="mov"${m.anulado ? ` style="opacity:.45"` : ""}>
-      <div><b>${tipos[m.tipo]}</b> · ${x ? esc(x.n) : "?"}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">📄 Ver factura</button>` : ""}</div>
+      <div><b>${tipos[m.tipo]}</b> · ${x ? esc(x.n) : "?"}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}</div>
       <div class="mq"><span>${cant(num(m.c))} ${x ? esc(x.u) : ""}</span>${m.anulado ? `<span class="meta">Anulado</span>` : `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${m.id}">Anular</button>`}</div></div>`; }).join("")}</div>` : `<p class="note">Todavía no hay movimientos. Empieza con un conteo real de cada ingrediente.</p>`}
   </section>`;
 }
@@ -3832,19 +3881,19 @@ function abrirModalInstalarIos() {
   if (!m) { verGuiaInstalar = !verGuiaInstalar; if (tab === "ajustes") pintar(); return; }
   const safari = esSafariIos();
   const avisoNavegador = safari ? "" : `<div class="iosWarn">
-    <b>⚠️ Estás abriendo Caja desde otro navegador (WhatsApp o Chrome)</b>
+    <b class="icoTxt">${icono("alerta")}<span>Estás abriendo Caja desde otro navegador (WhatsApp o Chrome)</span></b>
     <span>En iPhone, Apple solo permite instalar la app directamente desde <b>Safari</b>. Copia el enlace de abajo y ábrelo en Safari.</span>
-    <button type="button" class="btn brand" onclick="copiarEnlaceCaja()">📋 Copiar enlace para abrir en Safari</button>
+    <button type="button" class="btn brand" onclick="copiarEnlaceCaja()">${icono("copiar")} Copiar enlace para abrir en Safari</button>
   </div>`;
   const bloquePerfil = ES_LOCAL ? `<div class="iosAlt">
     <b>Opción 2: Descargar perfil directo para iOS</b>
     <span class="hint">Si prefieres descargar un archivo instalador directo al iPhone:</span>
-    <a class="btn ghost" href="pal-antojo-ios.mobileconfig" download="Pal-Antojo-Caja.mobileconfig">⬇️ Descargar perfil iOS (.mobileconfig)</a>
+    <a class="btn ghost" href="pal-antojo-ios.mobileconfig" download="Pal-Antojo-Caja.mobileconfig">${icono("descargar")} Descargar perfil iOS (.mobileconfig)</a>
     <span class="hint">Al tocar descargar en Safari, acepta <b>Permitir</b>, y luego ve a <b>Ajustes del iPhone › Perfil descargado › Instalar</b>. (Para recibir notificaciones Push te recomendamos la Opción 1 desde Safari).</span>
   </div>` : "";
   m.innerHTML = `<div class="iosCard">
     <div class="iosHead">
-      <h3>📲 Instalar Pa'l Antojo en iPhone / iPad</h3>
+      <h3 class="icoTxt">${icono("movil")}<span>Instalar Pa'l Antojo en iPhone / iPad</span></h3>
       <button type="button" class="x" aria-label="Cerrar" onclick="cerrarModalInstalarIos()">×</button>
     </div>
     ${avisoNavegador}
@@ -3874,7 +3923,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v118";
+const APP_VERSION = "v119";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
@@ -4075,10 +4124,10 @@ function pAjustes() {
   let usado = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usado += k.length + (localStorage.getItem(k) || "").length; } } catch (_) { }
   const kb = Math.round(usado * 2 / 1024), pct = Math.min(100, Math.round(kb / 5120 * 100));
   const nPed = Object.keys(pedidos).length, dev = tipoDispositivo(), inst = esAppInstalada();
-  const btnPwa = promptInstalar ? `<button type="button" class="btn brand" onclick="instalarApp()">📲 Instalar app en este equipo</button>` : "";
+  const btnPwa = promptInstalar ? `<button type="button" class="btn brand" onclick="instalarApp()">${icono("movil")} Instalar app en este equipo</button>` : "";
   const btnInstalar = inst ? ""
     : dev === "android" ? `${btnPwa}<a class="btn${btnPwa ? " ghost" : ""}" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar app Android (.apk)</a>`
-    : dev === "ios" ? `<button type="button" class="btn brand" onclick="abrirModalInstalarIos()">📲 Instalar en iPhone / iPad</button>${ES_LOCAL ? `<a class="btn ghost" href="pal-antojo-ios.mobileconfig" download="Pal-Antojo-Caja.mobileconfig">⬇️ Descargar perfil iOS</a>` : ""}`
+    : dev === "ios" ? `<button type="button" class="btn brand" onclick="abrirModalInstalarIos()">${icono("movil")} Instalar en iPhone / iPad</button>${ES_LOCAL ? `<a class="btn ghost" href="pal-antojo-ios.mobileconfig" download="Pal-Antojo-Caja.mobileconfig">${icono("descargar")} Descargar perfil iOS</a>` : ""}`
     : promptInstalar ? btnPwa
     : `<button type="button" class="btn ghost" onclick="verGuiaInstalar=!verGuiaInstalar;pintar()">Cómo instalar como app</button><a class="btn ghost" href="${APK_URL}" download="pal-antojo-caja.apk" onclick="verGuiaInstalar=true;setTimeout(pintar,150)">Descargar APK (tablet Android)</a>`;
   const guiaInstalar = !inst && verGuiaInstalar
@@ -4088,12 +4137,12 @@ function pAjustes() {
         ? `<p class="hint"><b>Opción A (APK):</b> al terminar de bajar <b>pal-antojo-caja.apk</b>, ábrelo en Descargas y toca <b>Instalar</b> (si Android pregunta, activa «Permitir desde esta fuente»).<br><b>Opción B (desde Chrome):</b> abre este enlace en <b>Google Chrome</b> › menú <b>⋮</b> › <b>Agregar a la pantalla principal</b> › elige <b>Instalar</b> (no «Crear acceso directo», porque ese abre como página web).</p>`
         : `<p class="hint">En <b>Chrome / Edge</b> toca el ícono de instalar (⊕ en la barra de direcciones arriba a la derecha) › <b>Instalar</b>.</p>`)
     : "";
-  const bloqueImpresora = esEncargadoOAdmin() ? `<section class="card"><h3>🖨️ Impresora de tickets</h3>
+  const bloqueImpresora = esEncargadoOAdmin() ? `<section class="card"><h3 class="icoTxt">${icono("impresora")}<span>Impresora de tickets</span></h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
     <p class="hint">Márcalo solo en el equipo de la tienda que tiene la impresora de 58 mm.</p>
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
   </section>` : "";
-  const bloqueUsuarios = admin ? `<section class="card"><h3>👥 Usuarios y permisos</h3>
+  const bloqueUsuarios = admin ? `<section class="card"><h3 class="icoTxt">${icono("personal")}<span>Usuarios y permisos</span></h3>
     <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Encargado</b> (+ cierre, inventario y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
     ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles y la gestión de usuarios.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
@@ -4125,30 +4174,30 @@ function pAjustes() {
         : "Si es un usuario nuevo: crea su correo en <b>Supabase › Authentication › Users › Add user</b> (con clave temporal y <b>Auto Confirm</b>), y guárdalo aquí. Al entrar por primera vez, la app le pedirá crear su contraseña personal."}</p>
     </details>
   </section>` : "";
-  const bloquesAdmin = admin ? `<section class="card"><h3>💾 Datos guardados aquí</h3>
+  const bloquesAdmin = admin ? `<section class="card"><h3 class="icoTxt">${icono("respaldo")}<span>Datos guardados aquí</span></h3>
     <div class="ajdatos"><span>Pedidos</span><b>${nPed}</b><span>Espacio usado</span><b>${kb.toLocaleString("es-VE")} KB de ~5.000 KB</b></div>
     <div class="barra${pct > 80 ? " llena" : ""}"><i style="width:${pct}%"></i></div>
     <p class="hint">${pct > 80 ? "Se está llenando. Descarga un respaldo." : "Todo lo de este equipo también queda en la nube."} El respaldo descarga todo en un archivo, por si acaso.</p>
     <div class="acts"><button class="btn ghost" data-a="respaldo">Descargar respaldo</button></div>
   </section>
-  <section class="card"><h3>📋 Productos y precios</h3>
+  <section class="card"><h3 class="icoTxt">${icono("menu")}<span>Productos y precios</span></h3>
     <p class="hint">Salen del menú del enlace. Para cambiar un producto o un precio, ve a Administración › Menú del enlace. Lo que lleva cada uno se anota en Inventario › Recetas.</p>
     <div class="acts"><button class="btn ghost" data-a="irMenu">Abrir Menú del enlace</button></div>
   </section>` : "";
   const apkVer = apkVersionActual(), apkVieja = esApkVieja();
-  const btnAvisosCaja = typeof Notification !== "undefined" && Notification.permission === "default" ? `<button type="button" class="btn ghost" onclick="activarAvisosCaja()">🔔 Activar avisos</button>` : "";
+  const btnAvisosCaja = typeof Notification !== "undefined" && Notification.permission === "default" ? `<button type="button" class="btn ghost" onclick="activarAvisosCaja()">Activar avisos</button>` : "";
   return `<p class="hint">Estos ajustes son solo de este equipo.</p>
   <div class="ajustes">
-  <section class="card" id="cardEquipo"><h3>🖥️ Este equipo</h3>
+  <section class="card" id="cardEquipo"><h3 class="icoTxt">${icono("equipo")}<span>Este equipo</span></h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
     <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
-    ${apkVieja ? `<p class="msg w">⚠️ Estás usando el <b>APK v${esc(apkVer)}</b>. Para abrir la cámara directo en la tablet, desinstala esta app e instala el <b>APK v1.3</b>.</p>` : ""}
-    ${nuevaVersion ? `<p class="msg w">🆕 Hay una versión nueva lista (<b>${esc(nuevaVersion)}</b>). Toca <b>Actualizar app</b> para cargarla.</p>` : ""}
+    ${apkVieja ? `<p class="msg w icoTxt">${icono("alerta")}<span>Estás usando el <b>APK v${esc(apkVer)}</b>. Para abrir la cámara directo en la tablet, desinstala esta app e instala el <b>APK v1.3</b>.</span></p>` : ""}
+    ${nuevaVersion ? `<p class="msg w icoTxt">${icono("nuevo")}<span>Hay una versión nueva lista (<b>${esc(nuevaVersion)}</b>). Toca <b>Actualizar app</b> para cargarla.</span></p>` : ""}
     <div class="acts">${btnInstalar}${apkVieja ? `<a class="btn brand" href="${APK_URL}" download="pal-antojo-caja.apk">Descargar APK v1.3</a>` : ""}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button>${btnAvisosCaja}<span class="meta">Versión ${APP_VERSION}${apkVer ? ` · APK v${esc(apkVer)}` : ""}</span></div>
     ${guiaInstalar}
   </section>
   ${bloqueImpresora}
-  <section class="card"><h3>🔑 Mi contraseña</h3>
+  <section class="card"><h3 class="icoTxt">${icono("llave")}<span>Mi contraseña</span></h3>
     <p class="hint">Al entrar por primera vez se pide crear una clave personal; cada 3 meses la app te recuerda si quieres actualizarla.${ec && ec.dias_desde != null ? ` Último cambio: hace ${ec.dias_desde} día(s).` : ""}</p>
     ${ec && ec.sinSQL && admin ? `<p class="msg w">Falta correr <b>base-de-datos/10-claves.sql</b> en Supabase › SQL Editor › Run una sola vez para activar la clave obligatoria al primer ingreso y el aviso cada 3 meses.</p>` : ""}
     <div class="fields">
@@ -4158,7 +4207,7 @@ function pAjustes() {
     <div class="acts"><button class="btn ghost" data-a="claveCambiar">Actualizar mi contraseña</button></div>
     <p class="note" id="miClaveMsg"></p>
   </section>
-  <section class="card"><h3>🔄 Conexión entre equipos</h3>
+  <section class="card"><h3 class="icoTxt">${icono("recargar")}<span>Conexión entre equipos</span></h3>
     <p class="hint">El teléfono y la PC ven los mismos pedidos con solo entrar con un usuario de la tienda.</p>
     <div class="ajdatos"><span>Usuario</span><b>${esc(ses.email || "Sin entrar")}</b>
       <span>Permiso</span><b>${esc(ROL_ETIQUETAS[rol] || rol)}</b>

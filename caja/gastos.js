@@ -553,7 +553,7 @@ function gfVResumen(mes, metas) {
     <div class="gfQuickActs">
       <button type="button" class="btn brand" data-gf="nuevoImp">+ Gasto imprevisto</button>
       <button type="button" class="btn ghost" data-gf="nuevoRec">+ Pago recurrente</button>
-      <button type="button" class="btn ghost" data-gf="toggleCfg">⚙ Metas</button>
+      <button type="button" class="btn ghost" data-gf="toggleCfg">${typeof icono === "function" ? icono("engranaje") : ""} Metas</button>
     </div>
     <div class="kpis k4">
       <div class="kpi main"><small>Gasto fijo mensual</small><b>${fmt(metas.gastoFijoMes)}</b><span class="meta">Base fija: ${fmt(metas.baseFijaDia)}/día (${metas.diasMes} d)</span></div>
@@ -625,7 +625,7 @@ function gfVRecurrentes(mes) {
   return `
     <div class="gfQuickActs">
       <button type="button" class="btn brand" data-gf="nuevoRec">+ Agregar pago recurrente</button>
-      <button type="button" class="btn ghost" data-gf="toggleCfg">⚙ Metas</button>
+      <button type="button" class="btn ghost" data-gf="toggleCfg">${typeof icono === "function" ? icono("engranaje") : ""} Metas</button>
       ${!todos.length ? `<button type="button" class="btn ghost" data-gf="cargarBase">Cargar gastos base Pa'l Antojo</button>` : ""}
     </div>
     ${todos.length ? `<div class="pila">${GF_CATS.map(cat => {
