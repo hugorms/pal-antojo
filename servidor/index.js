@@ -684,7 +684,7 @@ async function revisarAlertasInventarioPush() {
     for (const x of stock.inv.insumos) {
       const q = stock.hay[x.id];
       if (q == null) continue;
-      if (q > 0) {
+      if (q >= -1e-6) {
         invPushSent.delete(x.id);
       } else {
         neg.push({ id: x.id, n: x.n || x.id, u: x.u || "", q });
@@ -714,7 +714,7 @@ async function revisarAlertasInventarioPush() {
     const extra = neg.length > 4 ? ` y ${neg.length - 4} más` : "";
     const payload = JSON.stringify({
       titulo: "⚠️ Inventario en negativo · Pa'l Antojo",
-      cuerpo: `Stock agotado/negativo (sigue descontando): ${listaTxt}${extra}.`,
+      cuerpo: `Stock en negativo (sigue descontando): ${listaTxt}${extra}.`,
       tag: "pa-stock-neg",
       url: "./?modulo=inventario",
     });

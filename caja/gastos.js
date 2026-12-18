@@ -858,6 +858,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .gfMenu { width: 100%; max-width: none; padding: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 2px; }
 .gfMenu::-webkit-scrollbar { display: none; }
 .gfMenu button { flex: 1 0 auto; white-space: nowrap; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+@media (max-width: 640px) {
+  .gfMenu { display: flex; flex-wrap: wrap; overflow: visible; gap: 0; }
+  .gfMenu button { flex: 1 1 33%; min-height: 40px; padding: 4px 6px; font-size: .83rem; white-space: nowrap; }
+}
 .gfQuickActs { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 520px) { .gfQuickActs .btn { flex: 1 1 auto; } }
 .gfCols { display: grid; gap: 12px; grid-template-columns: 1fr; }

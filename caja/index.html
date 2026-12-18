@@ -460,6 +460,12 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 .invMenu {width:100%;padding-inline:0}
 .invMenu button {flex:1 1 auto;padding-inline:4px}
 @media (max-width:400px) { .invMenu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:599px) {
+  .hayTbl table { table-layout: fixed; width: 100%; font-size: .82rem; }
+  .hayTbl th, .hayTbl td { padding: 7px 5px; }
+  .hayTbl td:first-child { overflow-wrap: anywhere; white-space: normal; }
+  .hayTbl th.n, .hayTbl td.n { width: 27%; white-space: nowrap; }
+}
 .dlvContenido {max-width:560px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:14px}
 .dlvContenido .card {min-width:0;display:grid;gap:12px;padding:16px;border:1.5px solid var(--line);border-radius:16px;background:var(--surface)}
 .dlvContenido h3 {font:700 1.3rem var(--display)}
@@ -491,9 +497,16 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 .usrFila header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .usrFila .acts {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .usrFila select {min-height:38px}
-.avisoApp {position:sticky;top:var(--topH,52px);z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:8px 14px;background:var(--warnbg);border-bottom:1.5px solid var(--brand);color:var(--fg);font-weight:700;font-size:.9rem}
+.avisosStack {display:grid}
+.avisoApp {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:8px 14px;background:var(--warnbg);border-bottom:1.5px solid var(--brand);color:var(--fg);font-weight:700;font-size:.9rem}
+.avisoApp[hidden] {display:none !important}
 .avisoApp .btn {padding:6px 12px;min-height:36px;font-size:.86rem}
 .avisoApp .x {padding:4px 8px;font-size:1.1rem}
+@media (max-width:640px) {
+  .avisosStack .avisoApp {padding:6px 10px;gap:5px 8px;font-size:.82rem;line-height:1.25}
+  .avisosStack .avisoApp .btn {padding:4px 10px;min-height:32px;font-size:.8rem}
+  .avisosStack .avisoApp .x {padding:2px 6px;min-height:30px;font-size:1rem}
+}
 .navMovil { display: none; }
 @media (max-width: 899px) {
   .navMovil { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface); border-top: 1.5px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 16px rgba(0,0,0,.14); }
@@ -555,25 +568,27 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 </header>
 <nav class="lado" id="lado" aria-label="Módulos"></nav>
 <div class="velo" id="velo" hidden></div>
-<div id="avisoApp" class="avisoApp" hidden>
-  <span>🆕 Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span>
-  <button type="button" class="btn brand" id="btnIrAjustesAct">Ir a actualizar</button>
-  <button type="button" class="x" id="btnCerrarAvisoAct" aria-label="Ocultar aviso">×</button>
-</div>
-<div id="avisoTasa" class="avisoApp" hidden>
-  <span id="avisoTasaTxt"></span>
-  <button type="button" class="btn brand" id="btnTasaUsarBcv">Usar BCV</button>
-  <button type="button" class="btn ghost" id="btnTasaConfirmarHoy">✓ Confirmar hoy</button>
-</div>
-<div id="avisoInv" class="avisoApp" hidden>
-  <span id="avisoInvTxt"></span>
-  <button type="button" class="btn brand" id="btnIrInvAviso">Ver Inventario</button>
-  <button type="button" class="x" id="btnCerrarAvisoInv" aria-label="Ocultar aviso">×</button>
-</div>
-<div id="avisoIos" class="avisoApp" hidden>
-  <span>📲 Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span>
-  <button type="button" class="btn brand" id="btnAbrirInstalarIos">Instalar en iPhone</button>
-  <button type="button" class="x" id="btnCerrarAvisoIos" aria-label="Ocultar aviso">×</button>
+<div class="avisosStack" id="avisosStack">
+  <div id="avisoApp" class="avisoApp" hidden>
+    <span>🆕 Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span>
+    <button type="button" class="btn brand" id="btnIrAjustesAct">Ir a actualizar</button>
+    <button type="button" class="x" id="btnCerrarAvisoAct" aria-label="Ocultar aviso">×</button>
+  </div>
+  <div id="avisoTasa" class="avisoApp" hidden>
+    <span id="avisoTasaTxt"></span>
+    <button type="button" class="btn brand" id="btnTasaUsarBcv">Usar BCV</button>
+    <button type="button" class="btn ghost" id="btnTasaConfirmarHoy">✓ Confirmar hoy</button>
+  </div>
+  <div id="avisoInv" class="avisoApp" hidden>
+    <span id="avisoInvTxt"></span>
+    <button type="button" class="btn brand" id="btnIrInvAviso">Ver Inventario</button>
+    <button type="button" class="x" id="btnCerrarAvisoInv" aria-label="Ocultar aviso">×</button>
+  </div>
+  <div id="avisoIos" class="avisoApp" hidden>
+    <span>📲 Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span>
+    <button type="button" class="btn brand" id="btnAbrirInstalarIos">Instalar en iPhone</button>
+    <button type="button" class="x" id="btnCerrarAvisoIos" aria-label="Ocultar aviso">×</button>
+  </div>
 </div>
 <main id="main"></main>
 <nav class="navMovil" id="navMovil" aria-label="Accesos rápidos" hidden></nav>
@@ -1073,7 +1088,7 @@ function invAlertas() {
     return { neg: [], bajos: [], total: 0, firma: "", hay: {} };
   }
   const hay = existencias();
-  const neg = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] <= 0).sort((a, b) => hay[a.id] - hay[b.id]);
+  const neg = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] < -1e-6).sort((a, b) => hay[a.id] - hay[b.id]);
   const bajos = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] > 0 && num(x.min) > 0 && hay[x.id] <= num(x.min));
   const firma = neg.map(x => `${x.id}:${Math.floor(hay[x.id])}`).join("|");
   return { neg, bajos, total: neg.length + bajos.length, firma, hay };
@@ -1108,7 +1123,7 @@ function pintarAvisoInv(notificarSiNuevo) {
   bar.hidden = !mostrar;
   if (mostrar) {
     const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
-    txt.textContent = `⚠️ Stock en negativo/0 (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
+    txt.textContent = `⚠️ Stock en negativo (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
   }
 }
 function pintarAvisoTasa() {
@@ -3387,17 +3402,17 @@ function invHay() {
   const hayIngs = inv.insumos.some(x => !nq || norm(x.n).includes(nq)), hayAlc = alc.some(p => !nq || norm(p.n).includes(nq));
   const ingOrden = [...inv.insumos].sort((a, b) => {
     const ha = hay[a.id], hb = hay[b.id];
-    const pa = ha == null ? 2 : ha <= 0 ? 0 : 1, pb = hb == null ? 2 : hb <= 0 ? 0 : 1;
+    const pa = ha == null ? 2 : ha < -1e-6 ? 0 : 1, pb = hb == null ? 2 : hb < -1e-6 ? 0 : 1;
     return pa - pb || (pa === 0 ? ha - hb : 0);
   });
   return `
-  ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low">⚠️ Stock en negativo o en cero (${al.neg.length})</h3>
+  ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low">⚠️ Stock en negativo (${al.neg.length})</h3>
     <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p>
     <p class="hint">Las ventas siguen descontando sin bloquear Caja. Anota el conteo real o la compra en <b>Movimientos</b>.</p></section>` : ""}
   ${sinReceta.size ? `<p class="msg w">Hoy se vendió sin receta (no descuenta nada): ${[...sinReceta].map(esc).join(", ")}.</p>` : ""}
   <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar ingrediente o producto…" aria-label="Buscar en existencias">
   <section class="card hayTbl"><h3>Ingredientes</h3><div class="tbl"><table><thead><tr><th>Ingrediente</th><th class="n">Hay</th><th class="n">Mínimo</th></tr></thead><tbody>
-    ${ingOrden.map(x => { const h = hay[x.id], neg = h != null && h <= 0, bajo = h != null && h <= num(x.min); return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${neg || bajo ? " low" : ""}"${neg ? ` style="font-weight:800"` : ""}>${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))} ${esc(x.u)}` : ""}</td></tr>`; }).join("")}
+    ${ingOrden.map(x => { const h = hay[x.id], neg = h != null && h < -1e-6, bajo = h != null && h > 0 && num(x.min) > 0 && h <= num(x.min); return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${neg || bajo ? " low" : ""}"${neg ? ` style="font-weight:800"` : ""}>${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))} ${esc(x.u)}` : ""}</td></tr>`; }).join("")}
   </tbody></table></div><p class="note hayVacio"${hayIngs ? " hidden" : ""}>Sin coincidencias en ingredientes.</p></section>
   <section class="card hayTbl"><h3>Alcanza para</h3>
     ${alc.length ? `<div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Quedan</th></tr></thead><tbody>
@@ -3722,7 +3737,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v115";
+const APP_VERSION = "v116";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);

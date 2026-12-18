@@ -87,6 +87,8 @@ vm.createContext(sb);
 const ordenCaja = [
   "caja/acceso.js",
   "caja/personal.js",
+  "caja/gastos.js",
+  "caja/deudas.js",
   "caja/pantallas.js",
   "caja/recibir.js",
   "caja/whatsapp.js",
@@ -98,6 +100,8 @@ for (const rel of ordenCaja) {
 assert(sb.PA_RECIBIR && typeof sb.PA_RECIBIR.descartar === "function", "PA_RECIBIR no se inicializó");
 assert(sb.PA_WA && typeof sb.PA_WA.renderRecibir === "function", "PA_WA no se inicializó");
 assert.strictEqual(typeof sb.PA_WA.chatAbierto, "function", "PA_WA.chatAbierto faltante");
+assert.strictEqual(typeof sb.pGastosNomina, "function", "pGastosNomina no se inicializó");
+assert.strictEqual(typeof sb.pDeudas, "function", "pDeudas no se inicializó");
 console.log("PASS (3/4): Orden de carga de Caja limpio (PA_RECIBIR y PA_WA activos sin LS previo).");
 
 // 4. Verificar coincidencia de versión entre caja/index.html y caja/sw.js
