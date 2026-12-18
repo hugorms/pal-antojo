@@ -83,7 +83,7 @@ const MENU_BASE = [
  {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","fotoUrl":"/fotos/cafe-frio-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"cf-frio","name":"Café frío clásico","desc":"12 oz · Nescafé, leche fría y hielo en cubos","price":2.5,"fotoUrl":"/fotos/cafe-frio/cf-frio.jpg"},
   {"id":"cf-moka","name":"Moka frío","desc":"12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-moka.jpg"},
-  {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3.5,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
+  {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
  ]},
  {"id":"postres","cat":"Postres","icono":"🍫","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"],"oculta":true, "items": [
   {"id":"teq-guayaba","name":"Tequeño de guayaba","desc":"Por unidad","price":0.55},

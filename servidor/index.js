@@ -1100,11 +1100,11 @@ function migrarCafeFrioV107(dataDir = DATA_DIR) {
           cf.items = [
             { id: "cf-frio", name: "Café frío clásico", desc: "12 oz · Nescafé, leche fría y hielo en cubos", price: 2.5, fotoUrl: "/fotos/cafe-frio/cf-frio.jpg" },
             { id: "cf-moka", name: "Moka frío", desc: "12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo", price: 3, fotoUrl: "/fotos/cafe-frio/cf-moka.jpg" },
-            { id: "cf-bombon", name: "Café frío bombón", desc: "12 oz · Nescafé, leche condensada, leche fría y hielo", price: 3.5, fotoUrl: "/fotos/cafe-frio/cf-bombon.jpg" },
+            { id: "cf-bombon", name: "Café frío bombón", desc: "12 oz · Nescafé, leche condensada, leche fría y hielo", price: 3, fotoUrl: "/fotos/cafe-frio/cf-bombon.jpg" },
           ];
           fs.writeFileSync(menuFile, JSON.stringify(cats));
           stockCache.ts = 0;
-          console.log("Menú live (menu.json) actualizado: Café frío 12 oz sin frappé ($2.50 / $3.00 / $3.50).");
+          console.log("Menú live (menu.json) actualizado: Café frío 12 oz sin frappé ($2.50 / $3.00 / $3.00).");
         }
       }
     } catch (e) {
@@ -1304,6 +1304,51 @@ function migrarQuitarLaminaTequenosV112(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarCafeBombon3UsdV113(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v113_cafe_bombon_3.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const cf = cats.find(c => c && c.id === "cafe-frio");
+        const bombon = cf && Array.isArray(cf.items) ? cf.items.find(it => it && it.id === "cf-bombon") : null;
+        if (bombon && Number(bombon.price) !== 3) {
+          bombon.price = 3;
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Café frío bombón a $3.00.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarCafeBombon3UsdV113 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) recargadas tras actualizar Café frío bombón a $3.00.");
+      }
+    } catch (e) {
+      console.warn("[migrarCafeBombon3UsdV113 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1319,6 +1364,7 @@ async function arrancar() {
   migrarOcultarPastelitosTequenosV108();
   migrarEmpanadasV110();
   migrarQuitarLaminaTequenosV112();
+  migrarCafeBombon3UsdV113();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1356,4 +1402,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113 };
