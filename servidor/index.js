@@ -1038,6 +1038,48 @@ async function inicializarBD() {
   }
 }
 
+function migrarCafeFrioV106(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const cf = cats.find(c => c && c.id === "cafe-frio");
+        const tieneFrappe = cf && Array.isArray(cf.items) && cf.items.some(it => it && (it.id === "cf-frappe" || /frapp|frap/i.test(it.name || "")));
+        if (tieneFrappe) {
+          cf.items = [
+            { id: "cf-frio", name: "Café frío clásico", desc: "12 oz · Nescafé, leche fría y hielo en cubos", price: 2.5, fotoUrl: "/fotos/cafe-frio/cf-frio.jpg" },
+            { id: "cf-moka", name: "Moka frío", desc: "12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo", price: 3, fotoUrl: "/fotos/cafe-frio/cf-moka.jpg" },
+            { id: "cf-bombon", name: "Café frío bombón", desc: "12 oz · Nescafé, leche condensada, leche fría y hielo", price: 3.5, fotoUrl: "/fotos/cafe-frio/cf-bombon.jpg" },
+          ];
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Café frío 12 oz sin frappé ($2.50 / $3.00 / $3.50).");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarCafeFrioV106 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object" && !cfg.migCafeFrioV106) {
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migCafeFrioV106 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) marcadas para recargar láminas e inventario.");
+      }
+    } catch (e) {
+      console.warn("[migrarCafeFrioV106 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1049,6 +1091,7 @@ async function arrancar() {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
+  migrarCafeFrioV106();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1086,4 +1129,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV106 };

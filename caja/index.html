@@ -1160,7 +1160,7 @@ const menuOk = m => Array.isArray(m) && m.length > 0 && m.every(c => c && c.cat 
 const limpiarMenu = v => typeof v === "string" ? v.replace(/[<>"`]/g, "") : Array.isArray(v) ? v.map(limpiarMenu)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k, limpiarMenu(x)])) : v;
 let menuVenta = (() => { const m = LS.get("pa.menu", null); return limpiarMenu(menuOk(m) ? m : (typeof MENU_BASE !== "undefined" ? MENU_BASE : [])); })();
-const FOTO_VER = "5";
+const FOTO_VER = "6";
 const fotoUrlVer = src => {
   const s = String(src || "").trim();
   if (!s) return "";
@@ -3666,7 +3666,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v105";
+const APP_VERSION = "v106";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
