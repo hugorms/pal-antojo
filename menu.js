@@ -58,8 +58,8 @@ const MENU_BASE = [
   {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Fresa-naranja","Lechosa-naranja","Patilla-limón","Mora-fresa"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]}
  ]},
  {"id":"frapes","cat":"Frapés","icono":"🍧","foto":"frapes","fotoUrl":"/fotos/frapes-domo.jpg","turnos":["dia","noche"], "items": [
-  {"id":"frape-fruta","name":"Frapé con leche condensada","desc":"Granizado cremoso con leche condensada","flavors":["Parchita","Fresa","Mora","Guanábana","Piña","Durazno","Lechosa","Limonada"],"sizes":[["12 oz",1.38,1300],["16 oz",1.91,1800]]},
-  {"id":"frape-comb","name":"Frapé combinación","desc":"Mezclas cremosas con leche condensada","flavors":["Mora-fresa","Fresa-naranja","Tropical Antojo (piña, naranja, parchita)","Lechosa-naranja"],"sizes":[["12 oz",1.38,1300],["16 oz",1.91,1800]]}
+  {"id":"frape-fruta","name":"Frapé con leche condensada","desc":"Granizado cremoso con leche condensada","flavors":["Parchita","Fresa","Mora","Guanábana","Piña","Durazno","Lechosa","Limonada"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]},
+  {"id":"frape-comb","name":"Frapé combinación","desc":"Mezclas cremosas con leche condensada","flavors":["Mora-fresa","Fresa-naranja","Tropical Antojo (piña, naranja, parchita)","Lechosa-naranja"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.3,"fotoUrl":"/fotos/bebidas/malta-250.jpg"},
