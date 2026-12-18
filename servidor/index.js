@@ -43,7 +43,7 @@ const CSP = [
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
-  "connect-src 'self' https://ve.dolarapi.com",
+  "connect-src 'self' data: blob: https://ve.dolarapi.com",
   "frame-src 'self'",
   "frame-ancestors 'self'",
   "worker-src 'self'",

@@ -552,6 +552,8 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 .cierreEvThumb { width:100%; max-height:180px; object-fit:cover; border-radius:10px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; }
 .cierreEvActs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .cierreEvActs .btn { flex:1; min-height:40px; }
+.pmBancoCell { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.pmBancoThumb { width:46px; height:60px; object-fit:cover; border-radius:8px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; flex:none; }
 @media print { .navMovil { display: none !important; } }
 </style>
 <script src="acceso.js"></script>
@@ -1360,6 +1362,7 @@ function erroresCobro() {
       else vistas.add(x.ref);
       const telDig = String(x.telefono || "").replace(/\D/g, "");
       if (telDig.length < 10) e.push("Escribe el teléfono de quien hizo el pago móvil (ej. 04141234567).");
+      if (!x.foto) e.push("Toma o adjunta la foto del comprobante de pago móvil.");
       if (!x.visto) e.push("Marca \"Ya lo vi en el banco\".");
     }
   });
@@ -1452,7 +1455,7 @@ function ventaMostradorCard(p) {
     <div class="oh"><span class="meta">${p.cliente ? `<b>${esc(p.cliente)}</b> · ` : ""}${esc(h12(p.hora))} · ${esc(p.por || "")}</span><b>${fmt(tot)}</b></div>
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}</div>
     ${pagos ? `<p class="note">${pagos}</p>` : ""}
-    ${p.estado === "devuelto" ? "" : `<div class="acts"><button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button><button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button></div>`}
+    <div class="acts">${vivos(p).filter(x => x.foto).map(x => `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">📷 Comprobante</button>`).join("")}${p.estado === "devuelto" ? "" : `<button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button><button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button>`}</div>
   </article>`;
 }
 function facturaHTML(editable) {
@@ -1533,18 +1536,35 @@ function mostrarQrPago(bancoId, montoBs) {
   document.body.appendChild(v);
 }
 const ventaFotoPreview = new Map();
+const pagoFotoPreview = ventaFotoPreview;
 const ventaFotoOcr = new Map();
 const ventaFotoHidratando = new Set();
-function hidratarFotoPagoVenta(ruta) {
-  if (!ruta || ventaFotoPreview.has(ruta) || ventaFotoHidratando.has(ruta)) return;
+function hidratarFotoPago(ruta) {
+  if (!ruta || pagoFotoPreview.has(ruta) || ventaFotoHidratando.has(ruta)) return;
   ventaFotoHidratando.add(ruta);
-  fotosDB.leer(ruta).then(d => {
-    if (d && !ventaFotoPreview.has(ruta)) {
-      ventaFotoPreview.set(ruta, d);
+  (async () => {
+    let src = await fotosDB.leer(ruta).catch(() => null);
+    if (!src && navigator.onLine) {
+      const s = await sesionViva().catch(() => null);
+      if (s && s.access_token) {
+        const { bucket, obj } = bucketDeFoto(ruta);
+        const r = await fetch(`${SB_URL}/storage/v1/object/authenticated/${bucket}/${obj}`, { headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token } });
+        if (r.ok) src = URL.createObjectURL(await r.blob());
+      }
+    }
+    if (src && !pagoFotoPreview.has(ruta)) {
+      pagoFotoPreview.set(ruta, src);
+      document.querySelectorAll(`img[data-pmfoto-img="${CSS.escape(ruta)}"]`).forEach(el => {
+        el.src = src;
+        el.hidden = false;
+        const next = el.nextElementSibling;
+        if (next && next.tagName === "SPAN") next.hidden = true;
+      });
       if (tab === "vender" && venta.paso === "cobrar") pintar();
     }
-  }).catch(() => {}).finally(() => ventaFotoHidratando.delete(ruta));
+  })().catch(() => {}).finally(() => ventaFotoHidratando.delete(ruta));
 }
+const hidratarFotoPagoVenta = hidratarFotoPago;
 async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
   if (!ruta) return;
   const x = venta.pagos[k] || venta.pagos.find(p => p.foto === ruta);
@@ -1826,7 +1846,7 @@ async function abrirCamaraLive(opts) {
         cv.getContext("2d").drawImage(vid, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
         const dataUrl = cv.toDataURL("image/jpeg", 0.90);
         let blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.90));
-        if (!blob) blob = await (await fetch(dataUrl)).blob();
+        if (!blob) blob = dataUrlABlob(dataUrl);
         const file = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
         cerrar();
         if (typeof opts.onFoto === "function") await opts.onFoto(file, dataUrl);
@@ -1851,7 +1871,7 @@ function abrirCamaraPagoVenta(k) {
 }
 async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
   const x = venta.pagos[k];
-  if (!x || !file || !file.type.startsWith("image/")) return;
+  if (!x || !esArchivoImagen(file)) return;
   try {
     const dataUrl = dataUrlDirecto || await achicarFoto(file, 2200, 0.90);
     const ruta = `pagos/${ahoraCaracas().fecha}/${uid()}.jpg`;
@@ -1947,7 +1967,7 @@ function vCobrar() {
         fotoBoxHTML = `<div class="vpmFotoBox">
           <div class="acts"><button type="button" class="btn brand" data-v="pmFotoCam" data-k="${k}">📷 Tomar foto del comprobante</button><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
           <input type="file" accept="image/*" capture="environment" data-vpfoto-cam="${k}" hidden>
-          <small class="hint">Al tomar la foto se guarda el comprobante y llena los campos automáticamente.</small>
+          <small class="hint">Obligatorio: al tomar o adjuntar la foto se guarda el comprobante como respaldo y llena los campos automáticamente.</small>
         </div>`;
       }
     }
@@ -2233,7 +2253,7 @@ $("#main").addEventListener("change", e => {
 const listoWaTimers = new Map();
 // eventos del panel
 $("#main").addEventListener("click", e => {
-  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const b = e.target.closest("button[data-a], img[data-a]"); if (!b) return;
   const a = b.dataset.a;
   if (a === "mostrador") { tab = "vender"; LS.set("pa.tab", tab); pintar(); return; }
   if (a === "listo") {
@@ -2302,7 +2322,7 @@ $("#main").addEventListener("click", e => {
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
   if (a === "camFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) abrirCamaraFotoCierre(b.dataset.tipo); return; }
   if (a === "verFotoCierre") {
-    const ruta = (diaDe(diaSel).fotos || {})[b.dataset.tipo];
+    const ruta = b.dataset.foto || (diaDe(diaSel).fotos || {})[b.dataset.tipo];
     if (ruta) verFoto(ruta);
     return;
   }
@@ -2468,6 +2488,7 @@ $("#main").addEventListener("input", e => {
 });
 $("#main").addEventListener("change", e => {
   if (e.target.id === "diaSel") { if (!tabPermitida("cierre")) return; diaSel = e.target.value || ahoraCaracas().fecha; pintar(); return; }
+  if (e.target.id === "bancoDia") { if (!tabPermitida("banco")) return; bancoDia = e.target.value || ahoraCaracas().fecha; pintar(); return; }
   if (e.target.dataset && e.target.dataset.cfotoInp) {
     if (!tabPermitida("cierre")) return;
     const f = e.target.files && e.target.files[0];
@@ -2634,32 +2655,43 @@ $("#main").addEventListener("click", async e => {
 });
 
 // ---------- Banco ----------
+let bancoDia = ahoraCaracas().fecha;
+function pmFotoCeldaHTML(ruta) {
+  if (!ruta) return `<span class="meta">Sin foto</span>`;
+  if (!pagoFotoPreview.has(ruta)) hidratarFotoPago(ruta);
+  const src = fotoSrcSegura(pagoFotoPreview.get(ruta) || "");
+  return `<div class="pmBancoCell">${src
+    ? `<img class="pmBancoThumb" src="${esc(src)}" data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`
+    : `<img class="pmBancoThumb" hidden data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`}<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(ruta)}">📷 Foto</button></div>`;
+}
 function pBanco() {
-  const hoy = ahoraCaracas().fecha, ayer = fechaAnterior(hoy), filas = [];
-  pedidosDe(hoy).forEach(p => vivos(p).forEach(x => { if (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil")) filas.push({ tipo: "pedido", p, x, ayer: false }); }));
-  pedidosDe(ayer).forEach(p => vivos(p).forEach(x => { if (!x.revisado && (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil"))) filas.push({ tipo: "pedido", p, x, ayer: true }); }));
+  const hoy = ahoraCaracas().fecha, f = bancoDia || hoy, esHoy = f === hoy, ayer = fechaAnterior(hoy), filas = [];
+  pedidosDe(f).forEach(p => vivos(p).forEach(x => { if (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil")) filas.push({ tipo: "pedido", p, x, ayer: false }); }));
+  if (esHoy) pedidosDe(ayer).forEach(p => vivos(p).forEach(x => { if (!x.revisado && (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil"))) filas.push({ tipo: "pedido", p, x, ayer: true }); }));
   if (typeof deudasAbonosPmBanco === "function") {
-    deudasAbonosPmBanco(hoy, ayer).forEach(({ d, a, ayer: esAyer }) => filas.push({ tipo: "deuda", d, a, ayer: esAyer }));
+    deudasAbonosPmBanco(f, esHoy ? ayer : "").forEach(({ d, a, ayer: esAyer }) => filas.push({ tipo: "deuda", d, a, ayer: esAyer }));
   }
-  const salidas = typeof gfSalidasPmBanco === "function" ? gfSalidasPmBanco(hoy, ayer) : [];
+  const salidas = typeof gfSalidasPmBanco === "function" ? gfSalidasPmBanco(f, esHoy ? ayer : "") : [];
   const salidasHTML = salidas.length ? `<section class="card" style="margin-top:12px"><h3>Salidas Pago móvil (Gastos y Nómina)</h3><div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Concepto</th><th>Ref. / Banco</th><th class="n">Bs</th><th class="n">$</th><th>Registró</th></tr></thead><tbody>
     ${salidas.map(s => `<tr><td data-l="Hora">${esc(h12(s.hora))}${s.ayer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(s.n)} <span class="pill">${esc(s.origen)}</span></td><td data-l="Ref. / Banco">${esc([s.ref, s.banco].filter(Boolean).join(" · ") || "—")}</td><td class="n" data-l="Bs">${s.bs ? fbs(s.bs) : "—"}</td><td class="n" data-l="$">${fmt(s.usd)}</td><td data-l="Registró">${esc(s.quien || "—")}</td></tr>`).join("")}
   </tbody></table></div></section>` : "";
-  return `<p class="hint"><b>Pagos móviles de hoy${filas.some(f => f.ayer) ? " (y sin revisar de ayer)" : ""}.</b> Quien comparte el pedido ya vio el pago en el banco. Esto es la segunda revisión, para el cierre.</p>
-  ${filas.length ? `<div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Pedido</th><th>Ref.</th><th>Banco</th><th class="n">Bs</th><th class="n">$</th><th>Lo vio</th><th></th></tr></thead><tbody>
-  ${filas.map(f => {
-    if (f.tipo === "deuda") {
-      const { d, a, ayer: esAyer } = f;
+  return `<div class="oh"><label style="max-width:190px">Día<input type="date" id="bancoDia" value="${esc(f)}"></label><p class="hint" style="flex:1;min-width:min(100%,240px)"><b>Pagos móviles del ${esHoy ? "día" : esc(diaCorto(f))}${esHoy && filas.some(x => x.ayer) ? " (y sin revisar de ayer)" : ""}.</b> Quien comparte el pedido ya vio el pago en el banco. Aquí verificas el respaldo y la segunda revisión.</p></div>
+  ${filas.length ? `<div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Pedido</th><th>Ref.</th><th>Banco</th><th class="n">Bs</th><th class="n">$</th><th>Lo vio</th><th>Comprobante</th><th></th></tr></thead><tbody>
+  ${filas.map(row => {
+    if (row.tipo === "deuda") {
+      const { d, a, ayer: esAyer } = row;
       return `<tr><td data-l="Hora">${esc(h12(a.hora))}${esAyer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(d.deudor)} <span class="pill w">Abono fiado</span><br><span class="meta">${esc(d.concepto || "")}</span></td><td data-l="Ref.">${esc(a.ref)}${a.telefono ? `<br><span class="meta">📞 ${esc(a.telefono)}</span>` : ""}</td><td data-l="Banco">${esc(a.banco || "")}</td>
         <td class="n" data-l="Bs">${a.bs ? fbs(a.bs) : "—"}</td><td class="n" data-l="$">${fmt(a.usd)}</td><td data-l="Lo vio">${esc(a.quien || "")}</td>
+        <td data-l="Comprobante">${pmFotoCeldaHTML(a.foto)}</td>
         <td class="tact"><button class="btn ${a.revisado ? "ghost" : "brand"}" data-a="revisadoDeuda" data-did="${esc(d.id)}" data-aid="${esc(a.id)}">${a.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`;
     }
-    const { p, x, ayer: esAyer } = f;
+    const { p, x, ayer: esAyer } = row;
     return `<tr><td data-l="Hora">${esc(h12(x.hora))}${esAyer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(p.id)}${x.forma === "Devolución" ? ` <span class="pill r">Devolución</span>` : ""}<br><span class="meta">${esc(p.cliente)}</span></td><td data-l="Ref.">${esc(x.ref)}${x.telefono ? `<br><span class="meta">📞 ${esc(x.telefono)}</span>` : ""}</td><td data-l="Banco">${esc(x.banco || "")}</td>
       <td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : "—"}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Lo vio">${esc(x.quien || "")}</td>
-      <td class="tact">${x.foto ? `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">📷 Foto</button> ` : ""}<button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`;
+      <td data-l="Comprobante">${pmFotoCeldaHTML(x.foto)}</td>
+      <td class="tact"><button class="btn ${x.revisado ? "ghost" : "brand"}" data-a="revisado" data-id="${esc(p.id)}" data-pid="${esc(x.id)}">${x.revisado ? "Revisado ✓" : "Revisar"}</button></td></tr>`;
   }).join("")}
-  </tbody></table></div>` : `<p class="empty">Todavía no hay pagos móviles hoy.</p>`}${salidasHTML}`;
+  </tbody></table></div>` : `<p class="empty">${esHoy ? "Todavía no hay pagos móviles hoy." : "No hubo pagos móviles ese día."}</p>`}${salidasHTML}`;
 }
 
 // ---------- Cierre ----------
@@ -2781,7 +2813,7 @@ function hidratarFotoCierre(ruta) {
 }
 async function procesarFotoCierre(tipo, file, dataUrlDirecto) {
   const meta = CIERRE_FOTOS.find(x => x.k === tipo);
-  if (!meta || !file || !file.type.startsWith("image/")) return;
+  if (!meta || !esArchivoImagen(file)) return;
   const f = diaSel, d = diaDe(f);
   if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para cambiar la foto."); return; }
   try {
@@ -2877,6 +2909,66 @@ function cierreHistorialHTML(fActual) {
     </tbody></table></div>
   </section>`;
 }
+function cierrePagosMovilFotosHTML(f) {
+  const items = [];
+  pedidosDe(f).forEach(p => vivos(p).forEach(x => {
+    if (x.forma === "Pago móvil") {
+      items.push({
+        tit: `${p.id}${p.cliente ? ` · ${p.cliente}` : ""}`,
+        hora: x.hora,
+        bs: num(x.bs),
+        usd: num(x.usd),
+        ref: x.ref || "",
+        tel: x.telefono || "",
+        banco: x.banco || "",
+        revisado: !!x.revisado,
+        foto: x.foto || "",
+        quien: x.quien || "",
+        t: p.creado || 0,
+      });
+    }
+  }));
+  if (typeof deudasAbonosDe === "function") {
+    deudasAbonosDe(f).forEach(({ d, a }) => {
+      if (a.forma === "Pago móvil") {
+        items.push({
+          tit: `Abono fiado · ${d.deudor || "Cliente"}`,
+          hora: a.hora,
+          bs: num(a.bs),
+          usd: num(a.usd),
+          ref: a.ref || "",
+          tel: a.telefono || "",
+          banco: a.banco || "",
+          revisado: !!a.revisado,
+          foto: a.foto || "",
+          quien: a.quien || "",
+          t: a.t || 0,
+        });
+      }
+    });
+  }
+  if (!items.length) return "";
+  items.sort((a, b) => (b.t || 0) - (a.t || 0));
+  const conFoto = items.filter(x => x.foto).length;
+  return `<section class="card" id="cierrePmFotosCard">
+    <div class="oh"><h3>📱 Comprobantes de Pago móvil (${items.length})</h3><span class="meta">${conFoto} de ${items.length} con foto</span></div>
+    <div class="cierreEvGrid">${items.map(it => {
+      if (it.foto && !pagoFotoPreview.has(it.foto)) hidratarFotoPago(it.foto);
+      const prev = it.foto ? fotoSrcSegura(pagoFotoPreview.get(it.foto) || "") : "";
+      const det = [it.ref ? `ref. ${it.ref}` : "", it.banco, it.tel ? `📞 ${it.tel}` : "", it.quien].filter(Boolean).join(" · ");
+      return `<article class="cierreEvCard ${it.foto ? "ok" : ""}">
+        <div class="cierreEvTop"><b>${esc(h12(it.hora || ""))} · ${esc(it.tit)}</b><span class="pill ${it.revisado ? "g" : "w"}">${it.revisado ? "Revisado ✓" : "Sin revisar"}</span></div>
+        <div class="cierreEvMeta"><b>${it.bs ? fbs(it.bs) : fmt(it.usd)}</b>${it.bs ? ` (${fmt(it.usd)})` : ""}${det ? `<br>${esc(det)}` : ""}</div>
+        ${it.foto
+          ? `${prev
+              ? `<img class="cierreEvThumb" src="${esc(prev)}" data-pmfoto-img="${esc(it.foto)}" data-a="verFotoPago" data-foto="${esc(it.foto)}" alt="Comprobante ${esc(it.ref || it.tit)}">`
+              : `<img class="cierreEvThumb" hidden data-pmfoto-img="${esc(it.foto)}" data-a="verFotoPago" data-foto="${esc(it.foto)}" alt="Comprobante ${esc(it.ref || it.tit)}">`}
+            <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(it.foto)}">🔍 Ver comprobante</button></div>`
+          : `<p class="note">Sin foto adjunta.</p>`}
+      </article>`;
+    }).join("")}</div>
+  </section>`;
+}
 function pCierre() {
   const f = diaSel, d = diaDe(f), cerrado = d.estado === "cerrado", abierto = d.estado === "abierto";
   const q = cierreCuadreCalculo(f);
@@ -2954,6 +3046,23 @@ function pCierre() {
 
   if (cerrado) {
     const gastosLista = d.gastos || [];
+    const evConFoto = fotosEst.filter(ev => ev.ruta);
+    const fotosHistHTML = evConFoto.length ? `<section class="card" id="cierreFotosHistCard">
+      <h3>📷 Fotos de respaldo del cierre (${evConFoto.length})</h3>
+      <div class="cierreEvGrid">${evConFoto.map(ev => {
+        const info = cfgEv[ev.k];
+        const prevSrc = cierreFotoPreview.get(ev.ruta) || "";
+        if (!prevSrc) hidratarFotoCierre(ev.ruta);
+        return `<article class="cierreEvCard ok">
+          <div class="cierreEvTop"><b>${ev.ico} ${esc(ev.titulo)}</b><span class="pill g">Guardada ✓</span></div>
+          <div class="cierreEvMeta">${info.esp}${info.val !== "" ? `<br>Contado: <b>${ev.k === "divisa" ? fmt(num(info.val)) : fbs(num(info.val))}</b>` : ""}</div>
+          ${prevSrc
+            ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}" alt="Foto ${esc(ev.corto)}">`
+            : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}" alt="Foto ${esc(ev.corto)}">`}
+          <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}">🔍 Ver foto</button></div>
+        </article>`;
+      }).join("")}</div>
+    </section>` : "";
     const gastosHistHTML = `<section class="card" id="cierreGastosHist"><h3>Gastos del día (${gastosLista.length})</h3>
       ${gastosLista.length
         ? `<div class="tbl apilar"><table><thead><tr><th>Concepto</th><th>Forma</th><th class="n">Monto</th></tr></thead><tbody>
@@ -2978,6 +3087,8 @@ function pCierre() {
     <div class="acts">${estActs}</div>
   </section>
   <div id="cierreNum" class="pila">${cierreNumeros(f)}</div>
+  ${fotosHistHTML}
+  ${cierrePagosMovilFotosHTML(f)}
   ${gastosHistHTML}
   ${cierreHistorialHTML(f)}`;
   }
@@ -3002,6 +3113,7 @@ function pCierre() {
     </div>
     <div id="cierreCuadreRes" class="pila" style="gap:6px">${cierreCuadreResumenHTML(f)}</div>
   </section>
+  ${cierrePagosMovilFotosHTML(f)}
   <section class="card"><h3>Gastos del día</h3>
     ${d.gastos.map((g, k) => {
       const vinculado = String(g.id || "").startsWith("gf_") || String(g.id || "").startsWith("s");
@@ -3198,25 +3310,50 @@ async function sesionViva2() {
   }
   return s;
 }
+function esArchivoImagen(file) {
+  if (!file) return false;
+  if (file.type && file.type.startsWith("image/")) return true;
+  if (!file.type || file.type === "application/octet-stream") {
+    return !file.name || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name);
+  }
+  return false;
+}
+function dataUrlABlob(dataUrl) {
+  const s = String(dataUrl || "");
+  const m = s.match(/^data:([^;,]+);base64,(.+)$/i);
+  if (!m) throw new Error("Formato de imagen inválido");
+  const bin = atob(m[2]);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: m[1] || "image/jpeg" });
+}
 const bucketDeFoto = ruta => String(ruta || "").startsWith("pagos/") ? { bucket: "pagos", obj: String(ruta).slice(6) } : { bucket: "facturas", obj: String(ruta || "") };
-let subiendoFotos = false;
+let subiendoFotos = false, subirFotosPendiente = false;
 async function subirFotos() {
-  if (subiendoFotos || !navigator.onLine) return;
+  if (!navigator.onLine) return;
+  if (subiendoFotos) { subirFotosPendiente = true; return; }
   subiendoFotos = true;
   try {
     const rutas = await fotosDB.claves(); if (!rutas.length) return;
-    const s = await sesionViva(); if (!s) return;
+    const s = await sesionViva(); if (!s || !s.access_token) return;
     for (const ruta of rutas) {
       const d = await fotosDB.leer(ruta); if (!d) continue;
       const { bucket, obj } = bucketDeFoto(ruta);
-      const r = await fetch(`${SB_URL}/storage/v1/object/${bucket}/${obj}`, { method: "POST", headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": "image/jpeg" }, body: await (await fetch(d)).blob() });
+      const blob = typeof d === "string" && d.startsWith("data:") ? dataUrlABlob(d) : await (await fetch(d)).blob();
+      const r = await fetch(`${SB_URL}/storage/v1/object/${bucket}/${obj}`, { method: "POST", headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": blob.type || "image/jpeg" }, body: blob });
       // 409: ya estaba subida
       if (r.ok || r.status === 409) await fotosDB.quitar(ruta);
+      else console.warn("[subirFotos]", ruta, r.status);
     }
-  } catch (_) { } finally { subiendoFotos = false; }
+  } catch (err) {
+    console.warn("[subirFotos]", err);
+  } finally {
+    subiendoFotos = false;
+    if (subirFotosPendiente) { subirFotosPendiente = false; subirFotos(); }
+  }
 }
 async function verFoto(ruta) {
-  let src = await fotosDB.leer(ruta).catch(() => null);
+  let src = (typeof pagoFotoPreview !== "undefined" && pagoFotoPreview.get(ruta)) || (typeof cierreFotoPreview !== "undefined" && cierreFotoPreview.get(ruta)) || await fotosDB.leer(ruta).catch(() => null);
   let esBlobTemp = false;
   if (!src) {
     try {
@@ -3737,7 +3874,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v116";
+const APP_VERSION = "v117";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);

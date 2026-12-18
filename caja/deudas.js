@@ -254,8 +254,36 @@ function deuAbrirCobro({ modo, deudaId, personaKey, deudor, saldoUsd }) {
     banco: "",
     telefono: "",
     nota: "",
+    foto: "",
     _tasaAutoFill: t,
   };
+}
+
+async function deuProcesarFotoCobro(file, dataUrlDirecto) {
+  if (!deuCobrar || !file) return;
+  const imgOk = typeof esArchivoImagen === "function"
+    ? esArchivoImagen(file)
+    : (!file.type || file.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name || ""));
+  if (!imgOk) return;
+  try {
+    const dataUrl = dataUrlDirecto || (typeof achicarFoto === "function" ? await achicarFoto(file, 2200, 0.90) : "");
+    if (!dataUrl || !deuCobrar) return;
+    const ah = typeof ahoraCaracas === "function" ? ahoraCaracas() : { fecha: new Date().toISOString().slice(0, 10) };
+    const ruta = `pagos/${ah.fecha}/${uid()}.jpg`;
+    const ant = deuCobrar.foto;
+    if (ant) {
+      if (typeof pagoFotoPreview !== "undefined") pagoFotoPreview.delete(ant);
+      if (typeof fotosDB !== "undefined") fotosDB.quitar(ant).catch(() => {});
+    }
+    if (typeof fotosDB !== "undefined") await fotosDB.poner(ruta, dataUrl);
+    if (typeof pagoFotoPreview !== "undefined") pagoFotoPreview.set(ruta, dataUrl);
+    deuCobrar.foto = ruta;
+    if (typeof subirFotos === "function") subirFotos();
+    if (typeof toast === "function") toast("Comprobante guardado.");
+    if (typeof pintar === "function") pintar();
+  } catch (_) {
+    if (typeof toast === "function") toast("No se pudo guardar esa imagen.");
+  }
 }
 
 function deuEquivCobroHTML(f) {
@@ -304,11 +332,38 @@ function deuFormCobrarHTML() {
   const f = deuCobrar, t = tasaHoy();
   const saldoTxt = fmt(f.saldoUsd) + (t ? ` · ${fbs(f.saldoUsd * t)}` : "");
   const mons = f.forma === "Efectivo $" ? ["$"] : ["Bs", "$"];
+  let fotoHTML = "";
+  if (f.forma === "Pago móvil") {
+    if (f.foto) {
+      if (typeof hidratarFotoPago === "function") hidratarFotoPago(f.foto);
+      const rawPrev = typeof pagoFotoPreview !== "undefined" ? (pagoFotoPreview.get(f.foto) || "") : "";
+      const prev = typeof fotoSrcSegura === "function" ? fotoSrcSegura(rawPrev) : "";
+      fotoHTML = `<div class="vpmFotoBox"><div class="vpmFotoPrev">
+        <button type="button" class="vpmFotoThumbBtn" data-da="verFotoCobro" aria-label="Ver foto del comprobante">${prev ? `<img src="${esc(prev)}" data-pmfoto-img="${esc(f.foto)}" alt="Comprobante">` : `<img hidden data-pmfoto-img="${esc(f.foto)}" alt="Comprobante"><span>📷</span>`}</button>
+        <div class="vpmFotoBody"><span class="meta">📷 Comprobante guardado.</span>
+          <div class="vpmFotoActs">
+            <button type="button" class="btn ghost" data-da="verFotoCobro">👁️ Ver</button>
+            <button type="button" class="btn ghost" data-da="camFotoCobro">📷 Otra</button>
+            <button type="button" class="btn link" data-da="quitarFotoCobro">× Quitar</button>
+          </div>
+          <input type="file" accept="image/*" capture="environment" data-dcfoto="cam" hidden>
+          <input type="file" accept="image/*" data-dcfoto="gal" hidden>
+        </div>
+      </div></div>`;
+    } else {
+      fotoHTML = `<div class="vpmFotoBox">
+        <div class="acts"><button type="button" class="btn ghost" data-da="camFotoCobro">📷 Tomar foto del comprobante</button><label class="btn ghost subir">🖼️ Galería<input type="file" accept="image/*" data-dcfoto="gal"></label></div>
+        <input type="file" accept="image/*" capture="environment" data-dcfoto="cam" hidden>
+        <small class="hint">Opcional en abonos: guarda el capture en el servidor para verificarlo en Banco y Cierre.</small>
+      </div>`;
+    }
+  }
   return `<section class="card velegir" id="deuCobrarCard">
     <div class="oh">
       <h3>💵 Cobrar / Abonar a ${esc(f.deudor)}</h3>
       <span class="pill w">Debe ${saldoTxt}</span>
     </div>
+    ${fotoHTML}
     <div class="fields">
       <label>Forma de pago<select data-dc="forma">${DEU_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label>Monto<input data-dc="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 5"></label>
@@ -368,7 +423,7 @@ function pDeudas() {
             <div class="oh"><span class="meta">${esc(deuDiaCorto(d.fecha))}, ${esc(h12(d.hora))}${d.pedidoId ? ` · ${esc(d.pedidoId)}` : ""}</span><b>${fmt(d.usd)}</b></div>
             <p class="note">${esc(d.concepto)}${d.nota ? ` · ${esc(d.nota)}` : ""}</p>
             ${d.anulado && d.motivo ? `<p class="msg bad">Anulado: ${esc(d.motivo)}</p>` : ""}
-            ${abs.length ? `<div class="lines">${abs.map(a => `<div class="ln"><span>✓</span><span class="nm">${esc(a.forma)}${a.ref ? ` · ref. ${esc(a.ref)}` : ""}${a.banco ? ` (${esc(a.banco)})` : ""}<small>${esc(deuDiaCorto(a.fecha))}, ${esc(h12(a.hora))}${a.nota ? ` · ${esc(a.nota)}` : ""}</small></span><span>${fmt(a.usd)}${a.bs ? `<br><small class="meta">${fbs(a.bs)}</small>` : ""}</span><span></span></div>`).join("")}</div>` : ""}
+            ${abs.length ? `<div class="lines">${abs.map(a => `<div class="ln"><span>✓</span><span class="nm">${esc(a.forma)}${a.ref ? ` · ref. ${esc(a.ref)}` : ""}${a.banco ? ` (${esc(a.banco)})` : ""}${a.foto ? ` <button type="button" class="btn ghost" style="padding:3px 8px;font-size:.76rem;margin-left:4px" data-da="verFoto" data-foto="${esc(a.foto)}">📷 Foto</button>` : ""}<small>${esc(deuDiaCorto(a.fecha))}, ${esc(h12(a.hora))}${a.nota ? ` · ${esc(a.nota)}` : ""}</small></span><span>${fmt(a.usd)}${a.bs ? `<br><small class="meta">${fbs(a.bs)}</small>` : ""}</span><span></span></div>`).join("")}</div>` : ""}
           </article>`;
         }).join("")}</div>`
       : `<p class="empty">Todavía no hay fiados pagados ni anulados.</p>`;
@@ -517,6 +572,7 @@ function deuRegistrarCobro() {
       ref,
       banco: f.forma === "Pago móvil" ? String(f.banco || "").trim() : "",
       telefono: f.forma === "Pago móvil" ? String(f.telefono || "").replace(/\D/g, "").slice(0, 11) : "",
+      ...(f.forma === "Pago móvil" && f.foto ? { foto: f.foto } : {}),
       nota: String(f.nota || "").trim(),
       fecha: ah.fecha,
       hora: ah.hora,
@@ -534,6 +590,7 @@ function deuRegistrarCobro() {
   const totalAplicado = deuRed(Math.min(pagadoUsd, totalPend));
   deuCobrar = null;
   tocadas.forEach(id => deuTocar("deu:" + id, true));
+  if (typeof subirFotos === "function") subirFotos();
   toast(`Cobro de ${fmt(totalAplicado)} anotado para ${f.deudor}.`);
   pintar();
 }
@@ -602,6 +659,32 @@ document.addEventListener("click", e => {
   if (a === "cancelarCobro") { deuCobrar = null; pintar(); return; }
   if (a === "confirmarCobro") { deuRegistrarCobro(); return; }
   if (a === "anularDeuda") { deuAnularDeuda(b.dataset.id); return; }
+  if (a === "verFoto") { if (b.dataset.foto && typeof verFoto === "function") verFoto(b.dataset.foto); return; }
+  if (a === "verFotoCobro") { if (deuCobrar && deuCobrar.foto && typeof verFoto === "function") verFoto(deuCobrar.foto); return; }
+  if (a === "quitarFotoCobro" && deuCobrar && deuCobrar.foto) {
+    if (typeof pagoFotoPreview !== "undefined") pagoFotoPreview.delete(deuCobrar.foto);
+    if (typeof fotosDB !== "undefined") fotosDB.quitar(deuCobrar.foto).catch(() => {});
+    deuCobrar.foto = "";
+    pintar();
+    return;
+  }
+  if (a === "camFotoCobro") {
+    if (typeof abrirCamaraLive === "function") {
+      abrirCamaraLive({
+        titulo: "📷 Foto del comprobante",
+        guia: "Enfoca el comprobante · usa 🔍 si está lejos",
+        onFoto: (file, dataUrl) => deuProcesarFotoCobro(file, dataUrl),
+        onGaleria: () => {
+          const gal = document.querySelector('#deuCobrarCard input[data-dcfoto="gal"]');
+          if (gal) gal.click();
+        },
+      });
+    } else {
+      const cam = document.querySelector('#deuCobrarCard input[data-dcfoto="cam"]');
+      if (cam) cam.click();
+    }
+    return;
+  }
 });
 
 document.addEventListener("input", e => {
@@ -672,5 +755,10 @@ document.addEventListener("change", e => {
       deuCobrar.monto = el.value === "Bs" && t > 0 ? deuDec(deuCobrar.saldoUsd * t) : deuDec(deuCobrar.saldoUsd);
       pintar();
     }
+  }
+  if (el.dataset.dcfoto) {
+    const f = el.files && el.files[0];
+    el.value = "";
+    if (f) deuProcesarFotoCobro(f);
   }
 });
