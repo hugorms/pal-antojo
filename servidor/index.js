@@ -1136,6 +1136,77 @@ function migrarCafeFrioV107(dataDir = DATA_DIR) {
   }
 }
 
+function migrarOcultarPastelitosTequenosV108(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v108_pas_teq.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const ocultarIds = new Set(["pastelitos", "tequenos", "postres"]);
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cambio = false;
+        cats.forEach((c) => {
+          if (c && ocultarIds.has(c.id) && !c.oculta) {
+            c.oculta = true;
+            cambio = true;
+          }
+        });
+        if (cambio) {
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Pastelitos, Tequeños y Postres desactivados.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarOcultarPastelitosTequenosV108 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        let cambioPan = false;
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            p.laminas.forEach((l) => {
+              if (!l) return;
+              const u = String(l.url || "");
+              const esDesact = ["base-pas", "base-teq", "base-pos"].includes(l.id)
+                || u.endsWith("2b_Pastelitos.png")
+                || u.endsWith("2_Tequenos_y_Pastelitos.png")
+                || u.endsWith("4_Postres_y_Cafe.png");
+              if (esDesact && l.activa !== false) {
+                l.activa = false;
+                cambioPan = true;
+              }
+            });
+          });
+        }
+        if (cambioPan || !cfg.migPasTeqV108) {
+          cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+          cfg.actualizado = Date.now();
+          cfg.migPasTeqV108 = true;
+          fs.writeFileSync(panFile, JSON.stringify(cfg));
+          console.log("Pantallas TV (pantalla.json) actualizadas: láminas Pastelitos/Tequeños desactivadas.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarOcultarPastelitosTequenosV108 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1148,6 +1219,7 @@ async function arrancar() {
     }
   }
   migrarCafeFrioV107();
+  migrarOcultarPastelitosTequenosV108();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1185,4 +1257,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108 };

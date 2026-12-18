@@ -28,7 +28,7 @@ const MENU_BASE = [
   {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.66,"priceBs":2500},
   {"id":"e-gigante","name":"Pa'l Antojo","desc":"Asado negro de la casa","price":2.66,"priceBs":2500}
  ]},
- {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","fotoUrl":"/fotos/pastelitos.jpg","turnos":["dia"], "items": [
+ {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","fotoUrl":"/fotos/pastelitos.jpg","turnos":["dia"],"oculta":true, "items": [
   {"id":"pastelito","name":"Pastelito","flavors":["Mechada","Pizza"],"price":1.1}
  ]},
  {"id":"hamburguesas","cat":"Hamburguesas","icono":"🍔","foto":"hamburguesas","prefijo":"Hamburguesa","fotoPorProducto":true,"turnos":["noche"],"oculta":true, "items": [
