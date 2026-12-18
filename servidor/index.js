@@ -1038,7 +1038,7 @@ async function inicializarBD() {
   }
 }
 
-function migrarCafeFrioV106(dataDir = DATA_DIR) {
+function migrarCafeFrioV107(dataDir = DATA_DIR) {
   const menuDir = path.join(dataDir, "menu");
   const menuFile = path.join(menuDir, "menu.json");
   if (fs.existsSync(menuFile)) {
@@ -1059,7 +1059,7 @@ function migrarCafeFrioV106(dataDir = DATA_DIR) {
         }
       }
     } catch (e) {
-      console.warn("[migrarCafeFrioV106 menu.json]", e && e.message ? e.message : e);
+      console.warn("[migrarCafeFrioV107 menu.json]", e && e.message ? e.message : e);
     }
   }
 
@@ -1067,15 +1067,30 @@ function migrarCafeFrioV106(dataDir = DATA_DIR) {
   if (fs.existsSync(panFile)) {
     try {
       const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
-      if (cfg && typeof cfg === "object" && !cfg.migCafeFrioV106) {
+      if (cfg && typeof cfg === "object" && !cfg.migCafeFrioV107) {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const cfr = p.laminas.find(l => l && (l.id === "base-cfr" || String(l.url || "").endsWith("6_Cafe_Frios.png")));
+            if (cfr) {
+              cfr.activa = true;
+              cfr.titulo = "Café frío";
+            } else {
+              const idxWifi = p.laminas.findIndex(l => l && l.id === "base-wifi");
+              const nueva = { id: "base-cfr", titulo: "Café frío", url: "./laminas/6_Cafe_Frios.png", activa: true, mostrarTitulo: false, segundos: 0 };
+              if (idxWifi >= 0) p.laminas.splice(idxWifi, 0, nueva);
+              else p.laminas.push(nueva);
+            }
+          });
+        }
         cfg.recarga = (Number(cfg.recarga) || 1) + 1;
         cfg.actualizado = Date.now();
-        cfg.migCafeFrioV106 = true;
+        cfg.migCafeFrioV107 = true;
         fs.writeFileSync(panFile, JSON.stringify(cfg));
-        console.log("Pantallas TV (pantalla.json) marcadas para recargar láminas e inventario.");
+        console.log("Pantallas TV (pantalla.json) actualizadas: lámina Café frío activada y recarga incrementada.");
       }
     } catch (e) {
-      console.warn("[migrarCafeFrioV106 pantalla.json]", e && e.message ? e.message : e);
+      console.warn("[migrarCafeFrioV107 pantalla.json]", e && e.message ? e.message : e);
     }
   }
 }
@@ -1091,7 +1106,7 @@ async function arrancar() {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
-  migrarCafeFrioV106();
+  migrarCafeFrioV107();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1129,4 +1144,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV106 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107 };
