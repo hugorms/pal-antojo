@@ -2,6 +2,7 @@
 "use strict";
 
 let verAgregar = false;
+const recIco = k => (typeof icono === "function" ? icono(k) : "");
 let capturas = []; // URLs de imágenes solo para mirar mientras se registra (no se guardan)
 let recibirPausado = false;
 let capIdx = 0;
@@ -330,7 +331,7 @@ function recCaptureDockHTML() {
   <aside class="recCapDock" id="recCapDock">
     <div class="recCapBar">
       <div class="recCapTit">
-        <b>📷 Capture${multi ? ` (${capIdx + 1}/${capturas.length})` : ""}</b>
+        <b class="icoTxt">${recIco("camara")}<span>Capture${multi ? ` (${capIdx + 1}/${capturas.length})` : ""}</span></b>
         ${multi ? `<span class="recCapNav">
           <button type="button" class="btn ghost recMiniBtn" data-rec="capPrev" aria-label="Capture anterior">‹</button>
           <button type="button" class="btn ghost recMiniBtn" data-rec="capNext" aria-label="Siguiente capture">›</button>
@@ -339,7 +340,7 @@ function recCaptureDockHTML() {
       <div class="recCapBtns">
         <button type="button" class="btn ghost recMiniBtn" data-rec="capTam" ${capModo === "mini" ? "hidden" : ""}>${capModo === "grande" ? "Normal" : "Agrandar"}</button>
         <button type="button" class="btn ghost recMiniBtn" data-rec="capMini">${capModo === "mini" ? "Ver capture" : "Ocultar"}</button>
-        <button type="button" class="btn ghost recMiniBtn" data-a="verCap" data-k="${capIdx}" aria-label="Pantalla completa">🔍</button>
+        <button type="button" class="btn ghost recMiniBtn" data-a="verCap" data-k="${capIdx}" aria-label="Pantalla completa">${recIco("lupa")}</button>
         <button type="button" class="x" data-a="qCap" data-k="${capIdx}" aria-label="Quitar capture">×</button>
       </div>
     </div>
@@ -499,7 +500,7 @@ function pagoHTML(x) {
   if (x.forma === "Pago móvil") {
     const refOk = /^\d{6}$/.test(x.ref || "");
     return `<div class="pago recPagoMovil" data-pago-card="${k}">
-      <div class="oh"><b>📱 Pago móvil</b>${quitar}</div>
+      <div class="oh"><b class="icoTxt">${recIco("movil")}<span>Pago móvil</span></b>${quitar}</div>
       <div class="recPmGrid">
         <label>Últimos 6 dígitos ref.
           <input class="recRefInp${refOk ? " ok" : ""}" data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}" placeholder="000000">
@@ -519,7 +520,7 @@ function pagoHTML(x) {
       <label class="recVistoCard${x.visto ? " on" : ""}"><input type="checkbox" data-p="${k}" data-f="visto"${x.visto ? " checked" : ""}><span>Ya lo vi en el banco</span></label>
     </div>`;
   }
-  if (x.forma === "Punto") return `<div class="pago"><div class="oh"><b>💳 Punto de venta</b>${quitar}</div><div class="fields">
+  if (x.forma === "Punto") return `<div class="pago"><div class="oh"><b class="icoTxt">${recIco("tarjeta")}<span>Punto de venta</span></b>${quitar}</div><div class="fields">
       <label>Monto (Bs)<div class="recBsRow"><input data-p="${k}" data-f="bs" inputmode="decimal" value="${esc(String(x.bs).replace(".", ","))}">${tasaHoy() ? `<button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto">= Exacto</button>` : ""}</div></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option></select></label></div></div>`;
   if (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") {
@@ -528,13 +529,13 @@ function pagoHTML(x) {
     const pagaCon = usd ? num(x.pagaCon) : 0;
     const billetes = usd ? [0, 5, 10, 20, 50, 100].filter(v => v === 0 || v > montoUsd + 0.01) : [];
     const vuelto = usd && pagaCon > montoUsd + 0.01 ? Math.round((pagaCon - montoUsd) * 100) / 100 : 0;
-    return `<div class="pago"><div class="oh"><b>💵 ${x.forma}</b>${quitar}</div><div class="fields">
+    return `<div class="pago"><div class="oh"><b class="icoTxt">${recIco(usd ? "dinero" : "billetes")}<span>${x.forma}</span></b>${quitar}</div><div class="fields">
       <label>Monto (${usd ? "$" : "Bs"})<div class="recBsRow"><input data-p="${k}" data-f="${usd ? "usdIn" : "bs"}" inputmode="decimal" value="${esc(String(usd ? x.usdIn : x.bs).replace(".", ","))}">${usd || tasaHoy() ? `<button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto">= Exacto</button>` : ""}</div></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option></select></label></div>
       ${usd && billetes.length ? `<div class="recVueltoBloque">
         <span class="recLbl">¿Con qué billete paga?</span>
         <div class="recBancoChips">${billetes.map(v => `<button type="button" class="recBancoChip" data-rec="setPagaCon" data-id="${k}" data-val="${v}" aria-pressed="${pagaCon === v}">${v === 0 ? "Exacto" : `$${v}`}</button>`).join("")}</div>
-        ${vuelto > 0.01 ? `<div class="recVueltoRes">💵 Paga con <b>${fmt(pagaCon)}</b> → llevar <b>${fmt(vuelto)}</b> de vuelto</div>` : ""}
+        ${vuelto > 0.01 ? `<div class="recVueltoRes">${recIco("dinero")} Paga con <b>${fmt(pagaCon)}</b> → llevar <b>${fmt(vuelto)}</b> de vuelto</div>` : ""}
       </div>` : ""}</div>`;
   }
   return `<div class="pago"><div class="oh"><b>↩️ Devolución al cliente</b>${quitar}</div><div class="fields">
@@ -648,12 +649,12 @@ function recOcrBoxHTML() {
   const espBs = recEsperadoBs();
 
   if (ocr && ocr.cargando) {
-    return `<div class="recOcrBox loading">🔎 Leyendo referencia, banco y monto del capture (OCR)…</div>`;
+    return `<div class="recOcrBox loading icoTxt">${recIco("lupa")}<span>Leyendo referencia, banco y monto del capture (OCR)…</span></div>`;
   }
 
   if (ocr && ocr.error) {
     return `<div class="recOcrBox err">
-      <div class="recOcrHead"><span>⚠️ ${esc(ocr.error)}</span><button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">Reintentar</button></div>
+      <div class="recOcrHead"><span class="icoTxt">${recIco("alerta")}<span>${esc(ocr.error)}</span></span><button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">Reintentar</button></div>
     </div>`;
   }
 
@@ -665,10 +666,10 @@ function recOcrBoxHTML() {
 
   return `<div class="recOcrBox ${dupHtml ? "bad" : cmp.estado === "coincide" ? "ok" : cmp.estado === "falta" ? "bad" : "warn"}">
     <div class="recOcrHead">
-      <b>${ocr ? "🤖 Lectura del capture (OCR)" : "💬 Datos enviados por el cliente"}</b>
+      <b class="icoTxt">${ocr ? `${recIco("lupa")}<span>Lectura del capture (OCR)</span>` : `${recIco("chat")}<span>Datos enviados por el cliente</span>`}</b>
       <div class="acts">
         <button type="button" class="btn ghost recMiniBtn" data-rec="ocrAplicar">Aplicar datos</button>
-        ${u ? `<button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">↻ Releer</button>` : ""}
+        ${u ? `<button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">${recIco("recargar")} Releer</button>` : ""}
       </div>
     </div>
     ${dupHtml}
@@ -687,7 +688,7 @@ function recVisorInfoHTML(u) {
   const meta = u ? capturaMeta.get(u) : null;
   const ocr = meta && meta.ocr ? meta.ocr : null;
   if (!ocr) return "";
-  if (ocr.cargando) return `<div>🔎 Leyendo datos y monto del capture (OCR)…</div>`;
+  if (ocr.cargando) return `<div class="icoTxt">${recIco("lupa")}<span>Leyendo datos y monto del capture (OCR)…</span></div>`;
   if (ocr.error) return `<div class="msg w">${esc(ocr.error)}</div>`;
   const d = ocr.datos || {};
   const espBs = recEsperadoBs();

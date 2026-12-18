@@ -3,6 +3,7 @@
 
 (function () {
   // ---------- 1. Constantes y comandos rápidos ----------
+  const waIco = k => (typeof icono === "function" ? icono(k) : "");
   const WA_LOCAL = { lat: 10.0148284, lng: -68.1568891 };
   const WA_DELIV = { base: 1, kmBase: 3, porKm: 0.25, kmMax: 10, calles: 1.3 };
 
@@ -1425,7 +1426,7 @@
         <div class="waBancoQr">
           ${b.mediaPath ? `<img data-wa-img="${esc(b.mediaPath)}" src="${esc(src)}"${src ? "" : " hidden"} alt="QR ${esc(b.nombre)}" class="waBancoImg">` : `<span class="note">Sin QR</span>`}
           <div class="acts">
-            <label class="btn ghost waPillBtn subir">📷 Subir QR<input type="file" accept="image/png,image/jpeg,image/webp" data-wa-qr-banco="${esc(b.id)}"></label>
+            <label class="btn ghost waPillBtn subir">${waIco("camara")} Subir QR<input type="file" accept="image/png,image/jpeg,image/webp" data-wa-qr-banco="${esc(b.id)}"></label>
             ${b.personalizado ? `<button type="button" class="btn link" data-wa="resetBancoQr" data-banco="${esc(b.id)}">Restaurar oficial</button>` : ""}
           </div>
         </div>
@@ -1436,7 +1437,7 @@
   function waAjustesHTML() {
     if (!waActivo() || !esAdmin()) return "";
     if (!waBancosCargado && !waBancosCargando) setTimeout(() => waCargarBancos(false), 0);
-    return `<section class="card"><h3>💬 WhatsApp Web (Evolution API)</h3>
+    return `<section class="card"><h3 class="icoTxt">${waIco("chat")}<span>WhatsApp Web (Evolution API)</span></h3>
       <div class="oh"><span>Estado de la línea</span>${waEstadoChip()}</div>
       ${!waCfg.habilitado ? `<p class="msg w">Falta configurar <b>EVOLUTION_API_KEY</b> en Dokploy para activar el escaneo QR.</p>` : `
       <p class="hint">Vincula tu WhatsApp Business una sola vez escaneando el QR desde tu teléfono (Dispositivos vinculados). Todos los mensajes llegarán directo a <b>Recibir</b>.</p>
@@ -1448,10 +1449,10 @@
       </div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando un pedido pasa a Listo o En camino</label>`}
       <div class="acts" style="margin-top:8px">
-        <button type="button" class="btn ${waPushActivo ? "ghost" : "brand"}" data-wa="activarPush">${waPushActivo ? "🔔 Avisos de mensajes activos en este equipo" : "🔔 Activar avisos cuando llegue un mensaje"}</button>
+        <button type="button" class="btn ${waPushActivo ? "ghost" : "brand"}" data-wa="activarPush">${waIco("campana")} ${waPushActivo ? "Avisos de mensajes activos en este equipo" : "Activar avisos cuando llegue un mensaje"}</button>
       </div>
       <hr style="border:0;border-top:1px dashed var(--line);margin:8px 0">
-      <h3>🏦 Pago Móvil · Códigos QR (/venezuela y /bancamiga)</h3>
+      <h3 class="icoTxt">${waIco("banco")}<span>Pago Móvil · Códigos QR (/venezuela y /bancamiga)</span></h3>
       <p class="hint">Al usar el botón o escribir el comando en un chat, se envía la imagen QR y enseguida la línea exacta para copiar y pegar.</p>
       <div id="waBancosAjustes">${waBancosTarjetasHTML()}</div>
     </section>`;

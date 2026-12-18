@@ -545,6 +545,16 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
   #iosModal { align-items: end; padding: 0; }
   .iosCard { max-width: none; border-radius: 20px 20px 0 0; padding: 18px max(16px, env(safe-area-inset-right, 16px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 16px)); }
 }
+#actModal { position: fixed; inset: 0; z-index: 85; background: rgba(0,0,0,.66); display: grid; place-items: center; padding: 16px; }
+#actModal[hidden] { display: none !important; }
+.actCard { position: relative; width: 100%; max-width: 420px; background: var(--surface); color: var(--fg); border: 2px solid var(--brand); border-radius: 20px; padding: 24px 20px 20px; display: grid; gap: 14px; text-align: center; justify-items: center; box-shadow: 0 22px 54px rgba(0,0,0,.42); }
+.actCard .actCerrar { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--line); color: var(--fg); font: 800 1.35rem/1 var(--body); cursor: pointer; display: grid; place-items: center; }
+.actCard .actIco { width: 64px; height: 64px; border-radius: 50%; background: var(--warnbg); border: 2px solid var(--brand); color: var(--fg); display: grid; place-items: center; }
+.actCard .actIco .ico { width: 34px; height: 34px; }
+.actCard h3 { font-size: 1.35rem; margin: 0; }
+.actCard .actVer { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: var(--warnbg); font-weight: 800; font-size: .88rem; }
+.actCard .actBtnPri { width: 100%; min-height: 54px; font-size: 1.08rem; border-radius: 14px; }
+.actCard .actBtnSec { width: 100%; }
 .cierreEvGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:12px; }
 .cierreEvCard { display:grid; gap:10px; align-content:start; padding:12px; border:1.5px solid var(--line); border-radius:14px; background:var(--bg); transition:border-color .2s, box-shadow .2s; }
 .cierreEvCard.ok { border-color:var(--ok); background:var(--surface); }
@@ -577,7 +587,7 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 <div class="avisosStack" id="avisosStack">
   <div id="avisoApp" class="avisoApp" hidden>
     <span class="icoTxt"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="a" d="M12 3l2.2 4.8 4.8 2.2-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2z"/><path d="M12 3l2.2 4.8 4.8 2.2-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2zM18.5 16l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg><span>Hay una nueva versión disponible (<b id="avisoAppVer"></b>).</span></span>
-    <button type="button" class="btn brand" id="btnIrAjustesAct">Ir a actualizar</button>
+    <button type="button" class="btn brand" id="btnIrAjustesAct">Actualizar ahora</button>
     <button type="button" class="x" id="btnCerrarAvisoAct" aria-label="Ocultar aviso">×</button>
   </div>
   <div id="avisoTasa" class="avisoApp" hidden>
@@ -599,6 +609,7 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
 <main id="main"></main>
 <nav class="navMovil" id="navMovil" aria-label="Accesos rápidos" hidden></nav>
 <div id="iosModal" role="dialog" aria-modal="true" aria-label="Instalar en iPhone o iPad" hidden></div>
+<div id="actModal" role="dialog" aria-modal="true" aria-label="Actualización disponible" hidden></div>
 <div id="ticket"></div>
 <div class="toast" id="toast" hidden></div>
 
@@ -958,6 +969,8 @@ const ICONOS = {
   equipo: '<rect class="a" x="4" y="5" width="16" height="11" rx="1.5"/><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5v3.5"/>',
   llave: '<circle class="a" cx="8.5" cy="14" r="3.5"/><circle cx="8.5" cy="14" r="4"/><path d="M11.5 11.2L19.5 4M16.5 6.5l2.5 2.5"/>',
   respaldo: '<path class="a" d="M5 4h11l3 3v13H5z"/><path d="M5 4h11l3 3v13H5zM8.5 4v5h7V4M8.5 14.5h7v5.5h-7z"/>',
+  chat: '<path class="a" d="M8.5 9.5h7v4.5h-7z"/><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16H9.5L5 20v-4a2 2 0 0 1-.5-1.4zM8.5 9.5h7M8.5 12.5h4.5"/>',
+  campana: '<path class="a" d="M7.5 10a4.5 4.5 0 0 1 9 0v4.5h-9z"/><path d="M6 14.5V10a6 6 0 0 1 12 0v4.5l1.5 2H4.5zM10 17.5a2 2 0 0 0 4 0"/>',
 };
 const icono = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[k] || ""}</svg>`;
 window.icono = icono;
@@ -2760,7 +2773,7 @@ $("#main").addEventListener("click", async e => {
 });
 
 // ---------- Banco ----------
-let bancoDia = ahoraCaracas().fecha;
+let bancoDiaBase = ahoraCaracas().fecha, bancoDia = bancoDiaBase;
 function pmFotoCeldaHTML(ruta) {
   if (!ruta) return `<span class="meta">Sin foto</span>`;
   if (!pagoFotoPreview.has(ruta)) hidratarFotoPago(ruta);
@@ -2770,7 +2783,12 @@ function pmFotoCeldaHTML(ruta) {
     : `<img class="pmBancoThumb" hidden data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`}<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(ruta)}">${icono("camara")} Foto</button></div>`;
 }
 function pBanco() {
-  const hoy = ahoraCaracas().fecha, f = bancoDia || hoy, esHoy = f === hoy, ayer = fechaAnterior(hoy), filas = [];
+  const hoy = ahoraCaracas().fecha;
+  if (hoy !== bancoDiaBase) {
+    if (bancoDia === bancoDiaBase) bancoDia = hoy;
+    bancoDiaBase = hoy;
+  }
+  const f = bancoDia || hoy, esHoy = f === hoy, ayer = fechaAnterior(hoy), filas = [];
   pedidosDe(f).forEach(p => vivos(p).forEach(x => { if (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil")) filas.push({ tipo: "pedido", p, x, ayer: false }); }));
   if (esHoy) pedidosDe(ayer).forEach(p => vivos(p).forEach(x => { if (!x.revisado && (x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil"))) filas.push({ tipo: "pedido", p, x, ayer: true }); }));
   if (typeof deudasAbonosPmBanco === "function") {
@@ -2800,7 +2818,7 @@ function pBanco() {
 }
 
 // ---------- Cierre ----------
-let diaSel = ahoraCaracas().fecha;
+let diaSelBase = ahoraCaracas().fecha, diaSel = diaSelBase;
 function diaDe(f) { return dias[f] || (dias[f] = { abrir: {}, contado: {}, fotos: {}, gastos: [], fondo: "", rev: 0 }); }
 let timerDia;
 function tocarDia(f, suave) {
@@ -3016,6 +3034,11 @@ function cierreHistorialHTML(fActual) {
   </section>`;
 }
 function pCierre() {
+  const hoyC = ahoraCaracas().fecha;
+  if (hoyC !== diaSelBase) {
+    if (diaSel === diaSelBase) diaSel = hoyC;
+    diaSelBase = hoyC;
+  }
   const f = diaSel, d = diaDe(f), cerrado = d.estado === "cerrado", abierto = d.estado === "abierto";
   const q = cierreCuadreCalculo(f);
   const fotosEst = cierreFotosEstado(f);
@@ -3923,7 +3946,8 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v119";
+const APP_VERSION = "v120";
+const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
@@ -3932,6 +3956,7 @@ try {
   }
 } catch (_) {}
 let nuevaVersion = "", avisoActOculto = "", avisoNatMostrado = "";
+let actModalOculto = (() => { try { return sessionStorage.getItem("pa.actModalOff") || ""; } catch (_) { return ""; } })();
 function irAActualizar() {
   if (tab !== "ajustes") $("#main").innerHTML = "";
   usrIntentado = false;
@@ -3942,12 +3967,51 @@ function irAActualizar() {
   const btn = $("#btnActualizarApp");
   if (btn && btn.focus) btn.focus();
 }
+function cerrarModalActualizacion() {
+  const m = $("#actModal");
+  if (nuevaVersion) {
+    actModalOculto = nuevaVersion;
+    try { sessionStorage.setItem("pa.actModalOff", nuevaVersion); } catch (_) {}
+  }
+  if (m) { m.hidden = true; m.innerHTML = ""; }
+}
+function pintarModalActualizacion() {
+  const m = $("#actModal");
+  if (!m) return;
+  const ver = nuevaVersion;
+  const mostrar = !!ver && numVersion(ver) > numVersion(APP_VERSION) && !actualizandoApp && actModalOculto !== ver;
+  if (!mostrar) { m.hidden = true; m.innerHTML = ""; return; }
+  const bloqueadoPorOtroModal = $("#camPagoVelo") || $("#qrPagoVelo") || $("#visor") || $("#compraExitosa") || $("#pickVelo")
+    || ($("#iosModal") && !$("#iosModal").hidden)
+    || (typeof tab !== "undefined" && tab === "vender" && typeof venta !== "undefined" && venta?.paso === "listo");
+  if (bloqueadoPorOtroModal) return;
+  if (m.dataset.ver === ver && !m.hidden && m.innerHTML) return;
+  m.dataset.ver = ver;
+  m.innerHTML = `<div class="actCard">
+    <button type="button" class="actCerrar" id="btnActModalX" aria-label="Cerrar aviso">×</button>
+    <div class="actIco">${icono("recargar")}</div>
+    <h3>¡Nueva actualización disponible!</h3>
+    <span class="actVer">${esc(APP_VERSION)} → ${esc(ver)}</span>
+    <p class="note" style="margin:0">Actualiza ahora para usar las últimas mejoras y correcciones. Tus ventas y datos guardados no se pierden.</p>
+    <button type="button" class="btn brand actBtnPri" id="btnActModalGo">${icono("recargar")} Actualizar ahora</button>
+    <button type="button" class="btn ghost actBtnSec" id="btnActModalMasTarde">Más tarde</button>
+  </div>`;
+  m.hidden = false;
+  $("#btnActModalX")?.addEventListener("click", cerrarModalActualizacion);
+  $("#btnActModalMasTarde")?.addEventListener("click", cerrarModalActualizacion);
+  $("#btnActModalGo")?.addEventListener("click", () => {
+    const go = $("#btnActModalGo");
+    if (go) { go.disabled = true; go.innerHTML = `${icono("recargar")} Actualizando…`; }
+    actualizarApp();
+  });
+}
 function pintarAvisoVersion() {
   const box = $("#avisoApp"); if (!box) return;
   const ver = nuevaVersion;
   const mostrar = !!ver && ver !== avisoActOculto && tab !== "ajustes";
   box.hidden = !mostrar;
   if (mostrar && $("#avisoAppVer")) $("#avisoAppVer").textContent = ver;
+  pintarModalActualizacion();
 }
 async function activarAvisosCaja() {
   if (typeof Notification === "undefined") { toast("Este navegador no admite notificaciones del sistema; igual verás el aviso dentro de la app."); return; }
@@ -3962,8 +4026,8 @@ async function activarAvisosCaja() {
   if (tab === "ajustes") pintar();
 }
 function marcarNuevaVersion(ver) {
-  if (!ver || ver === APP_VERSION) return;
-  if (nuevaVersion === ver) return;
+  if (!ver || numVersion(ver) <= numVersion(APP_VERSION)) return;
+  if (nuevaVersion === ver) { pintarAvisoVersion(); return; }
   nuevaVersion = ver;
   pintarAvisoVersion();
   pintarTabs();
@@ -3996,9 +4060,10 @@ async function buscarVersionNueva() {
       const txt = await r.text();
       const m = txt.match(/const\s+CACHE\s*=\s*["']caja-(v\d+)["']/);
       if (m && m[1]) {
-        if (m[1] !== APP_VERSION) marcarNuevaVersion(m[1]);
+        if (numVersion(m[1]) > numVersion(APP_VERSION)) marcarNuevaVersion(m[1]);
         else if (nuevaVersion) {
-          nuevaVersion = ""; avisoActOculto = "";
+          nuevaVersion = ""; avisoActOculto = ""; actModalOculto = "";
+          try { sessionStorage.removeItem("pa.actModalOff"); } catch (_) {}
           pintarAvisoVersion(); pintarTabs();
           if (tab === "ajustes" && !escribiendo()) pintar();
         }
@@ -4960,8 +5025,9 @@ if ("serviceWorker" in navigator) {
     });
   }).catch(() => { });
 }
-$("#btnIrAjustesAct")?.addEventListener("click", irAActualizar);
+$("#btnIrAjustesAct")?.addEventListener("click", () => actualizarApp());
 $("#btnCerrarAvisoAct")?.addEventListener("click", () => { avisoActOculto = nuevaVersion || "1"; pintarAvisoVersion(); });
+$("#actModal")?.addEventListener("click", e => { if (e.target === $("#actModal")) cerrarModalActualizacion(); });
 $("#btnIrInvAviso")?.addEventListener("click", () => {
   if (!tabPermitida("inventario")) return;
   tab = "inventario"; invVista = "hay"; LS.set("pa.tab", tab); LS.set("pa.invVista", invVista);
@@ -4971,7 +5037,11 @@ $("#btnCerrarAvisoInv")?.addEventListener("click", () => { avisoInvOculto = invA
 $("#btnAbrirInstalarIos")?.addEventListener("click", abrirModalInstalarIos);
 $("#btnCerrarAvisoIos")?.addEventListener("click", () => { LS.set("pa.iosBannerOff", 1); pintarAvisoIos(); });
 $("#iosModal")?.addEventListener("click", e => { if (e.target === $("#iosModal")) cerrarModalInstalarIos(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#iosModal") && !$("#iosModal").hidden) cerrarModalInstalarIos(); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if ($("#actModal") && !$("#actModal").hidden) cerrarModalActualizacion();
+  if ($("#iosModal") && !$("#iosModal").hidden) cerrarModalInstalarIos();
+});
 setTimeout(buscarVersionNueva, 2500);
 setInterval(buscarVersionNueva, 5 * 60 * 1000);
 window.addEventListener("online", buscarVersionNueva);
