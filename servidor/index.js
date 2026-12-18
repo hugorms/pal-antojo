@@ -10,7 +10,7 @@ const crypto = require("node:crypto");
 const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { drenarColaPush } = require("./push");
+const { drenarColaPush, enviarPush, VAPID_PUBLICA_DEFECTO } = require("./push");
 const { crearModuloWa } = require("./wa");
 
 const PORT = Number(process.env.PORT || 3000);
@@ -555,6 +555,16 @@ async function manejarRest(req, res, url) {
     if (fnName === "guardar_registros" || DELIVERY_PUSH_RPCS.has(fnName)) {
       stockCache.ts = 0;
     }
+    if (fnName === "guardar_registros" && Array.isArray(body.filas)) {
+      const tocaInv = body.filas.some(f => {
+        const fid = String(f && f.id || "");
+        if (!fid) return false;
+        const esMov = fid.startsWith("mov:");
+        const esPed = !esMov && !fid.startsWith("dia:") && !fid.startsWith("per:") && !fid.startsWith("gf:") && !fid.startsWith("deu:") && fid !== "inv" && fid !== "personal";
+        return esPed || (esMov && f.datos && f.datos.tipo === "merma");
+      });
+      if (tocaInv) revisarAlertasInventarioPush().catch(() => {});
+    }
     if (DELIVERY_PUSH_RPCS.has(fnName)) {
       drenarColaPush(pool).catch(() => {});
     }
@@ -656,6 +666,73 @@ async function obtenerStockActual() {
   return stockCache;
 }
 
+const invPushSent = new Map();
+let invPushUltGlobal = 0;
+
+async function revisarAlertasInventarioPush() {
+  try {
+    const privada = (process.env.VAPID_PRIVADA || "").trim();
+    const publica = (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim();
+    const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@piramide.com.ve").trim();
+    if (!privada) return;
+    stockCache.ts = 0;
+    const stock = await obtenerStockActual();
+    if (!stock || !stock.hay || !stock.inv || !Array.isArray(stock.inv.insumos)) return;
+
+    const ahora = Date.now();
+    const neg = [];
+    for (const x of stock.inv.insumos) {
+      const q = stock.hay[x.id];
+      if (q == null) continue;
+      if (q > 0) {
+        invPushSent.delete(x.id);
+      } else {
+        neg.push({ id: x.id, n: x.n || x.id, u: x.u || "", q });
+      }
+    }
+    if (!neg.length) return;
+    neg.sort((a, b) => a.q - b.q);
+
+    const nuevos = neg.filter(x => {
+      const prev = invPushSent.get(x.id);
+      if (!prev) return true;
+      if (ahora - prev.ts > 30 * 60 * 1000) return true;
+      return prev.qty - x.q >= 1 && ahora - invPushUltGlobal > 5 * 60 * 1000;
+    });
+    if (!nuevos.length) return;
+
+    const { rows } = await pool.query(
+      `select s.endpoint, s.sub
+       from public.wa_push_subs s
+       where exists (select 1 from public.administradores a where lower(a.email) = lower(s.email))
+          or exists (select 1 from public.personal p where lower(p.email) = lower(s.email) and p.activo and p.rol in ('encargado', 'admin'))`
+    );
+    if (!rows.length) return;
+
+    const fmtQ = n => (Math.round(n * 100) / 100).toString().replace(".", ",");
+    const listaTxt = neg.slice(0, 4).map(x => `${x.n} (${fmtQ(x.q)} ${x.u})`).join(", ");
+    const extra = neg.length > 4 ? ` y ${neg.length - 4} más` : "";
+    const payload = JSON.stringify({
+      titulo: "⚠️ Inventario en negativo · Pa'l Antojo",
+      cuerpo: `Stock agotado/negativo (sigue descontando): ${listaTxt}${extra}.`,
+      tag: "pa-stock-neg",
+      url: "./?modulo=inventario",
+    });
+
+    for (const row of rows) {
+      const sub = typeof row.sub === "string" ? JSON.parse(row.sub) : row.sub;
+      try {
+        const res = await enviarPush(sub, payload, { publica, privada, contacto });
+        if (res.status === 404 || res.status === 410) {
+          await pool.query("delete from public.wa_push_subs where endpoint = $1", [row.endpoint]).catch(() => {});
+        }
+      } catch (_) {}
+    }
+    neg.forEach(x => invPushSent.set(x.id, { ts: ahora, qty: x.q }));
+    invPushUltGlobal = ahora;
+  } catch (_) {}
+}
+
 function alcanzaStock(stock, n, d) {
   if (!stock || !stock.hay || !stock.consumoDe) return null;
   const c = Object.entries(stock.consumoDe(n, d)).filter(([id, q]) => q > 0 && stock.hay[id] != null);
@@ -665,45 +742,9 @@ function alcanzaStock(stock, n, d) {
 
 async function filtrarMenuPublicoPorStock(cats) {
   if (!Array.isArray(cats)) return cats;
-  let stock = null;
-  try { stock = await obtenerStockActual(); } catch (_) { return cats; }
-  if (!stock || !stock.hay) return cats;
-
   return cats.map(c => {
     if (!c || typeof c !== "object" || !Array.isArray(c.items)) return c;
-    const items = c.items.map(it => {
-      if (!it || typeof it !== "object" || it.agotado) return null;
-      const n = nombreVentaMenu(c, it);
-      if (Array.isArray(it.flavors) && it.flavors.length) {
-        const flavors = it.flavors.filter(f => {
-          const a = alcanzaStock(stock, n, f);
-          return a === null || a > 0;
-        });
-        if (!flavors.length) return null;
-        const nextIt = { ...it, flavors };
-        if (Array.isArray(it.sizes) && it.sizes.length) {
-          const sizes = it.sizes.filter(([tam]) => {
-            const a = alcanzaStock(stock, n, tam);
-            return a === null || a > 0;
-          });
-          if (!sizes.length) return null;
-          nextIt.sizes = sizes;
-        }
-        return nextIt;
-      }
-      if (Array.isArray(it.sizes) && it.sizes.length) {
-        const sizes = it.sizes.filter(([tam]) => {
-          const a = alcanzaStock(stock, n, tam);
-          return a === null || a > 0;
-        });
-        if (!sizes.length) return null;
-        return { ...it, sizes };
-      }
-      const a = alcanzaStock(stock, n, "");
-      if (a !== null && a <= 0) return null;
-      return { ...it };
-    }).filter(Boolean);
-
+    const items = c.items.filter(it => it && typeof it === "object" && !it.agotado);
     return {
       ...c,
       items,

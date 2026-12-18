@@ -565,6 +565,11 @@ main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
   <button type="button" class="btn brand" id="btnTasaUsarBcv">Usar BCV</button>
   <button type="button" class="btn ghost" id="btnTasaConfirmarHoy">✓ Confirmar hoy</button>
 </div>
+<div id="avisoInv" class="avisoApp" hidden>
+  <span id="avisoInvTxt"></span>
+  <button type="button" class="btn brand" id="btnIrInvAviso">Ver Inventario</button>
+  <button type="button" class="x" id="btnCerrarAvisoInv" aria-label="Ocultar aviso">×</button>
+</div>
 <div id="avisoIos" class="avisoApp" hidden>
   <span>📲 Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span>
   <button type="button" class="btn brand" id="btnAbrirInstalarIos">Instalar en iPhone</button>
@@ -728,7 +733,6 @@ const productos = () => {
     const n = nombreVenta(c, r.it);
     const base = r.f ? `${r.it.name} ${r.f}` : n;
     return opcionesVenta(r.it, r.f)
-      .filter(o => (alcanza(n, o.d, hay) ?? 1) > 0)
       .map(o => ({ n, d: o.d, p: o.p, bsFijo: o.bsFijo || 0, label: o.etiqueta !== "Normal" ? `${base} (${o.etiqueta})` : base }));
   }));
 };
@@ -953,6 +957,7 @@ function pintarTabs() {
     cocina: lista.filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo")).length,
     banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").filter(r => !r.a.revisado).length : 0),
     deudas: typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0,
+    inventario: esEncargadoOAdmin() && typeof invAlertas === "function" ? invAlertas().total : 0,
     personal: typeof gfAlertasCount === "function" ? gfAlertasCount() : 0,
     delivery: dlvPendientes(),
     ajustes: nuevaVersion ? 1 : 0 };
@@ -961,7 +966,7 @@ function pintarTabs() {
     const cab = g !== grupo ? `<div class="grupo">${g}</div>` : ""; grupo = g;
     const label = t;
     const badgeTxt = k === "ajustes" ? "Nuevo" : n[k];
-    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" || k === "ajustes" || k === "personal" ? " red" : ""}">${badgeTxt}</span>` : ""}</button>`;
+    return cab + `<button data-t="${k}"${k === tab ? ` aria-current="page"` : ""}>${icono(ico)}${label}${n[k] ? `<span class="badge${k === "banco" || k === "delivery" || k === "ajustes" || k === "personal" || k === "inventario" ? " red" : ""}">${badgeTxt}</span>` : ""}</button>`;
   }).join("") + `<div class="pie"><a href="../" target="_blank" rel="noopener">${icono("enlace")}Enlace de pedidos ↗</a><button onclick="salirApp()">${icono("salir")}Cerrar sesión</button></div>`;
   actualizarNavMovil(n);
   const actual = vis.find(t => t[0] === tab) || vis[0];
@@ -969,6 +974,7 @@ function pintarTabs() {
   $("#titulo").textContent = titulo;
   document.title = `${titulo} · Pa'l Antojo`;
   if (typeof pintarAvisoVersion === "function") pintarAvisoVersion();
+  if (typeof pintarAvisoInv === "function") pintarAvisoInv(true);
   if (typeof pintarAvisoIos === "function") pintarAvisoIos();
 }
 function pintar() {
@@ -1060,6 +1066,50 @@ $("#menuBtn").addEventListener("click", () => abrirLado(!$("#lado").classList.co
 $("#velo").addEventListener("click", () => abrirLado(false));
 // ---------- Tasa BCV: se toma sola del dólar oficial; si la escriben a mano, queda la de ellos hasta tocar "Usar BCV" ----------
 const TASA_API = "https://ve.dolarapi.com/v1/dolares/oficial";
+let avisoInvOculto = "", avisoInvNotifFirma = null;
+function invAlertas() {
+  if (!esEncargadoOAdmin() || typeof inv === "undefined" || !inv || !Array.isArray(inv.insumos)) {
+    return { neg: [], bajos: [], total: 0, firma: "", hay: {} };
+  }
+  const hay = existencias();
+  const neg = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] <= 0).sort((a, b) => hay[a.id] - hay[b.id]);
+  const bajos = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] > 0 && num(x.min) > 0 && hay[x.id] <= num(x.min));
+  const firma = neg.map(x => `${x.id}:${Math.floor(hay[x.id])}`).join("|");
+  return { neg, bajos, total: neg.length + bajos.length, firma, hay };
+}
+function pintarAvisoInv(notificarSiNuevo) {
+  const bar = $("#avisoInv"), txt = $("#avisoInvTxt");
+  if (!bar || !txt) return;
+  if (!esEncargadoOAdmin()) { bar.hidden = true; return; }
+  const al = invAlertas();
+  if (avisoInvNotifFirma === null) {
+    avisoInvNotifFirma = al.firma;
+  } else if (notificarSiNuevo && al.neg.length > 0 && al.firma !== avisoInvNotifFirma) {
+    avisoInvNotifFirma = al.firma;
+    const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
+    const msg = `⚠️ Inventario en negativo: ${resum}${al.neg.length > 3 ? ` y ${al.neg.length - 3} más` : ""}.`;
+    toast(msg);
+    try {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        const opts = { body: msg, icon: "inicio-caja-192.png", tag: "pa-stock-neg", data: { url: "./?modulo=inventario" } };
+        if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.ready.then(reg => reg.showNotification("Inventario en negativo · Pa'l Antojo", opts)).catch(() => {});
+        } else {
+          const n = new Notification("Inventario en negativo · Pa'l Antojo", opts);
+          n.onclick = () => { try { window.focus(); } catch (_) {} tab = "inventario"; invVista = "hay"; LS.set("pa.tab", tab); LS.set("pa.invVista", invVista); pintar(); };
+        }
+      }
+    } catch (_) {}
+  } else if (!al.neg.length) {
+    avisoInvNotifFirma = "";
+  }
+  const mostrar = al.neg.length > 0 && al.firma !== avisoInvOculto && tab !== "inventario";
+  bar.hidden = !mostrar;
+  if (mostrar) {
+    const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
+    txt.textContent = `⚠️ Stock en negativo/0 (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
+  }
+}
 function pintarAvisoTasa() {
   const bar = $("#avisoTasa"), txt = $("#avisoTasaTxt");
   if (!bar || !txt) return;
@@ -1212,12 +1262,7 @@ function nombreVenta(c, it) {
   return it.name;
 }
 function filaVendible(c, f, hay = existencias()) {
-  if (!f || !f.it || f.it.agotado) return false;
-  const n = nombreVenta(c, f.it);
-  if (f.it.sizes && f.it.sizes.length) {
-    return f.it.sizes.some(([tam]) => (alcanza(n, [f.f, tam].filter(Boolean).join(" · "), hay) ?? 1) > 0);
-  }
-  return (alcanza(n, f.f || "", hay) ?? 1) > 0;
+  return Boolean(f && f.it && !f.it.agotado);
 }
 // Una fila por sabor; cada fila da sus opciones (tamaño y extras) ya armadas, cada una con su precio
 function filasVenta(c) {
@@ -1319,15 +1364,17 @@ function pVender() {
   const tarjetaProd = (catObj, f) => {
     const op = opcionesVenta(f.it, f.f), n = nombreVenta(catObj, f.it);
     const baseQ = alcanza(n, f.f || "", hayV), q = baseQ === null ? null : baseQ - enCarrito(n, f.f || "");
-    const sinInv = !!f.it.agotado || (baseQ !== null && baseQ <= 0);
-    const sinMas = sinInv || (q !== null && q <= 0);
-    const precioTxt = sinInv ? "Sin stock"
+    const sinInv = !!f.it.agotado;
+    const precioTxt = sinInv ? "Agotado"
       : op.every(o => o.bsFijo > 0)
         ? `${op.length > 1 ? "desde " : ""}${fbs(Math.min(...op.map(o => o.bsFijo)))} · ${fmt(Math.min(...op.map(o => o.p)))}`
         : `${op.length > 1 ? "desde " : ""}${fmt(Math.min(...op.map(o => o.p)))}`;
-    return `<button class="vprod${sinMas ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${sinMas ? " disabled" : ""}>
+    const stockAviso = !sinInv && q !== null && q <= 5
+      ? `<small class="low">${q < 0 ? `Stock ${q}` : q === 0 ? "Stock 0" : `Quedan ${q}`}</small>`
+      : "";
+    return `<button class="vprod${sinInv ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${sinInv ? " disabled" : ""}>
       ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it), catObj.icono, "mini") : ""}
-      <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${!sinInv && q !== null && q <= 5 ? `<small class="low">${q <= 0 ? "Ya pusiste todo lo disponible" : `Quedan ${q}`}</small>` : ""}
+      <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${stockAviso}
       <span class="vp">${precioTxt}</span></button>`;
   };
   let izq;
@@ -1343,8 +1390,8 @@ function pVender() {
     izq = `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
     ${el ? `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
       <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => {
-        const nm = nombreVenta(c, el.it), lim = alcanza(nm, o.d, hayV), sinOp = lim !== null && lim - enCarrito(nm, o.d) <= 0;
-        return `<button class="vprod${sinOp ? " agot" : ""}" data-v="addop" data-k="${k}"${sinOp ? " disabled" : ""}><b>${esc(o.etiqueta)}</b><span class="vp">${sinOp ? "Sin stock" : `${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}`}</span></button>`;
+        const nm = nombreVenta(c, el.it), lim = alcanza(nm, o.d, hayV), rest = lim === null ? null : lim - enCarrito(nm, o.d);
+        return `<button class="vprod" data-v="addop" data-k="${k}"><b>${esc(o.etiqueta)}</b>${rest !== null && rest <= 5 ? `<small class="low">${rest < 0 ? `Stock ${rest}` : rest === 0 ? "Stock 0" : `Quedan ${rest}`}</small>` : ""}<span class="vp">${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}</span></button>`;
       }).join("")}</div>
       <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
     <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
@@ -2066,9 +2113,8 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "cancelar") venta.elegir = null;
   if (a === "mas") {
-    const it = venta.items[k], lim = it ? alcanza(it.n, it.d) : null;
-    if (lim !== null && it.q >= lim) { toast("No hay más en inventario"); return; }
-    it.q++;
+    const it = venta.items[k];
+    if (it) it.q++;
   }
   if (a === "menos") { venta.items[k].q--; if (venta.items[k].q <= 0) venta.items.splice(k, 1); }
   if (a === "vaciar") { if (!confirm("¿Vaciar la factura?")) return; venta.items = []; venta.pagos = []; }
@@ -3336,16 +3382,25 @@ function invHay() {
   const alc = prods.map(p => ({ ...p, a: alcanza(p.n, "", hay) })).filter(p => p.a !== null).sort((a, b) => a.a - b.a);
   const sinReceta = new Set();
   pedidosDe(ahoraCaracas().fecha).forEach(p => (p.items || []).forEach(i => { if (!Object.keys(consumoDe(i.n, i.d)).length) sinReceta.add(i.n); }));
+  const al = typeof invAlertas === "function" ? invAlertas() : { neg: [], bajos: [] };
   const hayIngs = inv.insumos.some(x => !nq || norm(x.n).includes(nq)), hayAlc = alc.some(p => !nq || norm(p.n).includes(nq));
+  const ingOrden = [...inv.insumos].sort((a, b) => {
+    const ha = hay[a.id], hb = hay[b.id];
+    const pa = ha == null ? 2 : ha <= 0 ? 0 : 1, pb = hb == null ? 2 : hb <= 0 ? 0 : 1;
+    return pa - pb || (pa === 0 ? ha - hb : 0);
+  });
   return `
+  ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low">⚠️ Stock en negativo o en cero (${al.neg.length})</h3>
+    <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p>
+    <p class="hint">Las ventas siguen descontando sin bloquear Caja. Anota el conteo real o la compra en <b>Movimientos</b>.</p></section>` : ""}
   ${sinReceta.size ? `<p class="msg w">Hoy se vendió sin receta (no descuenta nada): ${[...sinReceta].map(esc).join(", ")}.</p>` : ""}
   <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar ingrediente o producto…" aria-label="Buscar en existencias">
   <section class="card hayTbl"><h3>Ingredientes</h3><div class="tbl"><table><thead><tr><th>Ingrediente</th><th class="n">Hay</th><th class="n">Mínimo</th></tr></thead><tbody>
-    ${inv.insumos.map(x => { const h = hay[x.id], bajo = h != null && h <= num(x.min); return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${bajo ? " low" : ""}">${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))} ${esc(x.u)}` : ""}</td></tr>`; }).join("")}
+    ${ingOrden.map(x => { const h = hay[x.id], neg = h != null && h <= 0, bajo = h != null && h <= num(x.min); return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${neg || bajo ? " low" : ""}"${neg ? ` style="font-weight:800"` : ""}>${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))} ${esc(x.u)}` : ""}</td></tr>`; }).join("")}
   </tbody></table></div><p class="note hayVacio"${hayIngs ? " hidden" : ""}>Sin coincidencias en ingredientes.</p></section>
   <section class="card hayTbl"><h3>Alcanza para</h3>
     ${alc.length ? `<div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Quedan</th></tr></thead><tbody>
-      ${alc.map(p => `<tr data-nm="${esc(norm(p.n))}"${oculto(p.n)}><td>${esc(p.n)}</td><td class="n${p.a <= 5 ? " low" : ""}">${Math.max(0, p.a)}</td></tr>`).join("")}</tbody></table></div>
+      ${alc.map(p => `<tr data-nm="${esc(norm(p.n))}"${oculto(p.n)}><td>${esc(p.n)}</td><td class="n${p.a <= 5 ? " low" : ""}"${p.a <= 0 ? ` style="font-weight:800"` : ""}>${p.a < 0 ? `−${Math.abs(p.a)}` : p.a}</td></tr>`).join("")}</tbody></table></div>
       <p class="note hayVacio"${hayAlc ? " hidden" : ""}>Sin coincidencias en productos.</p>
       <p class="hint">Sin sabores ni extras. Si dos productos usan el mismo ingrediente, al vender uno bajan los dos.</p>` : `<p class="note">Todavía no hay stock anotado. Haz un conteo real de los ingredientes y aquí aparece para cuántos alcanza cada producto.</p>`}
   </section>`;
@@ -3666,7 +3721,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v107";
+const APP_VERSION = "v108";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
@@ -4705,6 +4760,12 @@ if ("serviceWorker" in navigator) {
 }
 $("#btnIrAjustesAct")?.addEventListener("click", irAActualizar);
 $("#btnCerrarAvisoAct")?.addEventListener("click", () => { avisoActOculto = nuevaVersion || "1"; pintarAvisoVersion(); });
+$("#btnIrInvAviso")?.addEventListener("click", () => {
+  if (!tabPermitida("inventario")) return;
+  tab = "inventario"; invVista = "hay"; LS.set("pa.tab", tab); LS.set("pa.invVista", invVista);
+  abrirLado(false); pintar(); window.scrollTo(0, 0);
+});
+$("#btnCerrarAvisoInv")?.addEventListener("click", () => { avisoInvOculto = invAlertas().firma || "1"; pintarAvisoInv(); });
 $("#btnAbrirInstalarIos")?.addEventListener("click", abrirModalInstalarIos);
 $("#btnCerrarAvisoIos")?.addEventListener("click", () => { LS.set("pa.iosBannerOff", 1); pintarAvisoIos(); });
 $("#iosModal")?.addEventListener("click", e => { if (e.target === $("#iosModal")) cerrarModalInstalarIos(); });
