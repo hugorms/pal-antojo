@@ -239,7 +239,10 @@ function urlSegura(u) {
   if (typeof u !== "string") return "";
   const t = u.trim();
   if (/^\.\/laminas\/[A-Za-z0-9._-]+$/.test(t)) return t;
-  if (t.startsWith("/storage/v1/object/public/") || t.startsWith(SB_URL + "/storage/v1/object/public/")) return t;
+  if (t.startsWith("/storage/v1/object/public/")) return `${SB_URL}${t}`;
+  if (t.startsWith(SB_URL + "/storage/v1/object/public/")) return t;
+  const m = t.match(/^https?:\/\/(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|ymzwomnzjfxznmpdouad\.supabase\.co|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)(\/storage\/v1\/object\/public\/.+)$/i);
+  if (m) return `${SB_URL}${m[1]}`;
   return "";
 }
 function limpiar(v) {
@@ -420,7 +423,7 @@ function pintarPaso() {
   const cont = $("#contenido");
   if (!pasos.length) {
     cont.innerHTML = `<div class="vacio"><div><h1>Pa'l Antojo · ${esc(tv.nombre || tv.id)}</h1>
-      <p>No hay imágenes activas para esta pantalla. Activa láminas o elige el modo Menú en vivo desde <b>Caja › Pantallas TV</b>.</p></div></div>`;
+      <p>No hay imágenes activas para esta pantalla. Activa láminas o elige el modo Menú en vivo desde <b>Administración › Pantallas TV</b>.</p></div></div>`;
     return;
   }
   if (idxPaso >= pasos.length) idxPaso = 0;
@@ -433,7 +436,7 @@ function pintarPaso() {
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&v=35` : "";
+    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=36` : "";
     cont.innerHTML = `<div class="${cls}">
       <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
@@ -485,7 +488,12 @@ function avanzar(delta) {
 
 function llenarSelectorTV() {
   const lista = Array.isArray(cfgGlobal.pantallas) && cfgGlobal.pantallas.length ? cfgGlobal.pantallas : TVS_DEFECTO;
+  if (!lista.some(p => p && p.id === tvId)) {
+    tvId = lista[0].id;
+    guardarLS("pa.tv.id", tvId);
+  }
   const sel = $("#selTv");
+  sel.hidden = lista.length <= 1;
   sel.innerHTML = lista.map(p => `<option value="${esc(p.id)}"${p.id === tvId ? " selected" : ""}>${esc(p.nombre || p.id)}</option>`).join("");
 }
 
@@ -622,7 +630,7 @@ aplicarConfig();
 cargarRemoto();
 cargarBcv();
 mantenerDespierto();
-setInterval(cargarRemoto, 15000);
+setInterval(cargarRemoto, 8000);
 setInterval(pintarBarra, 15000);
 setInterval(cargarBcv, 30 * 60 * 1000);
 </script>

@@ -63,7 +63,7 @@ $$;
 revoke all on function public.es_encargado_o_admin() from public, anon;
 grant execute on function public.es_encargado_o_admin() to authenticated;
 
--- 3. Pantallas TV: habilitar al encargado (solo pantalla.json y pantallas/*) sin abrirle menu.json ni fotos/*
+-- 3. Pantallas TV y menú: solo Administración puede subir, modificar o borrar en el bucket menu
 drop policy if exists "admin lee menu" on storage.objects;
 drop policy if exists "admin sube menu" on storage.objects;
 drop policy if exists "admin cambia menu" on storage.objects;
@@ -74,14 +74,14 @@ drop policy if exists "menu: cambiar pantallas o admin" on storage.objects;
 drop policy if exists "menu: borrar pantallas o admin" on storage.objects;
 
 create policy "menu: ver equipo" on storage.objects for select to authenticated
-  using (bucket_id = 'menu' and public.es_encargado_o_admin());
+  using (bucket_id = 'menu' and public.es_admin());
 create policy "menu: subir pantallas o admin" on storage.objects for insert to authenticated
-  with check (bucket_id = 'menu' and (public.es_admin() or (public.es_encargado_o_admin() and (name = 'pantalla.json' or name like 'pantallas/%'))));
+  with check (bucket_id = 'menu' and public.es_admin());
 create policy "menu: cambiar pantallas o admin" on storage.objects for update to authenticated
-  using (bucket_id = 'menu' and (public.es_admin() or (public.es_encargado_o_admin() and (name = 'pantalla.json' or name like 'pantallas/%'))))
-  with check (bucket_id = 'menu' and (public.es_admin() or (public.es_encargado_o_admin() and (name = 'pantalla.json' or name like 'pantallas/%'))));
+  using (bucket_id = 'menu' and public.es_admin())
+  with check (bucket_id = 'menu' and public.es_admin());
 create policy "menu: borrar pantallas o admin" on storage.objects for delete to authenticated
-  using (bucket_id = 'menu' and (public.es_admin() or (public.es_encargado_o_admin() and (name = 'pantalla.json' or name like 'pantallas/%'))));
+  using (bucket_id = 'menu' and public.es_admin());
 
 -- 4. Separar permisos en public.registros por rol (y ocultar gastos, sueldos, inventario y cierre a Caja)
 create or replace function public.rol_puede_ver_registro(p_rol text, p_id text) returns boolean

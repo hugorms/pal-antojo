@@ -99,6 +99,9 @@ function tvActual() {
   tvState.selId = p.id;
   return p;
 }
+function tvEsAdmin() {
+  return typeof esAdmin === "function" && esAdmin() && tvState.puedeEditar !== false;
+}
 function tvCambiosPendientes() {
   if (!tvState.publicadoTxt) return true;
   return JSON.stringify(tvState.cfg.pantallas) !== tvState.publicadoTxt;
@@ -120,30 +123,30 @@ function tvUrlPublica(id) {
 }
 function tvUrlImagenPreview(u) {
   if (!u) return "";
-  if (u.startsWith("./laminas/")) return `../pantalla/${u.slice(2)}?r=${Number(tvState?.cfg?.recarga) || 0}`;
+  if (u.startsWith("./laminas/")) return `../pantalla/${u.slice(2)}?r=${Number(tvState?.cfg?.recarga) || 0}&a=${Number(tvState?.cfg?.actualizado) || 0}`;
+  if (u.startsWith("/storage/v1/object/public/")) return `${typeof SB_URL !== "undefined" && SB_URL ? SB_URL : ""}${u}`;
   return u;
 }
 
 async function tvCargar(forzar) {
   if (tvState.cargando) return;
+  if (typeof esAdmin === "function" && !esAdmin()) {
+    tvState.puedeEditar = false;
+    tvState.intentado = true;
+    tvState.cargando = false;
+    return;
+  }
   tvState.cargando = true;
   tvState.intentado = true;
   tvState.error = "";
   try {
     const ses = await sesionViva().catch(() => null);
     if (ses && ses.access_token) {
-      let ra = await fetch(`${SB_URL}/rest/v1/rpc/es_encargado_o_admin`, {
+      const ra = await fetch(`${SB_URL}/rest/v1/rpc/es_admin`, {
         method: "POST",
         headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
         body: "{}",
       });
-      if (ra.status === 404) {
-        ra = await fetch(`${SB_URL}/rest/v1/rpc/es_admin`, {
-          method: "POST",
-          headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
-          body: "{}",
-        });
-      }
       if (ra.ok) tvState.puedeEditar = (await ra.json()) === true;
     }
     const r = await fetch(`${SB_URL}/storage/v1/object/public/menu/pantalla.json?v=${Date.now()}`, { cache: "no-store" });
@@ -172,6 +175,7 @@ async function tvCargar(forzar) {
 }
 
 async function tvSubirBucket(ruta, cuerpo, tipo) {
+  if (!tvEsAdmin()) throw new Error("Solo Administración puede modificar las pantallas TV.");
   const ses = await sesionViva();
   if (!ses) throw new Error("Vuelve a entrar con tu usuario.");
   const r = await fetch(`${SB_URL}/storage/v1/object/menu/${ruta}`, {
@@ -188,7 +192,10 @@ async function tvSubirBucket(ruta, cuerpo, tipo) {
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     const msg = d.message || d.error || "";
-    throw new Error(/row-level|Unauthorized|403/i.test(msg + r.status) ? "Falta permiso en Supabase para publicar pantallas (corre base-de-datos/9-roles.sql en Supabase › SQL Editor)." : (msg || "No se pudo subir (" + r.status + ")."));
+    throw new Error(/row-level|Unauthorized|403/i.test(msg + r.status) ? "Solo Administración puede publicar cambios en las pantallas TV." : (msg || "No se pudo subir (" + r.status + ")."));
+  }
+  if ((typeof ES_LOCAL !== "undefined" && ES_LOCAL) || (typeof SB_URL !== "undefined" && SB_URL === location.origin)) {
+    return `/storage/v1/object/public/menu/${ruta}`;
   }
   return `${SB_URL}/storage/v1/object/public/menu/${ruta}`;
 }
@@ -213,6 +220,10 @@ function tvAchicarImagen(archivo) {
 }
 
 async function tvPublicar(recargarTv) {
+  if (!tvEsAdmin()) {
+    toast("Solo Administración puede controlar las pantallas TV.");
+    return;
+  }
   if (tvState.publicando) return;
   tvState.publicando = true;
   tvState.error = "";
@@ -237,6 +248,10 @@ async function tvPublicar(recargarTv) {
 }
 
 async function tvSubirLaminas(archivos) {
+  if (!tvEsAdmin()) {
+    toast("Solo Administración puede controlar las pantallas TV.");
+    return;
+  }
   if (!archivos || !archivos.length) return;
   tvState.subiendo = true;
   tvState.error = "";
@@ -486,6 +501,10 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
 }
 
 function pPantallas() {
+  const esAdm = typeof esAdmin === "function" && esAdmin();
+  if (!esAdm) {
+    return `<div class="tvMod"><section class="card"><h3>Pantallas TV</h3><p class="msg w">Este módulo es exclusivo de Administración. Solo el administrador decide qué se muestra en el televisor.</p></section></div>`;
+  }
   if (!tvState.intentado && navigator.onLine && (!tvState.cargado || (tvState.puedeEditar === null && LS.get("pa.admin.ses", null))) && !tvState.cargando) {
     setTimeout(() => tvCargar(false), 0);
   }
@@ -495,16 +514,21 @@ function pPantallas() {
   const tv = tvActual();
   if (!tv && tvState.vista === "detalle") tvState.vista = "lista";
   const pend = tvCambiosPendientes();
-  const esAdm = typeof esAdmin === "function" && esAdmin();
-  const rolBloqueado = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
-  const soloLectura = !esAdm && (tvState.puedeEditar === false || rolBloqueado);
+  const soloLectura = tvState.puedeEditar === false;
   const dis = soloLectura || tvState.publicando ? " disabled" : "";
 
   return `<div class="tvMod">
-    ${soloLectura ? `<p class="msg w">Estás viendo la configuración en modo lectura. Solo Encargado o Administración pueden publicar cambios en las pantallas.</p>` : ""}
+    ${soloLectura ? `<p class="msg w">Solo Administración puede publicar cambios en las pantallas TV.</p>` : ""}
     ${!navigator.onLine ? `<p class="msg w">Sin internet: mostrando la configuración guardada en este equipo. Publica al recuperar conexión.</p>` : ""}
     ${tvState.error && navigator.onLine ? `<p class="msg bad">${esc(tvState.error)}</p>` : ""}
     ${tvState.vista === "detalle" ? tvDetalleHTML(tv, pend, soloLectura, dis) : tvListaHTML(pend, soloLectura, dis)}
+    ${pend && !soloLectura ? `<div class="tvPubBar">
+      <span>Tienes cambios sin enviar al televisor</span>
+      <div class="acts">
+        <button type="button" class="btn ghost" data-tv="descartarBorrador"${dis}>Descartar</button>
+        <button type="button" class="btn brand" data-tv="publicar"${dis}>${tvState.publicando ? "Publicando…" : "Publicar en TV"}</button>
+      </div>
+    </div>` : ""}
   </div>`;
 }
 
@@ -541,18 +565,20 @@ document.addEventListener("click", async e => {
     return;
   }
   if (a === "recargarNube") {
-    const rolBloq = typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin();
-    const puedePub = (typeof esAdmin === "function" && esAdmin()) || (tvState.puedeEditar !== false && !rolBloq);
-    if (puedePub && tvCambiosPendientes()) {
-      await tvPublicar(false);
-      return;
-    }
+    if (tvCambiosPendientes() && !confirm("Tienes cambios sin publicar en este equipo. ¿Descartarlos y cargar lo que está actualmente en el TV?")) return;
     await tvCargar(true);
-    if (!tvState.error) toast("Configuración sincronizada desde la nube.");
+    if (!tvState.error) toast("Configuración cargada desde el televisor.");
+    return;
+  }
+  if (a === "descartarBorrador") {
+    if (!confirm("¿Descartar los cambios sin publicar y volver a lo que está en el TV?")) return;
+    try { localStorage.removeItem("pa.tv.borrador"); } catch (_) {}
+    await tvCargar(true);
+    if (!tvState.error) toast("Cambios descartados.");
     return;
   }
 
-  if (!(typeof esAdmin === "function" && esAdmin()) && (tvState.puedeEditar === false || (typeof esEncargadoOAdmin === "function" && !esEncargadoOAdmin()))) return;
+  if (!tvEsAdmin()) { toast("Solo Administración puede modificar las pantallas TV."); return; }
   if (a === "publicar") { await tvPublicar(false); return; }
   if (a === "forzarRecarga") { await tvPublicar(true); return; }
 
@@ -622,6 +648,7 @@ document.addEventListener("click", async e => {
 
 document.addEventListener("input", e => {
   if (typeof tab === "undefined" || tab !== "pantallas") return;
+  if (!tvEsAdmin()) return;
   const el = e.target;
   if (!el.closest || !el.closest("#main")) return;
   const tv = tvActual();
@@ -673,6 +700,7 @@ document.addEventListener("keydown", e => {
 
 document.addEventListener("change", async e => {
   if (typeof tab === "undefined" || tab !== "pantallas") return;
+  if (!tvEsAdmin()) return;
   const el = e.target;
   if (el.id === "tvSubirInput") {
     const files = [...(el.files || [])];
@@ -723,6 +751,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .tvThumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tvLamInfo { display: grid; gap: 8px; }
 .tvLamChecks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.tvPubBar { position: sticky; bottom: 10px; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 2px solid var(--brand); box-shadow: 0 10px 28px rgba(0,0,0,.22); font-weight: 800; }
 .btn.disabled { opacity: .45; pointer-events: none; }
 @media (max-width: 560px) { .tvLam { grid-template-columns: 1fr; } }
 </style>`);

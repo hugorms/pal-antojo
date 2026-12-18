@@ -853,13 +853,17 @@ async function manejarStorage(req, res, url) {
     if (!file || file === menuRoot) return sendJson(res, 400, { message: "Ruta inválida." });
     const relNorm = path.relative(menuRoot, file).replace(/\\/g, "/");
 
-    const { esAdmin, esEnc } = await conSesionPg(user, async (c) => {
-      const r = await c.query("select public.es_admin() as a, public.es_encargado_o_admin() as e");
-      return { esAdmin: Boolean(r.rows[0]?.a), esEnc: Boolean(r.rows[0]?.e) };
+    const esAdmin = await conSesionPg(user, async (c) => {
+      const r = await c.query("select public.es_admin() as a");
+      return Boolean(r.rows[0]?.a);
     });
     const esPantalla = relNorm === "pantalla.json" || relNorm.startsWith("pantallas/");
-    if (!esAdmin && !(esEnc && esPantalla)) {
-      return sendJson(res, 403, { message: "Este usuario no tiene permiso para cambiar el menú." });
+    if (!esAdmin) {
+      return sendJson(res, 403, {
+        message: esPantalla
+          ? "Solo Administración puede modificar las pantallas TV."
+          : "Este usuario no tiene permiso para cambiar el menú.",
+      });
     }
     if (req.method === "DELETE") {
       try { fs.unlinkSync(file); } catch (_) {}

@@ -810,7 +810,7 @@ const TABS = [
 ];
 const ROLES = {
   caja: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "delivery", "ajustes"]),
-  encargado: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "pantallas", "ajustes"]),
+  encargado: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "ajustes"]),
   admin: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "menu", "pantallas", "ajustes"]),
 };
 const ROL_ETIQUETAS = { caja: "Facturar / Caja", encargado: "Encargado", admin: "Administración" };
@@ -869,6 +869,7 @@ async function cargarRol(forzar) {
     if (nuevoRol !== "admin") {
       usrLista = null; LS.set("pa.usuarios", null);
       retirosCaja = [];
+      try { localStorage.removeItem("pa.tv.borrador"); localStorage.removeItem("pa.tv.remoto"); } catch (_) {}
     }
     if (nuevoRol === "caja") {
       if (typeof perLimpiarPrivado === "function") perLimpiarPrivado();
@@ -878,7 +879,7 @@ async function cargarRol(forzar) {
       try { localStorage.removeItem("pa.perTrn"); localStorage.removeItem("pa.fac"); localStorage.removeItem("pa.dlv"); localStorage.removeItem("pa.tv.borrador"); } catch (_) {}
       dlv.datos = null;
     }
-    if (typeof tvState !== "undefined") tvState.puedeEditar = esEncargadoOAdmin();
+    if (typeof tvState !== "undefined") tvState.puedeEditar = esAdmin();
     if (cambio) {
       if (nuevoRol !== "caja" && (prevRol === "caja" || !prevRol || prevRol !== nuevoRol)) {
         estadoSync.ultimo = "";
@@ -3721,7 +3722,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v110";
+const APP_VERSION = "v111";
 try {
   if (location.search && location.search.includes("_act=")) {
     const u = new URL(location.href);
@@ -3941,8 +3942,8 @@ function pAjustes() {
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
   </section>` : "";
   const bloqueUsuarios = admin ? `<section class="card"><h3>👥 Usuarios y permisos</h3>
-    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Encargado</b> (+ cierre, inventario, turnos de personal y Pantallas TV) o <b>Administración</b> (acceso total).</p>
-    ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles, la gestión de usuarios y Pantallas TV para Encargado.</p>` : ""}
+    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Encargado</b> (+ cierre, inventario y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
+    ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles y la gestión de usuarios.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
     <div class="usrLista">${(usrLista || []).map(u => {
       const est = !u.tiene_cuenta
