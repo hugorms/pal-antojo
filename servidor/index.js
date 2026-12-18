@@ -1207,6 +1207,55 @@ function migrarOcultarPastelitosTequenosV108(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarEmpanadasV110(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v110_empanadas.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const emp = p.laminas.find(l => l && (l.id === "base-emp" || String(l.url || "").endsWith("1_Empanadas.png")));
+            if (emp) {
+              emp.activa = true;
+              emp.titulo = "Empanadas (1.500 Bs · 16 sabores)";
+            } else {
+              p.laminas.unshift({ id: "base-emp", titulo: "Empanadas (1.500 Bs · 16 sabores)", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 });
+            }
+            const empReal = p.laminas.find(l => l && (l.id === "base-emp-real" || String(l.url || "").endsWith("1b_Empanadas_Real.png")));
+            if (empReal) {
+              empReal.activa = true;
+              empReal.titulo = "Empanadas Especiales y del Mar (2.500 Bs)";
+            } else {
+              const idxEmp = p.laminas.findIndex(l => l && l.id === "base-emp");
+              const nuevaReal = { id: "base-emp-real", titulo: "Empanadas Especiales y del Mar (2.500 Bs)", url: "./laminas/1b_Empanadas_Real.png", activa: true, mostrarTitulo: false, segundos: 0 };
+              if (idxEmp >= 0) p.laminas.splice(idxEmp + 1, 0, nuevaReal);
+              else p.laminas.push(nuevaReal);
+            }
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migEmpanadasV110 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: ambas láminas de empanadas activadas (22 contornos).");
+      }
+    } catch (e) {
+      console.warn("[migrarEmpanadasV110 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1220,6 +1269,7 @@ async function arrancar() {
   }
   migrarCafeFrioV107();
   migrarOcultarPastelitosTequenosV108();
+  migrarEmpanadasV110();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1257,4 +1307,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110 };

@@ -3,8 +3,8 @@
 "use strict";
 
 const TV_LAMINAS_BASE = [
-  { id: "base-emp", titulo: "Empanadas (1.500 Bs)", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-emp-real", titulo: "Empanadas Especiales y del Mar", url: "./laminas/1b_Empanadas_Real.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-emp", titulo: "Empanadas (1.500 Bs · 16 sabores)", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-emp-real", titulo: "Empanadas Especiales y del Mar (2.500 Bs)", url: "./laminas/1b_Empanadas_Real.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-pas", titulo: "Pastelitos", url: "./laminas/2b_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-jug", titulo: "Jugos y frapés", url: "./laminas/3_Jugo_o_Frape.png", activa: true, mostrarTitulo: false, segundos: 0 },
