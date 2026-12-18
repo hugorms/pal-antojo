@@ -1473,6 +1473,122 @@ function migrarFrapesLaminaV41(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarSepararFrapesV115(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v115_separar_frapes.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const jugIdx = cats.findIndex(c => c && c.id === "jugos");
+        if (jugIdx >= 0) {
+          cats[jugIdx].cat = "Jugos y combinaciones";
+          if (Array.isArray(cats[jugIdx].items)) {
+            cats[jugIdx].items.forEach((it) => {
+              if (it && typeof it === "object") delete it.extras;
+            });
+          }
+        }
+        const frapesCat = {
+          id: "frapes",
+          cat: "Frapés",
+          icono: "🍧",
+          foto: "frapes",
+          fotoUrl: "/fotos/frapes-domo.jpg",
+          turnos: ["dia", "noche"],
+          items: [
+            {
+              id: "frape-fruta",
+              name: "Frapé con leche condensada",
+              desc: "Granizado cremoso con leche condensada",
+              flavors: ["Parchita", "Fresa", "Mora", "Guanábana", "Piña", "Durazno", "Lechosa", "Limonada"],
+              sizes: [["12 oz", 1.38, 1300], ["16 oz", 1.91, 1800]],
+            },
+            {
+              id: "frape-comb",
+              name: "Frapé combinación",
+              desc: "Mezclas cremosas con leche condensada",
+              flavors: ["Mora-fresa", "Fresa-naranja", "Tropical Antojo (piña, naranja, parchita)", "Lechosa-naranja"],
+              sizes: [["12 oz", 1.38, 1300], ["16 oz", 1.91, 1800]],
+            },
+          ],
+        };
+        const frIdx = cats.findIndex(c => c && c.id === "frapes");
+        if (frIdx >= 0) cats[frIdx] = frapesCat;
+        else if (jugIdx >= 0) cats.splice(jugIdx + 1, 0, frapesCat);
+        else cats.push(frapesCat);
+
+        fs.writeFileSync(menuFile, JSON.stringify(cats));
+        stockCache.ts = 0;
+        console.log("Menú live (menu.json) actualizado: Jugos y combinaciones separados de Frapés.");
+      }
+    } catch (e) {
+      console.warn("[migrarSepararFrapesV115 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const esComb = l => l && (l.id === "base-jug-comb" || String(l.url || "").endsWith("3b_Jugos_Combinaciones.png"));
+            const esFrape = l => l && (l.id === "base-frape" || String(l.url || "").endsWith("3c_Frapes.png"));
+            const esJug = l => l && (l.id === "base-jug" || String(l.url || "").endsWith("3_Jugo_o_Frape.png"));
+
+            const prevComb = p.laminas.find(esComb);
+            const prevFrape = p.laminas.find(esFrape);
+            const combObj = {
+              ...(prevComb || {}),
+              id: "base-jug-comb",
+              titulo: "Combinaciones de jugos (1.000 / 1.500 Bs)",
+              url: "./laminas/3b_Jugos_Combinaciones.png",
+              activa: true,
+              mostrarTitulo: Boolean(prevComb && prevComb.mostrarTitulo),
+              segundos: Number(prevComb && prevComb.segundos) || 0,
+            };
+            const frapeObj = {
+              ...(prevFrape || {}),
+              id: "base-frape",
+              titulo: "Frapés con leche condensada (1.300 / 1.800 Bs)",
+              url: "./laminas/3c_Frapes.png",
+              activa: true,
+              mostrarTitulo: Boolean(prevFrape && prevFrape.mostrarTitulo),
+              segundos: Number(prevFrape && prevFrape.segundos) || 0,
+            };
+
+            const baseList = p.laminas.filter(l => !esComb(l) && !esFrape(l));
+            const jugObj = baseList.find(esJug);
+            if (jugObj) jugObj.titulo = "Jugos naturales (1.000 / 1.500 Bs)";
+            const idxJug = baseList.findIndex(esJug);
+            if (idxJug >= 0) baseList.splice(idxJug + 1, 0, combObj, frapeObj);
+            else baseList.push(combObj, frapeObj);
+            p.laminas = baseList;
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migSepararFrapesV115 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: Jugos, Combinaciones y Frapés ordenados.");
+      }
+    } catch (e) {
+      console.warn("[migrarSepararFrapesV115 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1491,6 +1607,7 @@ async function arrancar() {
   migrarCafeBombon3UsdV113();
   migrarFrapesV114();
   migrarFrapesLaminaV41();
+  migrarSepararFrapesV115();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1528,4 +1645,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115 };
