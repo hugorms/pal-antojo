@@ -1349,6 +1349,79 @@ function migrarCafeBombon3UsdV113(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarFrapesV114(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v114_frapes.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const jug = cats.find(c => c && c.id === "jugos");
+        if (jug) {
+          jug.cat = "Jugos y frapés";
+          if (Array.isArray(jug.items)) {
+            jug.items.forEach((it) => {
+              if (!it || typeof it !== "object") return;
+              it.extras = [{ label: "Frapé (leche condensada)", price: 0.32, priceBs: 300 }];
+            });
+          }
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Frapés con leche condensada habilitados (1.300 / 1.800 Bs).");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarFrapesV114 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const fr = p.laminas.find(l => l && (l.id === "base-frape" || String(l.url || "").endsWith("3c_Frapes.png")));
+            if (fr) {
+              fr.activa = true;
+              fr.titulo = "Frapés con leche condensada (1.300 / 1.800 Bs)";
+            } else {
+              const nuevaFrape = {
+                id: "base-frape",
+                titulo: "Frapés con leche condensada (1.300 / 1.800 Bs)",
+                url: "./laminas/3c_Frapes.png",
+                activa: true,
+                mostrarTitulo: false,
+                segundos: 0,
+              };
+              const idxJug = p.laminas.findIndex(l => l && (l.id === "base-jug" || String(l.url || "").endsWith("3_Jugo_o_Frape.png")));
+              if (idxJug >= 0) p.laminas.splice(idxJug + 1, 0, nuevaFrape);
+              else p.laminas.push(nuevaFrape);
+            }
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migFrapesV114 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: lámina Frapés activada y recarga incrementada.");
+      }
+    } catch (e) {
+      console.warn("[migrarFrapesV114 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1365,6 +1438,7 @@ async function arrancar() {
   migrarEmpanadasV110();
   migrarQuitarLaminaTequenosV112();
   migrarCafeBombon3UsdV113();
+  migrarFrapesV114();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1402,4 +1476,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114 };

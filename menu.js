@@ -52,10 +52,10 @@ const MENU_BASE = [
   {"id":"cesar-pollo","name":"Ensalada César con pollo","desc":"La César con pollo a la plancha","price":5.25},
   {"id":"cesar-camarones","name":"Ensalada César con camarones","desc":"La César con camarones rebozados","price":6.25}
  ]},
- {"id":"jugos","cat":"Jugos naturales","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","turnos":["dia","noche"], "items": [
-  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé","price":0,"priceBs":0}]},
-  {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé","price":0,"priceBs":0}]},
-  {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Fresa-naranja","Lechosa-naranja","Patilla-limón","Mora-fresa"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé","price":0,"priceBs":0}]}
+ {"id":"jugos","cat":"Jugos y frapés","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","turnos":["dia","noche"], "items": [
+  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Patilla, Melón, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Patilla","Melón","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé (leche condensada)","price":0.32,"priceBs":300}]},
+  {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé (leche condensada)","price":0.32,"priceBs":300}]},
+  {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Fresa-naranja","Lechosa-naranja","Patilla-limón","Mora-fresa"],"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]],"extras":[{"label":"Frapé (leche condensada)","price":0.32,"priceBs":300}]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.3,"fotoUrl":"/fotos/bebidas/malta-250.jpg"},

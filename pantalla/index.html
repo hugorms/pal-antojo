@@ -199,6 +199,7 @@ const LAMINAS_BASE = [
   { id: "base-pas", titulo: "Pastelitos", url: "./laminas/2b_Pastelitos.png", activa: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: false, segundos: 0 },
   { id: "base-jug", titulo: "Jugos y frapés", url: "./laminas/3_Jugo_o_Frape.png", activa: true, segundos: 0 },
+  { id: "base-frape", titulo: "Frapés con leche condensada (1.300 / 1.800 Bs)", url: "./laminas/3c_Frapes.png", activa: true, segundos: 0 },
   { id: "base-jug-comb", titulo: "Combinaciones de la casa", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, segundos: 0 },
   { id: "base-cafe-solo", titulo: "Café de la casa", url: "./laminas/4b_Solo_Cafe.png", activa: true, segundos: 0 },
   { id: "base-pos", titulo: "Postres y café", url: "./laminas/4_Postres_y_Cafe.png", activa: false, segundos: 0 },
@@ -437,7 +438,7 @@ function pintarPaso() {
       ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
       : "";
     const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=39` : "";
+    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=40` : "";
     cont.innerHTML = `<div class="${cls}">
       <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
       ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}

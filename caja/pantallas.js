@@ -8,6 +8,7 @@ const TV_LAMINAS_BASE = [
   { id: "base-pas", titulo: "Pastelitos", url: "./laminas/2b_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-jug", titulo: "Jugos y frapés", url: "./laminas/3_Jugo_o_Frape.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-frape", titulo: "Frapés con leche condensada (1.300 / 1.800 Bs)", url: "./laminas/3c_Frapes.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-jug-comb", titulo: "Combinaciones de la casa", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-cafe-solo", titulo: "Café de la casa", url: "./laminas/4b_Solo_Cafe.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-pos", titulo: "Postres y café", url: "./laminas/4_Postres_y_Cafe.png", activa: false, mostrarTitulo: false, segundos: 0 },
