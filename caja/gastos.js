@@ -18,6 +18,52 @@ const GF_FREQS = [
 ];
 const GF_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil"];
 
+const GF_PALABRAS_MERCANCIA = [
+  "hielo", "etiqueta", "sticker", "carne", "pollo", "queso", "jamon", "tocineta",
+  "chorizo", "salchicha", "pernil", "mechada", "molida", "pabellon", "cazon", "camaron",
+  "calamar", "marisco", "atun", "caraota", "platano", "tajada", "huevo", "harina",
+  "aceite", "azucar", "sal", "mantequilla", "margarina", "leche", "condensada", "nescafe",
+  "cafe", "chocolate", "toddy", "sirop", "salsa", "mayonesa", "ketchup", "mostaza",
+  "ajo", "cebolla", "tomate", "pimenton", "cilantro", "alino", "pan", "fruta",
+  "patilla", "melon", "guayaba", "parchita", "mora", "fresa", "pina", "durazno",
+  "guanabana", "lechosa", "limon", "papelon", "tamarindo", "mango", "refresco", "malta",
+  "pepsi", "coca", "bebida", "vaso", "tapa", "domo", "pitillo", "bolsa",
+  "servilleta", "envase", "empaque", "aluminio", "envoplast", "mercancia", "insumo", "ingrediente",
+  "carniceria", "charcuteria", "verdura", "papa",
+];
+const GF_PALABRAS_OPERATIVO = [
+  "reparacion", "arreglo", "mantenimiento", "tecnico", "plomero", "electricista", "alquiler",
+  "impuesto", "permiso", "flete", "pasaje", "taxi", "delivery", "internet", "luz",
+  "cerradura", "llave", "bombillo", "limpieza", "cloro", "detergente", "escoba", "multa",
+  "nomina", "sueldo",
+];
+function gfNormTxt(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+function gfTokenCoincide(tok, kw) {
+  if (tok === kw || tok === kw + "s" || tok === kw + "es") return true;
+  if (kw.length >= 4 && tok.length >= 4 && (tok.startsWith(kw) || tok.includes(kw))) return true;
+  return false;
+}
+function gfClasificarConcepto(txt) {
+  const s = gfNormTxt(txt);
+  if (!s) return "";
+  const tokens = s.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (!tokens.length) return "";
+  if (GF_PALABRAS_OPERATIVO.some(kw => tokens.some(tok => gfTokenCoincide(tok, kw)))) return "operativo";
+  if (GF_PALABRAS_MERCANCIA.some(kw => tokens.some(tok => gfTokenCoincide(tok, kw)))) return "mercancia";
+  if (typeof inv !== "undefined" && inv && Array.isArray(inv.insumos)) {
+    const limpio = " " + tokens.join(" ") + " ";
+    const hayIns = inv.insumos.some(x => {
+      const n = x && gfNormTxt(x.n).replace(/[^a-z0-9\s]/g, " ").trim();
+      return n && n.length >= 3 && limpio.includes(" " + n + " ");
+    });
+    if (hayIns) return "mercancia";
+  }
+  return "";
+}
+window.gfClasificarConcepto = gfClasificarConcepto;
+
 const gfLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
 const gfDefCfg = () => ({
   diasMes: 30,
@@ -501,11 +547,23 @@ function gfFormRecHTML() {
     <div class="acts"><button type="button" class="btn brand" data-gf="guardarRec">Guardar</button><button type="button" class="btn ghost" data-gf="cancelarRec">Cancelar</button></div>
   </section>`;
 }
+function gfImpAlertaHTML(f) {
+  if (!f || gfClasificarConcepto(f.n) !== "mercancia") return "";
+  const nom = String(f.n || "").trim();
+  return `<div class="msg w" style="display:grid;gap:8px;margin-top:8px">
+    <span>⚠️ <b>"${esc(nom)}"</b> parece mercancía o insumo de venta. Guardarlo aquí infla tus imprevistos y altera la ganancia en Reportes.</span>
+    <div class="acts" style="margin:0">
+      <button type="button" class="btn brand" data-gf="impACierreMerc">Guardar en Cierre como Compra mercancía</button>
+      <button type="button" class="btn ghost" data-gf="impAInventario">Ir a Inventario › Movimientos ↗</button>
+    </div>
+  </div>`;
+}
 function gfFormImpHTML() {
   const f = gfImpForm; if (!f) return "";
   const t = gfTasa(), m = num(f.monto), usd = gfUsdDe(m, f.mon, t), bs = f.mon === "Bs" ? m : m * t;
   return `<section class="card velegir" id="gfImpCard">
     <div class="oh"><h3>Registrar gasto imprevisto</h3><span class="meta">Reparaciones, repuestos, fletes</span></div>
+    <p class="hint" style="margin-top:0">Aquí van solo gastos fuera de mercancía (reparaciones, fletes, limpieza, imprevistos del local). <b>Carne, hielo, etiquetas, vasos e ingredientes</b> van en <b>Inventario › Movimientos</b> o en <b>Cierre</b> como <b>Compra mercancía</b>.</p>
     <div class="fields">
       <label class="ancho">Concepto<input data-gfi="n" value="${esc(f.n)}" placeholder="Ej. Reparación cerradura"></label>
       <label>Categoría<select data-gfi="cat">${["Mantenimiento / Reparación", "Flete / Transporte", "Operativo", "Otros"].map(c => `<option${c === f.cat ? " selected" : ""}>${c}</option>`).join("")}</select></label>
@@ -516,6 +574,7 @@ function gfFormImpHTML() {
       <label>Banco<input data-gfi="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
       <label class="ancho">Nota (opcional)<input data-gfi="nota" value="${esc(f.nota)}" placeholder="Detalle breve"></label>
     </div>
+    <div id="gfImpAlerta">${gfImpAlertaHTML(f)}</div>
     <p class="meta" id="gfImpEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
     <label class="chk"><input type="checkbox" data-gfi="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
     <div class="acts"><button type="button" class="btn brand" data-gf="guardarImp">✓ Guardar imprevisto</button><button type="button" class="btn ghost" data-gf="cancelarImp">Cancelar</button></div>
@@ -798,9 +857,50 @@ document.addEventListener("click", e => {
     gfPagar = null; gfRecForm = null; pintar(); $("#gfImpCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfImpCard input[data-gfi='n']")?.focus(); return;
   }
   if (a === "cancelarImp") { gfImpForm = null; pintar(); return; }
+  if (a === "impACierreMerc") {
+    if (!gfImpForm) return;
+    const m = num(gfImpForm.monto);
+    if (!(m > 0)) { toast("Escribe primero el monto arriba para guardarlo en Cierre."); $("#gfImpCard input[data-gfi='monto']")?.focus(); return; }
+    const mon = gfImpForm.forma === "Efectivo $" ? "$" : gfImpForm.mon;
+    const t = gfTasa();
+    if (mon === "Bs" && !t) { toast("Pon la tasa del día arriba para pasar a Bs."); return; }
+    const ah = ahoraCaracas();
+    const d = diaDe(ah.fecha);
+    if (d.estado === "cerrado") { toast("El día está cerrado en Cierre. Toca Abrir día primero."); return; }
+    const concept = String(gfImpForm.n || "").trim() || "Compra mercancía";
+    d.gastos.push({
+      id: "g" + uid(),
+      c: concept,
+      m: gfDec(gfRed(m)),
+      mon,
+      pago: gfImpForm.forma === "Pago móvil" ? "Pago móvil" : "Efectivo",
+      cat: "mercancia",
+      tasa: t || undefined,
+    });
+    gfImpForm = null;
+    tocarDia(ah.fecha);
+    toast("Guardado en Cierre como Compra mercancía (sin inflar imprevistos).");
+    pintar();
+    return;
+  }
+  if (a === "impAInventario") {
+    gfImpForm = null;
+    if (typeof tabPermitida === "function" && tabPermitida("inventario")) {
+      if (typeof invVista !== "undefined") invVista = "movimientos";
+      if (typeof LS !== "undefined") { LS.set("pa.invVista", "movimientos"); LS.set("pa.tab", "inventario"); }
+      tab = "inventario";
+    }
+    pintar();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (a === "guardarImp") {
     if (gfGuardando || !gfImpForm) return;
-    if (!String(gfImpForm.n || "").trim()) { toast("Escribe qué fue el gasto."); return; }
+    const nomImp = String(gfImpForm.n || "").trim();
+    if (!nomImp) { toast("Escribe qué fue el gasto."); return; }
+    if (gfClasificarConcepto(nomImp) === "mercancia") {
+      if (!confirm(`"${nomImp}" parece compra de mercancía o insumo (carne, hielo, etiquetas, vasos, etc.).\n\nSi lo guardas como Imprevisto subirá tus metas y afectará Reportes.\n\n¿Seguro que es un gasto imprevisto y NO mercancía?`)) return;
+    }
     gfGuardando = true;
     try { if (gfEjecutarPago(gfImpForm, "imprevisto")) { gfImpForm = null; pintar(); } } finally { gfGuardando = false; }
     return;
@@ -840,6 +940,11 @@ document.addEventListener("input", e => {
     gfImpForm[k] = el.type === "checkbox" ? el.checked : el.value;
     if (k === "forma") { if (el.value === "Efectivo $") gfImpForm.mon = "$"; pintar(); return; }
     if (k === "mon") { pintar(); return; }
+    if (k === "n") {
+      const al = $("#gfImpAlerta");
+      if (al) al.innerHTML = gfImpAlertaHTML(gfImpForm);
+      return;
+    }
     if (k === "monto") {
       const p = $("#gfImpEquiv"), t = gfTasa(), m = num(el.value), usd = gfUsdDe(m, gfImpForm.mon, t), bs = gfImpForm.mon === "Bs" ? m : m * t;
       if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (gfImpForm.mon === "Bs" || gfImpForm.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
