@@ -75,7 +75,7 @@ const MENU_BASE = [
   {"id":"agua","name":"Agua mineral Bonao","desc":"Botella personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/agua.jpg"},
   {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.85,"fotoUrl":"/fotos/bebidas/rockstar.jpg"},
   {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2.1,"fotoUrl":"/fotos/bebidas/minalba-spark.jpg"},
-  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Frutos Tropicales · 500 ml bien frío","price":2,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
+  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Frutos Tropicales · 500 ml bien frío","price":2.3,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","fotoUrl":"/fotos/cafe.jpg","turnos":["dia","noche"], "items": [
   {"id":"c-negrito","name":"Negrito o guayoyo","flavors":["Negrito","Guayoyo"],"sizes":[["4 oz",0.8],["8 oz",1.3]]},
