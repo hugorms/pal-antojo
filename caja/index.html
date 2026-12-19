@@ -2835,6 +2835,17 @@ function saldosPorFormaPeriodo(fechas, filas) {
     efBs: { entUsd: ent.efBsUsd, entBs: ent.efBs, salUsd: sal.efBsUsd, salBs: sal.efBs, quedaUsd: ent.efBsUsd - sal.efBsUsd, quedaBs: ent.efBs - sal.efBs },
   };
 }
+let repTopOrden = LS.get("pa.repTopOrden", "usd");
+let repTasaUsdt = String(LS.get("pa.tasaUsdt", "") || "");
+function repConsolidadoHTML(saldos) {
+  const entBsTot = saldos.pm.entBs + saldos.punto.entBs + saldos.efBs.entBs;
+  const quedaBsTot = saldos.pm.quedaBs + saldos.punto.quedaBs + saldos.efBs.quedaBs;
+  const quedaBsBcv = saldos.pm.quedaUsd + saldos.punto.quedaUsd + saldos.efBs.quedaUsd;
+  const tUsdt = num(repTasaUsdt);
+  const usdtTxt = tUsdt > 0 ? ` · <b>≈ ${fmt(quedaBsTot / tUsdt)} USDT</b>` : "";
+  return `<div>Divisas en efectivo ($): <b>Entró ${fmt(saldos.ef.entUsd)}</b>${saldos.ef.salUsd > 0.009 ? ` · Queda <b>${fmt(saldos.ef.quedaUsd)}</b>` : ""}</div>
+    <div>Total en Bs (Pago móvil + Punto + Efectivo Bs): <b>Entró ${fbs(entBsTot)}</b> · Queda <b>${fbs(quedaBsTot)}</b> (Ref. ${fmt(quedaBsBcv)} BCV${usdtTxt})</div>`;
+}
 function pReportes() {
   const fechas = fechasRango(repRango), t = tasaHoy();
   const filas = fechas.map(f => {
@@ -2852,8 +2863,15 @@ function pReportes() {
   const llegaronMin = conVenta.filter(r => r.c.venta >= metas.metaMinDia).length;
   const llegaronGan = conVenta.filter(r => r.c.venta >= metas.metaGanDia).length;
   const prods = {};
-  fechas.forEach(f => pedidosDe(f).filter(p => !p.devuelto).forEach(p => (p.items || []).forEach(i => { const x = prods[i.n] || (prods[i.n] = { n: i.n, q: 0, usd: 0 }); x.q += i.q; x.usd += i.q * i.p; })));
-  const top = Object.values(prods).sort((a, b) => b.usd - a.usd).slice(0, 12);
+  fechas.forEach(f => pedidosDe(f).filter(p => !p.devuelto).forEach(p => (p.items || []).forEach(i => {
+    const x = prods[i.n] || (prods[i.n] = { n: i.n, q: 0, usd: 0, dets: {} });
+    const q = num(i.q);
+    x.q += q; x.usd += q * num(i.p);
+    if (i.d) x.dets[i.d] = (x.dets[i.d] || 0) + q;
+  })));
+  const top = Object.values(prods).sort((a, b) => repTopOrden === "q" ? (b.q - a.q || b.usd - a.usd) : (b.usd - a.usd || b.q - a.q));
+  const topTotQ = top.reduce((a, x) => a + x.q, 0);
+  const topTotUsd = top.reduce((a, x) => a + x.usd, 0);
   const tope = Math.max(metas.metaGanDia || 1, metas.metaMinDia || 1, ...filas.map(r => r.c.venta), 10);
   const pct = v => (Math.min(100, (v / tope) * 100)).toFixed(1) + "%";
   const cab = `<div class="chips seg">${RANGOS.map(([k, n]) => `<button data-rep="${k}"${k === repRango ? ` aria-pressed="true"` : ""}>${n}</button>`).join("")}</div>`;
@@ -2889,8 +2907,12 @@ function pReportes() {
 
   const saldos = saldosPorFormaPeriodo(fechas, filas);
   const kpiForma = (icoK, tit, d, conBs) => {
+    if (conBs) {
+      const neg = d.quedaBs < -0.01;
+      return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fbs(d.quedaBs)}</b><span class="meta"><b>Ref. ${fmt(d.quedaUsd)} BCV</b></span><span class="meta">Entró ${fbs(d.entBs)}${d.salBs > 0.01 ? ` · Salió −${fbs(d.salBs)}` : ""}</span></div>`;
+    }
     const neg = d.quedaUsd < -0.009;
-    return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fmt(d.quedaUsd)}</b>${conBs ? `<span class="meta"><b>${fbs(d.quedaBs)}</b></span>` : ""}<span class="meta">Entró ${fmt(d.entUsd)}${conBs && d.entBs > 0.01 ? ` (${fbs(d.entBs)})` : ""}${d.salUsd > 0.009 ? ` · Salió −${fmt(d.salUsd)}` : ""}</span></div>`;
+    return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fmt(d.quedaUsd)}</b><span class="meta"><b>Divisas físicas ($)</b></span><span class="meta">Entró ${fmt(d.entUsd)}${d.salUsd > 0.009 ? ` · Salió −${fmt(d.salUsd)}` : ""}</span></div>`;
   };
   return cab + termHTML + `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
@@ -2908,6 +2930,8 @@ function pReportes() {
         ${kpiForma("tarjeta", "Punto de venta", saldos.punto, true)}
         ${kpiForma("billetes", "Efectivo Bs", saldos.efBs, true)}
       </div>
+      <div id="repConsolRes" class="hint" style="margin:8px 0 6px;display:grid;gap:3px">${repConsolidadoHTML(saldos)}</div>
+      <div class="fields" style="max-width:240px"><label>Tasa USDT (opcional, Bs/$)<input id="repTasaUsdt" inputmode="decimal" value="${esc(repTasaUsdt)}" placeholder="Ej. 1080"></label></div>
     </section>
     <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaronMin}/${conVenta.length} día(s) cubrieron el mínimo (${fmt(metas.metaMinDia)}) y ${llegaronGan}/${conVenta.length} llegaron a la meta con ganancia (${fmt(metas.metaGanDia)}).</p>
     ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
@@ -2919,14 +2943,38 @@ function pReportes() {
       </section>
       ${pnlHTML}
     </div>
-    <section class="card"><h3>Lo más vendido</h3><div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
-      ${top.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`).join("")}</tbody></table></div>
-      <p class="hint">Sin el delivery. Ordenado por lo que deja en dólares.</p></section>`;
+    <section class="card">
+      <div class="oh"><h3>Lo más vendido (${top.length})</h3>
+        <div class="chips seg" style="margin:0">
+          <button type="button" data-rep-ord="usd" aria-pressed="${repTopOrden !== "q" ? "true" : "false"}">Por $</button>
+          <button type="button" data-rep-ord="q" aria-pressed="${repTopOrden === "q" ? "true" : "false"}">Por cant.</button>
+        </div>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
+      ${top.map(x => {
+        const detList = Object.entries(x.dets || {}).sort((a, b) => b[1] - a[1]).map(([d, q]) => `${esc(d)} ×${q}`).join(" · ");
+        return `<tr><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`;
+      }).join("")}</tbody>
+      <tfoot><tr><td><b>Total (${top.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td><td class="n"><b>${fmt(topTotUsd)}</b></td></tr></tfoot></table></div>
+      <p class="hint">Todos los productos vendidos en el período (sin delivery).</p></section>`;
 }
 $("#main").addEventListener("click", async e => {
   if (e.target.closest("[data-rep-hist]")) { await traerHistorialCompleto(e.target.closest("[data-rep-hist]")); return; }
+  const bo = e.target.closest("[data-rep-ord]");
+  if (bo) { repTopOrden = bo.dataset.repOrd === "q" ? "q" : "usd"; LS.set("pa.repTopOrden", repTopOrden); pintar(); return; }
   const b = e.target.closest("[data-rep]"); if (!b) return;
   repRango = b.dataset.rep; LS.set("pa.repRango", repRango); pintar();
+});
+$("#main").addEventListener("input", e => {
+  if (e.target.id !== "repTasaUsdt" || tab !== "reportes") return;
+  repTasaUsdt = e.target.value;
+  LS.set("pa.tasaUsdt", repTasaUsdt);
+  const resEl = $("#repConsolRes");
+  if (resEl) {
+    const fechas = fechasRango(repRango);
+    const filas = fechas.map(f => ({ f, c: cuentasDia(f) }));
+    resEl.innerHTML = repConsolidadoHTML(saldosPorFormaPeriodo(fechas, filas));
+  }
 });
 
 // ---------- Banco ----------
@@ -3390,7 +3438,7 @@ function cierreGastoAvisoHTML(g, k) {
   return "";
 }
 function cierreNumeros(f) {
-  const { c, gTot } = cierreCuadreCalculo(f);
+  const { c, gTot, efBsBruto } = cierreCuadreCalculo(f);
   const pend = Object.entries(c.pend);
   const totalDeudasPend = typeof deudasTotalPendiente === "function" ? deudasTotalPendiente() : 0;
   const cantDeudasPend = typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0;
@@ -3404,10 +3452,10 @@ function cierreNumeros(f) {
   const metas = typeof gfCalcularMetas === "function" ? gfCalcularMetas([f], f.slice(0, 7)) : { metaMinDia: 66, metaGanDia: 95 };
   return `<div class="kpis">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(c.venta)}</b></div>
-      <div class="kpi"><small>Pago móvil</small><b>${fmt(c.pm)}</b><span class="meta">${fbs(c.pmBs)}</span></div>
-      <div class="kpi"><small>Punto de venta</small><b>${fmt(c.punto)}</b><span class="meta">${fbs(c.puntoBs)}</span></div>
-      <div class="kpi"><small>Efectivo $</small><b>${fmt(c.ef)}</b></div>
-      <div class="kpi"><small>Efectivo Bs (en $)</small><b>${fmt(c.efBs)}</b></div>
+      <div class="kpi"><small>Pago móvil</small><b>${fbs(c.pmBs)}</b><span class="meta">Ref. ${fmt(c.pm)} BCV</span></div>
+      <div class="kpi"><small>Punto de venta</small><b>${fbs(c.puntoBs)}</b><span class="meta">Ref. ${fmt(c.punto)} BCV</span></div>
+      <div class="kpi"><small>Efectivo $</small><b>${fmt(c.ef)}</b><span class="meta">Divisas físicas ($)</span></div>
+      <div class="kpi"><small>Efectivo Bs</small><b>${fbs(efBsBruto)}</b><span class="meta">Ref. ${fmt(c.efBs)} BCV</span></div>
       ${c.abonosDeudas > 0.009 ? `<div class="kpi"><small>Cobrado de fiados</small><b>${fmt(c.abonosDeudas)}</b><span class="meta">Ya sumado hoy (${abonosHoy.length})</span></div>` : ""}
       ${c.fiado > 0.009 ? `<div class="kpi"><small>Fiado hoy</small><b class="low">${fmt(c.fiado)}</b><span class="meta">Por cobrar en Clientes con fiados</span></div>` : ""}
       <div class="kpi"><small>Gastos</small><b>${fmt(gTot)}</b></div>
@@ -4289,7 +4337,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v121";
+const APP_VERSION = "v122";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
