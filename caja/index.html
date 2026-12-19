@@ -82,13 +82,23 @@ main.ancho { max-width: 1200px; }
 .vender { display: grid; gap: 14px; align-items: start; }
 @media (min-width: 760px) { .vender { grid-template-columns: minmax(0, 1fr) 340px; } .vfac { position: sticky; top: calc(var(--topH, 48px) + 12px); max-height: calc(100dvh - var(--topH, 48px) - 24px); overflow-y: auto; } .vpie { display: none !important; } }
 .vbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.venBusqBox { position: relative; display: flex; align-items: center; margin-bottom: 10px; }
+.venBusqIco { position: absolute; left: 12px; pointer-events: none; color: var(--muted); display: inline-flex; align-items: center; }
+.venBusqIco .ico { width: 1.15rem; height: 1.15rem; }
+#venBuscar { padding: 11px 42px 11px 40px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); font: 700 1rem var(--body); box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+#venBuscar:focus { border-color: var(--brand); }
+#venBuscar::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.venBusqClear { position: absolute; right: 6px; width: 32px; height: 32px; border: 0; border-radius: 999px; background: var(--line); color: var(--fg); font: 800 1.05rem/1 var(--body); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; }
+.venBusqClear[hidden] { display: none !important; }
+.venBusqMeta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: .82rem; color: var(--muted); font-weight: 700; }
+.vprodCat { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; }
 .vcard { display: grid; gap: 0; padding: 0; overflow: hidden; border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / .08), 0 4px 12px rgb(0 0 0 / .05); border-radius: 16px; background: var(--surface); color: var(--fg); cursor: pointer; text-align: left; }
 .vcard b { font: 600 1.05rem var(--display); padding: 8px 10px 10px; }
 .vph { position: relative; overflow: hidden; display: grid; place-items: center; aspect-ratio: 4 / 3; font-size: 2.6rem; background: radial-gradient(circle at 30% 25%, #FFD54A, var(--brand) 70%); }
 .vph.con-foto { background: #171717; }
 .vph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.vph.mini { width: 56px; aspect-ratio: 1; border-radius: 10px; font-size: 1.6rem; grid-row: span 3; }
+.vph.mini { width: 56px; aspect-ratio: 1; border-radius: 10px; font-size: 1.6rem; grid-row: span 4; }
 .vprods, .vopts, .vformas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; }
 .vprod { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-content: start; text-align: left; padding: 12px; min-height: 72px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .08); color: var(--fg); cursor: pointer; font: inherit; }
 .vprod > b, .vprod > small, .vprod > .vp { grid-column: 2; }
@@ -1466,13 +1476,19 @@ function erroresCobro() {
 }
 
 let ventaQ = "";
-function pVender() {
-  if (venta.paso === "listo") return vListo();
-  if (venta.paso === "cobrar") return vCobrar();
-  const hayV = existencias();
-  const cats = catsVenta(hayV), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
+function venderElegirHTML(c, fs, hayV, enCarrito) {
+  const el = venta.elegir && c && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
+  if (!el) return "";
+  return `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
+    <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => {
+      const nm = nombreVenta(c, el.it), lim = alcanza(nm, o.d, hayV), rest = lim === null ? null : lim - enCarrito(nm, o.d);
+      return `<button class="vprod" data-v="addop" data-c="${esc(c.cat)}" data-k="${k}"><b>${esc(o.etiqueta)}</b>${rest !== null && rest <= 5 ? `<small class="low">${rest < 0 ? `Stock ${rest}` : rest === 0 ? "Stock 0" : `Quedan ${rest}`}</small>` : ""}<span class="vp">${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}</span></button>`;
+    }).join("")}</div>
+    <button class="btn link" data-v="cancelar">Cancelar</button></div>`;
+}
+function venCatalogoHTML(cats, c, hayV) {
   const enCarrito = (n, d) => venta.items.filter(i => i.n === n && (!d || i.d === d || i.d.startsWith(d + " · "))).reduce((a, i) => a + i.q, 0);
-  const tarjetaProd = (catObj, f) => {
+  const tarjetaProd = (catObj, f, conCat = false) => {
     const op = opcionesVenta(f.it, f.f), n = nombreVenta(catObj, f.it);
     const baseQ = alcanza(n, f.f || "", hayV), q = baseQ === null ? null : baseQ - enCarrito(n, f.f || "");
     const sinInv = !!f.it.agotado;
@@ -1485,42 +1501,78 @@ function pVender() {
       : "";
     return `<button class="vprod${sinInv ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${sinInv ? " disabled" : ""}>
       ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it), catObj.icono, "mini") : ""}
+      ${conCat ? `<small class="vprodCat">${esc(catObj.cat)}</small>` : ""}
       <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${stockAviso}
       <span class="vp">${precioTxt}</span></button>`;
   };
-  let izq;
-  if (!c) {
-    const qBusq = norm(ventaQ);
-    const encontrados = qBusq ? cats.flatMap(catObj => filasVenta(catObj).filter(f => filaVendible(catObj, f, hayV) && norm(`${f.label} ${f.sub || ""} ${catObj.cat}`).includes(qBusq)).map(f => tarjetaProd(catObj, f))) : [];
-    izq = `<input type="search" id="venBuscar" value="${esc(ventaQ)}" placeholder="Buscar producto rápido…" aria-label="Buscar producto" style="margin-bottom:10px">
-      ${qBusq ? (encontrados.length ? `<div class="vprods">${encontrados.join("")}</div>` : `<p class="note">No encontré "${esc(ventaQ)}".</p>`)
-        : `<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`}`;
-  } else {
-    const fs = filasVenta(c).filter(f => filaVendible(c, f, hayV));
-    const el = venta.elegir && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
-    izq = `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
-    ${el ? `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
-      <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => {
-        const nm = nombreVenta(c, el.it), lim = alcanza(nm, o.d, hayV), rest = lim === null ? null : lim - enCarrito(nm, o.d);
-        return `<button class="vprod" data-v="addop" data-k="${k}"><b>${esc(o.etiqueta)}</b>${rest !== null && rest <= 5 ? `<small class="low">${rest < 0 ? `Stock ${rest}` : rest === 0 ? "Stock 0" : `Quedan ${rest}`}</small>` : ""}<span class="vp">${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}</span></button>`;
-      }).join("")}</div>
-      <button class="btn link" data-v="cancelar">Cancelar</button></div>` : ""}
-    <div class="vprods">${fs.map(f => tarjetaProd(c, f)).join("")}</div>`;
+  const fsCat = c ? filasVenta(c).filter(f => filaVendible(c, f, hayV)) : [];
+  const elegirHTML = venderElegirHTML(c, fsCat, hayV, enCarrito);
+  const qBusq = norm(ventaQ);
+  const palabras = qBusq ? qBusq.split(" ").filter(Boolean) : [];
+  if (palabras.length) {
+    const encontrados = [];
+    cats.forEach(catObj => {
+      filasVenta(catObj).forEach(f => {
+        if (!filaVendible(catObj, f, hayV)) return;
+        const lblNorm = norm(f.label);
+        const lblSubNorm = norm(`${f.label} ${f.sub || ""}`);
+        const textoBusq = norm(`${f.label} ${f.sub || ""} ${catObj.cat} ${f.it?.name || ""}`);
+        if (!palabras.every(w => textoBusq.includes(w))) return;
+        const score = lblNorm.startsWith(qBusq) ? 0
+          : lblNorm.includes(qBusq) ? 1
+          : palabras.every(w => lblSubNorm.includes(w)) ? 2 : 3;
+        encontrados.push({ catObj, f, score });
+      });
+    });
+    encontrados.sort((a, b) => a.score - b.score);
+    return `${elegirHTML}
+      <div class="venBusqMeta"><span>${encontrados.length} resultado${encontrados.length === 1 ? "" : "s"}</span><span>Toca o pulsa Enter para agregar</span></div>
+      ${encontrados.length ? `<div class="vprods">${encontrados.map(x => tarjetaProd(x.catObj, x.f, true)).join("")}</div>` : `<p class="empty">No encontré "${esc(ventaQ)}".</p>`}`;
   }
+  if (!c) {
+    return `${elegirHTML}<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`;
+  }
+  return `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
+    ${elegirHTML}
+    <div class="vprods">${fsCat.map(f => tarjetaProd(c, f, false)).join("")}</div>`;
+}
+function actualizarBusqVender() {
+  const cont = $("#venCatalogo");
+  if (!cont) return;
+  const hayV = existencias();
+  const cats = catsVenta(hayV), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
+  cont.innerHTML = venCatalogoHTML(cats, c, hayV);
+  const clr = $("#venBuscarLimpiar");
+  if (clr) clr.hidden = !ventaQ;
+  const ref = $("#venRefHoy");
+  if (ref) ref.hidden = !!ventaQ.trim();
+}
+function pVender() {
+  if (venta.paso === "listo") return vListo();
+  if (venta.paso === "cobrar") return vCobrar();
+  const hayV = existencias();
+  const cats = catsVenta(hayV), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
   const hoyF = ahoraCaracas().fecha;
-  const ventasHoy = !c && !ventaQ ? pedidosDe(hoyF).filter(p => p.origen === "mostrador") : [];
-  const abonosHoy = !c && !ventaQ && typeof deudasAbonosDe === "function" ? deudasAbonosDe(hoyF) : [];
+  const ventasHoy = !c ? pedidosDe(hoyF).filter(p => p.origen === "mostrador") : [];
+  const abonosHoy = !c && typeof deudasAbonosDe === "function" ? deudasAbonosDe(hoyF) : [];
   const movsHoy = [
     ...ventasHoy.map(p => ({ t: p.creado || 0, html: ventaMostradorCard(p) })),
     ...abonosHoy.map(r => ({ t: r.a.t || 0, html: abonoDeudaMostradorCard(r) })),
   ].sort((a, b) => b.t - a.t);
-  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" style="margin-top:6px"><summary class="icoTxt">${icono("recibo")} <span>Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de fiado` : ""})</span></summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
+  const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" id="venRefHoy" style="margin-top:6px"${ventaQ.trim() ? " hidden" : ""}><summary class="icoTxt">${icono("recibo")} <span>Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de fiado` : ""})</span></summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
   return `<div class="vender">
-    <section class="vizq">${izq}</section>
+    <section class="vizq">
+      <div class="venBusqBox">
+        <span class="venBusqIco">${icono("lupa")}</span>
+        <input type="search" id="venBuscar" value="${esc(ventaQ)}" placeholder="Buscar producto rápido (ej. queso, coca, café)…" aria-label="Buscar producto" autocomplete="off" enterkeyhint="search">
+        <button type="button" class="venBusqClear" id="venBuscarLimpiar" data-v="limpiarBusq" aria-label="Limpiar búsqueda"${ventaQ ? "" : " hidden"}>×</button>
+      </div>
+      <div id="venCatalogo">${venCatalogoHTML(cats, c, hayV)}</div>
+    </section>
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
   </div>
   ${ventasRefHTML}
-  ${venta.items.length && (c || ventaQ) ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} producto(s)</span><button class="btn brand big" data-v="cobrar">Cobrar</button></div>` : ""}`;
+  ${venta.items.length ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} producto(s)</span><button class="btn brand big" data-v="cobrar">Cobrar</button></div>` : ""}`;
 }
 function abonoDeudaMostradorCard({ d, a }) {
   const det = [a.forma, a.banco ? `(${a.banco})` : "", a.ref || "", a.telefono ? `· ${a.telefono}` : "", a.nota || ""].filter(Boolean).join(" ");
@@ -2336,8 +2388,15 @@ $("#main").addEventListener("click", e => {
   const a = b.dataset.v, k = +b.dataset.k;
   const cats = catsVenta();
   const c = cats.find(x => x.cat === (b.dataset.c || venta.cat)) || null;
-  if (a === "cat") { venta.cat = b.dataset.c; venta.elegir = null; window.scrollTo(0, 0); }
-  if (a === "volver") { venta.cat = null; venta.elegir = null; }
+  if (a === "limpiarBusq") {
+    ventaQ = "";
+    const nb = $("#venBuscar");
+    if (nb) { nb.value = ""; nb.focus(); }
+    actualizarBusqVender();
+    return;
+  }
+  if (a === "cat") { ventaQ = ""; venta.cat = b.dataset.c; venta.elegir = null; window.scrollTo(0, 0); }
+  if (a === "volver") { ventaQ = ""; venta.cat = null; venta.elegir = null; }
   if (a === "prod" && c) {
     const ii = +b.dataset.ii, fi = +b.dataset.fi, it = c.items[ii], f = it.flavors && it.flavors.length ? it.flavors[fi] : null;
     const op = opcionesVenta(it, f);
@@ -2434,8 +2493,8 @@ $("#main").addEventListener("click", e => {
 $("#main").addEventListener("input", e => {
   const el = e.target; if (tab !== "vender") return;
   if (el.id === "venBuscar") {
-    ventaQ = el.value; const pos = el.selectionStart; pintar();
-    const nb = $("#venBuscar"); if (nb) { nb.focus(); if (pos != null) nb.setSelectionRange(pos, pos); }
+    ventaQ = el.value;
+    actualizarBusqVender();
     return;
   }
   if (el.dataset.vuelto) {
@@ -2451,6 +2510,33 @@ $("#main").addEventListener("input", e => {
   else if (f === "telefono") { x.telefono = el.value.replace(/\D/g, "").slice(0, 11); if (el.value !== x.telefono) el.value = x.telefono; }
   else x[f] = el.value;
   guardarVenta(); refrescarCobro();
+});
+$("#main").addEventListener("keydown", e => {
+  const el = e.target; if (tab !== "vender" || el.id !== "venBuscar") return;
+  if (e.key === "Escape") {
+    if (!ventaQ && !el.value) return;
+    e.preventDefault();
+    ventaQ = ""; el.value = "";
+    actualizarBusqVender();
+    return;
+  }
+  if (e.key === "Enter" && ventaQ.trim()) {
+    const primero = $("#venCatalogo button[data-v='prod']:not(:disabled)");
+    if (primero) { e.preventDefault(); primero.click(); }
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (tab !== "vender" || venta.paso !== "agregar") return;
+  const tg = e.target && e.target.tagName;
+  if (tg === "INPUT" || tg === "TEXTAREA" || tg === "SELECT" || (e.target && e.target.isContentEditable)) return;
+  const modalAbierto = ["#actModal", "#visor", "#qrPagoVelo", "#camPagoVelo", "#camPagoFallback", "#compraExitosa", "#pickVelo"].some(sel => {
+    const n = $(sel);
+    return n && !n.hidden;
+  });
+  if (modalAbierto) return;
+  const nb = $("#venBuscar");
+  if (nb) { e.preventDefault(); nb.focus(); nb.select(); }
 });
 $("#main").addEventListener("change", e => {
   const el = e.target;
@@ -4498,7 +4584,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v123";
+const APP_VERSION = "v124";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -5660,6 +5746,7 @@ const AYUDA = {
   "v:addop": "Suma esta opción a la factura.",
   "v:cancelar": "Cierra las opciones sin sumar nada.",
   "v:volver": "Vuelve a la lista de categorías.",
+  "v:limpiarBusq": "Borra la búsqueda para volver a ver las categorías.",
   "v:mas": "Uno más de este producto.", "v:menos": "Uno menos de este producto.",
   "v:vaciar": "Borra todo lo de la factura para empezar de nuevo.",
   "v:cobrar": "Pasa a cobrar: eliges cómo paga el cliente.",
