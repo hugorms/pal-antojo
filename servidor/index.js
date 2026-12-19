@@ -1644,6 +1644,39 @@ function migrarFrapes1500y2000V116(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarGatorade2UsdV121(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v121_gatorade_2usd.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const beb = cats.find(c => c && c.id === "bebidas");
+        if (beb && Array.isArray(beb.items)) {
+          const it = beb.items.find(x => x && (x.id === "gatorade" || String(x.name || "").toLowerCase().includes("gatorade")));
+          if (it && typeof it === "object") {
+            it.price = 2;
+            delete it.priceBs;
+            fs.writeFileSync(menuFile, JSON.stringify(cats));
+            stockCache.ts = 0;
+            console.log("Menú live (menu.json) actualizado: Gatorade 500 ml a $2,00.");
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarGatorade2UsdV121 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1664,6 +1697,7 @@ async function arrancar() {
   migrarFrapesLaminaV41();
   migrarSepararFrapesV115();
   migrarFrapes1500y2000V116();
+  migrarGatorade2UsdV121();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1701,4 +1735,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121 };
