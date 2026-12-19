@@ -42,10 +42,23 @@ create table if not exists public.administradores (
 create table if not exists public.personal (
   email text primary key,
   nombre text,
-  rol text not null default 'caja' check (rol in ('caja', 'encargado', 'admin')),
+  rol text not null default 'caja' check (rol in ('caja', 'encargado', 'admin', 'inventario')),
   activo boolean not null default true,
   clave_cambiada_en timestamptz
 );
+
+do $$
+declare c record;
+begin
+  for c in
+    select conname from pg_constraint
+    where conrelid = 'public.personal'::regclass and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%rol%'
+  loop
+    execute format('alter table public.personal drop constraint %I', c.conname);
+  end loop;
+  alter table public.personal add constraint personal_rol_check check (rol in ('caja', 'encargado', 'admin', 'inventario'));
+end $$;
 
 create table if not exists public.registros (
   id text primary key check (id ~ '^[A-Za-z0-9:_.-]{1,80}$'),
@@ -223,6 +236,7 @@ language sql immutable set search_path = '' as $$
   select case
     when p_rol = 'admin' then true
     when p_rol = 'encargado' then true
+    when p_rol = 'inventario' then p_id = 'inv' or p_id like 'mov:%' or (p_id <> 'personal' and p_id not like 'per:%' and p_id not like 'gf:%' and p_id not like 'dia:%' and p_id not like 'deu:%')
     when p_rol = 'caja' then p_id <> 'personal' and p_id not like 'per:%' and p_id not like 'gf:%' and p_id <> 'inv' and p_id not like 'mov:%' and p_id not like 'dia:%'
     else false
   end;
@@ -233,6 +247,7 @@ language sql immutable set search_path = '' as $$
   select case
     when p_rol = 'admin' then true
     when p_rol = 'encargado' then true
+    when p_rol = 'inventario' then p_id = 'inv' or p_id like 'mov:%'
     when p_rol = 'caja' then p_id <> 'personal' and p_id not like 'per:%' and p_id not like 'gf:%' and p_id <> 'inv' and p_id not like 'mov:%' and p_id not like 'dia:%'
     else false
   end;
@@ -254,6 +269,29 @@ begin
     end if;
     if not public.rol_puede_editar_registro(v_rol, rid) then
       invalidos := invalidos || to_jsonb(rid); continue;
+    end if;
+    if v_rol = 'inventario' and rid like 'mov:%' then
+      select * into v from public.registros where id = rid for update;
+      if found then
+        if coalesce((v.datos->>'porConfirmar')::boolean, false) = false then
+          invalidos := invalidos || to_jsonb(rid); continue;
+        end if;
+        if coalesce((d->>'anulado')::boolean, false) = false then
+          d := jsonb_set(d, '{porConfirmar}', 'true'::jsonb, true);
+        end if;
+        if v.datos = d then continue; end if;
+        if coalesce((d->>'rev')::numeric, 0) > coalesce((v.datos->>'rev')::numeric, 0) then
+          update public.registros set datos = d where id = rid;
+        else
+          rechazados := rechazados || jsonb_build_object('id', v.id, 'datos', v.datos, 'actualizado', v.actualizado);
+        end if;
+        continue;
+      end if;
+      if coalesce((d->>'anulado')::boolean, false) = false then
+        d := jsonb_set(d, '{porConfirmar}', 'true'::jsonb, true);
+      end if;
+      insert into public.registros (id, datos) values (rid, d) on conflict (id) do nothing;
+      continue;
     end if;
     insert into public.registros (id, datos) values (rid, d) on conflict (id) do nothing;
     if found then continue; end if;
@@ -370,7 +408,7 @@ begin
   if not public.es_admin() then raise exception 'Solo Administración puede gestionar usuarios.' using errcode = '42501'; end if;
   if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Escribe un correo válido.'; end if;
   if v_nombre = '' then v_nombre := split_part(v_email, '@', 1); end if;
-  if v_rol not in ('caja', 'encargado', 'admin') then raise exception 'Rol inválido.'; end if;
+  if v_rol not in ('caja', 'encargado', 'admin', 'inventario') then raise exception 'Rol inválido.'; end if;
   if v_email = yo and (v_rol <> 'admin' or not v_activo) then
     raise exception 'No puedes quitarte el rol de Administración ni desactivarte a ti mismo.';
   end if;

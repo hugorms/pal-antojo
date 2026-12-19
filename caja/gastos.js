@@ -234,7 +234,7 @@ function gfCostoInsumoMapa() {
   const m = {};
   if (typeof movs === "undefined" || !movs) return m;
   Object.values(movs).forEach(x => {
-    if (!x || x.anulado || x.tipo !== "entrada") return;
+    if (!x || x.anulado || x.porConfirmar || x.tipo !== "entrada") return;
     const c = num(x.c), usd = num(x.usd);
     if (!(c > 0 && usd > 0)) return;
     const prev = m[x.ins];

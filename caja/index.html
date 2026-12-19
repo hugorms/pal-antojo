@@ -851,10 +851,11 @@ const TABS = [
 ];
 const ROLES = {
   caja: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "delivery", "ajustes"]),
+  inventario: new Set(["inventario", "reportes", "ajustes"]),
   encargado: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "ajustes"]),
   admin: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "menu", "pantallas", "ajustes"]),
 };
-const ROL_ETIQUETAS = { caja: "Facturar / Caja", encargado: "Encargado", admin: "Administración" };
+const ROL_ETIQUETAS = { caja: "Facturar / Caja", inventario: "Inventario y Compras", encargado: "Encargado", admin: "Administración" };
 let rolState = LS.get("pa.rol", null);
 function rolActual() {
   const ses = LS.get("pa.admin.ses", null);
@@ -864,9 +865,11 @@ function rolActual() {
 }
 const esAdmin = () => rolActual() === "admin";
 const esEncargadoOAdmin = () => rolActual() === "encargado" || rolActual() === "admin";
+const esSoloInventario = () => rolActual() === "inventario";
 const tabPermitida = k => (ROLES[rolActual()] || ROLES.caja).has(k);
 const tabsVisibles = () => TABS.filter(([k]) => tabPermitida(k));
 const rolPuedeEditarId = (rol, id) => (rol === "admin" || rol === "encargado") ? true
+  : rol === "inventario" ? (id === "inv" || id.startsWith("mov:"))
   : (id !== "personal" && !id.startsWith("per:") && !id.startsWith("gf:") && id !== "inv" && !id.startsWith("mov:") && !id.startsWith("dia:"));
 
 let rolCargando = false, rolVerificado = false;
@@ -999,12 +1002,18 @@ function actualizarNavMovil(conteos) {
   const mostrarEditor = !!borrador && !(window.PA_RECIBIR && PA_RECIBIR.estaPausado());
   const chatAbierto = Boolean(tab === "nuevo" && !mostrarEditor && waOk && !(PA_WA.enManual && PA_WA.enManual()) && PA_WA.chatAbierto && PA_WA.chatAbierto());
   const mov = typeof matchMedia === "function" && matchMedia("(max-width: 899px)").matches;
-  const items = [
-    ["nuevo", waOk ? "WhatsApp" : "Recibir", "recibir", "ok"],
-    ["cocina", "Pedidos", "cocina", ""],
-    ["delivery", "Delivery", "delivery", "red"],
-    ["vender", "Vender", "vender", ""],
-  ].filter(([k]) => tabPermitida(k));
+  const items = (esSoloInventario()
+    ? [
+        ["inventario", "Inventario", "inventario", "red"],
+        ["reportes", "Reportes", "reportes", ""],
+        ["ajustes", "Ajustes", "ajustes", ""],
+      ]
+    : [
+        ["nuevo", waOk ? "WhatsApp" : "Recibir", "recibir", "ok"],
+        ["cocina", "Pedidos", "cocina", ""],
+        ["delivery", "Delivery", "delivery", "red"],
+        ["vender", "Vender", "vender", ""],
+      ]).filter(([k]) => tabPermitida(k));
   const mostrar = Boolean(mov && !chatAbierto && tab !== "menu" && items.length);
   if (!mostrar) {
     nav.hidden = true;
@@ -1026,7 +1035,7 @@ function pintarTabs() {
     cocina: lista.filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo")).length,
     banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && !x.revisado).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").filter(r => !r.a.revisado).length : 0),
     deudas: typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0,
-    inventario: esEncargadoOAdmin() && typeof invAlertas === "function" ? invAlertas().total : 0,
+    inventario: tabPermitida("inventario") && typeof invAlertas === "function" ? (invAlertas().total + (esEncargadoOAdmin() && typeof invPendientesConfirmar === "function" ? invPendientesConfirmar().length : 0)) : 0,
     personal: typeof gfAlertasCount === "function" ? gfAlertasCount() : 0,
     delivery: dlvPendientes(),
     ajustes: nuevaVersion ? 1 : 0 };
@@ -1136,8 +1145,12 @@ $("#velo").addEventListener("click", () => abrirLado(false));
 // ---------- Tasa BCV: se toma sola del dólar oficial; si la escriben a mano, queda la de ellos hasta tocar "Usar BCV" ----------
 const TASA_API = "https://ve.dolarapi.com/v1/dolares/oficial";
 let avisoInvOculto = "", avisoInvNotifFirma = null;
+function invPendientesConfirmar() {
+  if (typeof movs === "undefined" || !movs) return [];
+  return Object.values(movs).filter(m => m && !m.anulado && m.porConfirmar).sort((a, b) => (b.t || 0) - (a.t || 0));
+}
 function invAlertas() {
-  if (!esEncargadoOAdmin() || typeof inv === "undefined" || !inv || !Array.isArray(inv.insumos)) {
+  if (!tabPermitida("inventario") || typeof inv === "undefined" || !inv || !Array.isArray(inv.insumos)) {
     return { neg: [], bajos: [], total: 0, firma: "", hay: {} };
   }
   const hay = existencias();
@@ -1149,7 +1162,7 @@ function invAlertas() {
 function pintarAvisoInv(notificarSiNuevo) {
   const bar = $("#avisoInv"), txt = $("#avisoInvTxt");
   if (!bar || !txt) return;
-  if (!esEncargadoOAdmin()) { bar.hidden = true; return; }
+  if (!tabPermitida("inventario")) { bar.hidden = true; return; }
   const al = invAlertas();
   if (avisoInvNotifFirma === null) {
     avisoInvNotifFirma = al.firma;
@@ -1172,12 +1185,16 @@ function pintarAvisoInv(notificarSiNuevo) {
   } else if (!al.neg.length) {
     avisoInvNotifFirma = "";
   }
-  const mostrar = al.neg.length > 0 && al.firma !== avisoInvOculto && tab !== "inventario";
-  bar.hidden = !mostrar;
-  if (mostrar) {
+  const pendInv = esEncargadoOAdmin() ? invPendientesConfirmar() : [];
+  const mostrarNeg = al.neg.length > 0 && al.firma !== avisoInvOculto && tab !== "inventario";
+  const mostrarPend = !mostrarNeg && pendInv.length > 0 && tab !== "inventario";
+  bar.hidden = !(mostrarNeg || mostrarPend);
+  if (mostrarNeg) {
     const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
     const texto = `Stock en negativo (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
     txt.innerHTML = `${icono("alerta")}<span>${esc(texto)}</span>`;
+  } else if (mostrarPend) {
+    txt.innerHTML = `${icono("reloj")}<span>Hay ${pendInv.length} movimiento(s) de Inventario esperando tu confirmación.</span>`;
   }
 }
 function pintarAvisoTasa() {
@@ -2876,6 +2893,27 @@ function pReportes() {
   const pct = v => (Math.min(100, (v / tope) * 100)).toFixed(1) + "%";
   const cab = `<div class="chips seg">${RANGOS.map(([k, n]) => `<button data-rep="${k}"${k === repRango ? ` aria-pressed="true"` : ""}>${n}</button>`).join("")}</div>`;
 
+  // Modo restringido para rol Inventario y Compras: solo productos y cantidades vendidas (sin montos ni dinero)
+  if (esSoloInventario()) {
+    const topCant = Object.values(prods).sort((a, b) => b.q - a.q || a.n.localeCompare(b.n, "es"));
+    if (!nPed) return cab + `<p class="empty">No hay productos vendidos en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}.</p>`;
+    return cab + `<div class="kpis">
+      <div class="kpi main"><small>Pedidos</small><b>${nPed}</b></div>
+      <div class="kpi"><small>Unidades vendidas</small><b>${topTotQ}</b></div>
+      <div class="kpi"><small>Productos distintos</small><b>${topCant.length}</b></div>
+    </div>
+    ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
+    <section class="card">
+      <div class="oh"><h3>Lo más vendido (${topCant.length})</h3><span class="meta">Solo cantidades</span></div>
+      <div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th></tr></thead><tbody>
+      ${topCant.map(x => {
+        const detList = Object.entries(x.dets || {}).sort((a, b) => b[1] - a[1]).map(([d, q]) => `${esc(d)} ×${q}`).join(" · ");
+        return `<tr><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n"><b>${x.q}</b></td></tr>`;
+      }).join("")}</tbody>
+      <tfoot><tr><td><b>Total (${topCant.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td></tr></tfoot></table></div>
+      <p class="hint">Todos los productos vendidos en el período (solo cantidades para planificar compras).</p></section>`;
+  }
+
   const termHTML = `<section class="card gfTerm">
     <div class="oh"><h3>Termómetro de Meta Diaria <span class="meta">(conectado a Gastos y Nómina)</span></h3>
       ${tabPermitida("personal") ? `<button type="button" class="btn ghost" data-a="irGastos">Gastos y Nómina ↗</button>` : ""}</div>
@@ -3545,7 +3583,7 @@ const cuentaEnInventario = p => !(p.devuelto && !p.merma);
 function existencias() {
   const hay = {}, desde = {}, ins = Array.isArray(inv.insumos) ? inv.insumos : [];
   ins.forEach(x => { hay[x.id] = 0; });
-  const lista = Object.values(movs).filter(m => m && !m.anulado && hay[m.ins] !== undefined).sort((a, b) => a.t - b.t);
+  const lista = Object.values(movs).filter(m => m && !m.anulado && !m.porConfirmar && hay[m.ins] !== undefined).sort((a, b) => a.t - b.t);
   // Lo vendido antes del primer movimiento de un ingrediente no se descuenta (todavía no se llevaba)
   ins.forEach(x => { const m = lista.find(m => m.ins === x.id); desde[x.id] = m ? m.t - 1 : Infinity; });
   lista.forEach(m => { if (m.tipo === "conteo") { hay[m.ins] = num(m.c); desde[m.ins] = m.t; } });
@@ -3773,7 +3811,8 @@ function confirmarFactura() {
   const red2 = n => Math.round(n * 100) / 100;
   const validas = fac.lineas.filter(l => num(l.c) > 0 && (insumoDe(l.ins) || String(l.nombre || "").trim()));
   const facId = uid() + uid();
-  const gid = pagoInfo.totalMon > 0 && fac.enCierre !== false ? "inv_" + facId : "";
+  const soloInv = esSoloInventario();
+  const gid = !soloInv && pagoInfo.totalMon > 0 && fac.enCierre !== false ? "inv_" + facId : "";
   const nuevos = [], sumados = [], t = ahoraReal().getTime(), foto = fac.foto ? `${ah.fecha}/${uid()}${uid()}.jpg` : "";
   fac.lineas.forEach((l, i) => {
     if (!(num(l.c) > 0)) return;
@@ -3797,6 +3836,7 @@ function confirmarFactura() {
     }
     const costoLineaMon = num(l.costo) > 0 ? num(l.costo) : (validas.length === 1 && num(fac.montoTotal) > 0 ? num(fac.montoTotal) : 0);
     const m = { id: uid() + uid(), ins: x.id, tipo: "entrada", c, t: t + i, nota: "Factura" + (fac.prov.trim() ? " " + fac.prov.trim() : ""), quien: cfg.equipo || "", rev: 1 };
+    if (soloInv) m.porConfirmar = true;
     if (costoLineaMon > 0) {
       m.mon = fac.mon;
       m.pago = fac.pago;
@@ -3835,12 +3875,13 @@ function confirmarFactura() {
   if (foto) fotosDB.poner(foto, fac.foto).then(subirFotos).catch(() => toast("No se pudo guardar la foto en este equipo."));
   LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
   const totalTxt = pagoInfo.totalMon > 0 ? (fac.mon === "Bs" ? fbs(pagoInfo.totalMon) : fmt(pagoInfo.totalMon)) : "";
-  fac = { prov: "", mon: "$", pago: "Efectivo", montoTotal: "", enCierre: true, lineas: [lineaVacia()], hecho: { nuevos, sumados, foto, enCierre: enCierreOk, cierreAviso, totalTxt } }; guardarFac();
+  fac = { prov: "", mon: "$", pago: "Efectivo", montoTotal: "", enCierre: true, lineas: [lineaVacia()], hecho: { nuevos, sumados, foto, enCierre: enCierreOk, cierreAviso, totalTxt, porConfirmar: soloInv } }; guardarFac();
 }
 function compraHTML() {
   if (fac.hecho) {
-    const { nuevos, sumados, enCierre, cierreAviso, totalTxt } = fac.hecho;
-    return `<section class="card"><h3>Listo, se sumó la factura</h3>
+    const { nuevos, sumados, enCierre, cierreAviso, totalTxt, porConfirmar } = fac.hecho;
+    return `<section class="card"><h3>${porConfirmar ? "Factura enviada para confirmación" : "Listo, se sumó la factura"}</h3>
+      ${porConfirmar ? `<p class="msg w">⏳ Quedó pendiente hasta que el <b>Encargado</b> confirme exactamente cuánto recibió. Al confirmar se suma al stock.</p>` : ""}
       ${nuevos.length ? `<p><b>Ingredientes nuevos:</b> ${nuevos.map(esc).join(", ")}</p>` : ""}
       <div>${sumados.map(x => `<div class="mov"><div>${esc(x.n)}${x.costo ? `<br><span class="meta">Costo: ${esc(x.costo)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
       ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Costo total: <b>${esc(totalTxt)}</b>${enCierre ? " · Anotado en Cierre de hoy como <b>Compra mercancía</b>." : ""}</p>` : ""}
@@ -3851,14 +3892,15 @@ function compraHTML() {
   }
   const pagoInfo = facTotalPago();
   const totalTxt = pagoInfo.totalMon > 0 ? (fac.mon === "Bs" ? fbs(pagoInfo.totalMon) : fmt(pagoInfo.totalMon)) : "";
+  const puedeCierre = tabPermitida("cierre");
   if (fac.revisar) {
     const r = resumenFac();
-    return `<section class="card" id="facRev"><h3>Revisa antes de sumar</h3>
+    return `<section class="card" id="facRev"><h3>Revisa antes de ${puedeCierre ? "sumar" : "enviar"}</h3>
       <p class="hint">Factura${fac.prov.trim() ? " de " + esc(fac.prov.trim()) : ""}. Si algo está mal, toca Corregir.</p>
       ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="btn ghost" data-iv="fverfoto">Ver foto grande</button></div>` : ""}
       <div>${r.map(x => `<div class="mov"><div>${esc(x.n)}${x.nuevo ? ` <span class="meta">(ingrediente nuevo)</span>` : ""}${x.como ? `<br><span class="meta">${esc(x.como)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
-      ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Pago: <b>${esc(totalTxt)}</b> · ${esc(fac.pago)}${fac.enCierre !== false ? " · Se anotará en Cierre de hoy como <b>Compra mercancía</b>." : " · Solo inventario (no se anota en Cierre)."}</p>` : ""}
-      <div class="acts"><button class="btn brand" data-iv="fconfirmar">Está bien, sumar</button><button class="btn ghost" data-iv="fcorregir">Corregir</button></div></section>`;
+      ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Pago: <b>${esc(totalTxt)}</b> · ${esc(fac.pago)}${!puedeCierre ? " · Quedará pendiente para confirmación del Encargado." : fac.enCierre !== false ? " · Se anotará en Cierre de hoy como <b>Compra mercancía</b>." : " · Solo inventario (no se anota en Cierre)."}</p>` : (!puedeCierre ? `<p class="msg w" style="margin-top:8px">⏳ Quedará pendiente hasta que el Encargado confirme cuánto recibió.</p>` : "")}
+      <div class="acts"><button class="btn brand" data-iv="fconfirmar">${puedeCierre ? "Está bien, sumar" : "Enviar para confirmar"}</button><button class="btn ghost" data-iv="fcorregir">Corregir</button></div></section>`;
   }
   const textoIngFac = l => {
     const x = insumoDe(l.ins);
@@ -3889,8 +3931,10 @@ function compraHTML() {
         <label>Total factura (${esc(fac.mon)})<input data-fl="montoTotal" inputmode="decimal" value="${esc(pagoInfo.fuente === "lineas" ? "" : (fac.montoTotal || ""))}" placeholder="${pagoInfo.fuente === "lineas" ? esc(String(pagoInfo.sumLineas)) : "Ej. 25"}"${pagoInfo.fuente === "lineas" ? " disabled" : ""}></label>
       </div>
       <span class="meta" id="facTotInfo">${pagoInfo.fuente === "lineas" ? `Sumado de las líneas: <b>${esc(totalTxt)}</b>` : totalTxt ? `Total: <b>${esc(totalTxt)}</b>` : ""}</span>
-      <label class="chk"><input type="checkbox" data-fl="enCierre"${fac.enCierre !== false ? " checked" : ""}> Anotar también en Cierre de hoy como Compra mercancía</label>
-      <p class="hint" style="margin:0">Descuenta de tu gaveta/banco en Cierre y alimenta el costo real en Reportes, sin inflar Imprevistos.</p>
+      ${puedeCierre
+        ? `<label class="chk"><input type="checkbox" data-fl="enCierre"${fac.enCierre !== false ? " checked" : ""}> Anotar también en Cierre de hoy como Compra mercancía</label>
+           <p class="hint" style="margin:0">Descuenta de tu gaveta/banco en Cierre y alimenta el costo real en Reportes, sin inflar Imprevistos.</p>`
+        : `<p class="hint" style="margin:0">⏳ Todo lo que subas quedará pendiente hasta que el <b>Encargado</b> confirme cuánto recibió.</p>`}
     </div>
     <div class="acts"><button class="btn ghost" data-iv="flinea">+ Otra línea</button><button class="btn brand" data-iv="frevisar">Revisar y sumar</button></div></section>`;
 }
@@ -3933,12 +3977,85 @@ function invHay() {
       <p class="hint">Sin sabores ni extras. Si dos productos usan el mismo ingrediente, al vender uno bajan los dos.</p>` : `<p class="note">Todavía no hay stock anotado. Haz un conteo real de los ingredientes y aquí aparece para cuántos alcanza cada producto.</p>`}
   </section>`;
 }
+function pendientesConfirmarHTML() {
+  const pend = invPendientesConfirmar();
+  if (!pend.length) return "";
+  const tipos = { entrada: "Llegó compra", conteo: "Conteo real", merma: "Se dañó o se botó" };
+  const conf = esEncargadoOAdmin();
+  const hayCosto = pend.some(m => m.tipo === "entrada" && num(m.usd) > 0 && !m.gastoId);
+  const diaHoy = ahoraCaracas().fecha;
+  const hoyCerrado = dias[diaHoy] && dias[diaHoy].estado === "cerrado";
+  return `<section class="card" style="border-color:var(--brand)">
+    <div class="oh"><h3 class="icoTxt">${icono("reloj")}<span>Pendientes por confirmar recibido (${pend.length})</span></h3>
+      ${conf && pend.length > 1 ? `<button type="button" class="btn brand" data-iv="confTodos">✓ Confirmar todos</button>` : ""}</div>
+    <p class="hint">${conf ? "Revisa lo que cargó Compras y confirma exactamente cuánto recibiste para sumarlo al stock." : "Esperando que el Encargado confirme cuánto recibió. Al confirmar se suma al stock."}</p>
+    ${conf && hayCosto && !hoyCerrado ? `<label class="chk" style="margin-bottom:8px"><input type="checkbox" id="invConfCierre" checked> Si tiene costo, anotar también en Cierre de hoy como Compra mercancía</label>` : ""}
+    <div>${pend.map(m => {
+      const x = insumoDe(m.ins);
+      const costoTxt = num(m.usd) > 0 ? ` · ${m.mon === "Bs" && m.bs ? fbs(m.bs) : fmt(m.usd)}` : "";
+      const horaTxt = new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+      const cantTxt = `${m.tipo === "entrada" ? "+ " : ""}${cant(num(m.c))} ${x ? esc(x.u) : ""}`;
+      return `<div class="mov">
+        <div><b>${tipos[m.tipo] || m.tipo}</b> · ${x ? esc(x.n) : "?"} ${conf ? `<span class="pill w">Por confirmar</span>` : `<span class="pill w">Esperando confirmación</span>`}
+          <br><span class="meta">${horaTxt}${m.quien ? ` · cargó ${esc(m.quien)}` : ""}${esc(costoTxt)}${m.nota ? ` · ${esc(m.nota)}` : ""}</span>
+          ${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}
+          ${conf ? `<div class="acts" style="margin-top:6px">
+            <button type="button" class="btn brand" data-iv="confMov" data-k="${esc(m.id)}">✓ Confirmar</button>
+            <button type="button" class="btn ghost" data-iv="adjMov" data-k="${esc(m.id)}">✏️ Ajustar cant.</button>
+            <button type="button" class="btn link" data-iv="anular" data-k="${esc(m.id)}">× Rechazar</button>
+          </div>` : ""}
+        </div>
+        <div class="mq"><span>${cantTxt}</span>${conf ? "" : `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${esc(m.id)}">Anular</button>`}</div>
+      </div>`;
+    }).join("")}</div>
+  </section>`;
+}
+function confirmarMovimientoInv(m, nuevaCant, anotarCierre) {
+  if (!m || m.anulado || !m.porConfirmar) return false;
+  if (nuevaCant !== null && Number.isFinite(nuevaCant) && Math.abs(nuevaCant - num(m.c)) > 1e-6) {
+    m.cantReportada = num(m.c);
+    m.c = nuevaCant;
+    const tag = `Recibido ${cant(nuevaCant)} (reportado ${cant(m.cantReportada)})`;
+    m.nota = m.nota ? `${m.nota} · ${tag}` : tag;
+  }
+  m.porConfirmar = false;
+  m.confirmadoPor = cfg.equipo || "Encargado";
+  m.confirmadoT = Date.now();
+  m.t = Math.max(num(m.t), ahoraReal().getTime());
+  m.rev = (m.rev || 1) + 1;
+  if (anotarCierre && m.tipo === "entrada" && num(m.usd) > 0 && !m.gastoId) {
+    const ah = ahoraCaracas();
+    const d = diaDe(ah.fecha);
+    if (d.estado !== "cerrado") {
+      const ing = insumoDe(m.ins);
+      const gid = "inv_" + m.id;
+      const mon = m.mon === "Bs" ? "Bs" : "$";
+      const valM = mon === "Bs" && num(m.bs) > 0 ? num(m.bs) : num(m.usd);
+      d.gastos.push({
+        id: gid,
+        c: `Mercancía: ${(ing && ing.n) || "Insumo"}${m.nota ? " · " + m.nota : ""}`,
+        m: String(Math.round(valM * 100) / 100),
+        mon,
+        pago: m.pago === "Pago móvil" ? "Pago móvil" : "Efectivo",
+        cat: "mercancia",
+        tasa: m.tasa || tasaHoy() || undefined,
+      });
+      m.gastoId = gid;
+      m.gastoFecha = ah.fecha;
+      tocarDia(ah.fecha);
+    }
+  }
+  cola.push("mov:" + m.id);
+  return true;
+}
 function invMovimientos() {
   const ult = Object.values(movs).sort((a, b) => b.t - a.t).slice(0, 15);
   const tipos = { entrada: "Llegó compra", conteo: "Conteo real", merma: "Se dañó o se botó" };
   const ingAct = insumoDe(mvIns) || inv.insumos.find(x => x.n) || inv.insumos[0];
   if (ingAct) mvIns = ingAct.id;
-  return compraHTML() + `
+  const puedeCierre = tabPermitida("cierre");
+  const soloInv = esSoloInventario();
+  return pendientesConfirmarHTML() + compraHTML() + `
   <section class="card"><h3>Anotar a mano</h3>
     <div class="fields">
       <label class="ancho">Ingrediente<input type="hidden" id="mv-ins" value="${esc(mvIns)}"><button type="button" class="pickBtn" data-iv="pick" data-k="mov"><span>${ingAct ? `${esc(ingAct.n || "Sin nombre")} (${esc(ingAct.u)})` : "Elige un ingrediente"}</span></button></label>
@@ -3951,15 +4068,22 @@ function invMovimientos() {
         <label>Moneda<select id="mv-mon"><option value="$">$</option><option value="Bs">Bs</option></select></label>
         <label>Cómo se pagó<select id="mv-pago"><option value="Efectivo">Efectivo</option><option value="Pago móvil">Pago móvil</option></select></label>
       </div>
-      <label class="chk"><input type="checkbox" id="mv-cierre" checked> Anotar también en Cierre de hoy (Compra mercancía)</label>
+      ${puedeCierre ? `<label class="chk"><input type="checkbox" id="mv-cierre" checked> Anotar también en Cierre de hoy (Compra mercancía)</label>` : `<p class="hint" style="margin:0">⏳ Lo que anotes quedará pendiente hasta que el Encargado confirme cuánto recibió.</p>`}
     </div>
     <p class="hint">Conteo real: lo que hay de verdad ahora. Desde ahí se vuelve a descontar lo vendido.</p>
     <div class="acts"><button class="btn brand" data-iv="mov">Guardar</button></div>
   </section>
   <section class="card"><h3>Últimos movimientos</h3>
-    ${ult.length ? `<div>${ult.map(m => { const x = insumoDe(m.ins); const costoTxt = num(m.usd) > 0 ? ` · ${m.mon === "Bs" && m.bs ? fbs(m.bs) : fmt(m.usd)}` : ""; return `<div class="mov"${m.anulado ? ` style="opacity:.45"` : ""}>
-      <div><b>${tipos[m.tipo]}</b> · ${x ? esc(x.n) : "?"}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${esc(costoTxt)}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}</div>
-      <div class="mq"><span>${cant(num(m.c))} ${x ? esc(x.u) : ""}</span>${m.anulado ? `<span class="meta">Anulado</span>` : `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${m.id}">Anular</button>`}</div></div>`; }).join("")}</div>` : `<p class="note">Todavía no hay movimientos. Empieza con un conteo real de cada ingrediente.</p>`}
+    ${ult.length ? `<div>${ult.map(m => {
+      const x = insumoDe(m.ins);
+      const costoTxt = num(m.usd) > 0 ? ` · ${m.mon === "Bs" && m.bs ? fbs(m.bs) : fmt(m.usd)}` : "";
+      const estPill = m.anulado ? "" : m.porConfirmar ? ` <span class="pill w">⏳ Por confirmar</span>` : m.confirmadoPor ? ` <span class="pill g">✓ Conf. ${esc(m.confirmadoPor)}</span>` : "";
+      const repTxt = m.cantReportada != null ? ` · Reportado: ${cant(num(m.cantReportada))} → Recibido: ${cant(num(m.c))}` : "";
+      const puedeAnular = !m.anulado && (!soloInv || m.porConfirmar);
+      return `<div class="mov"${m.anulado ? ` style="opacity:.45"` : ""}>
+      <div><b>${tipos[m.tipo]}</b> · ${x ? esc(x.n) : "?"}${estPill}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${esc(costoTxt)}${esc(repTxt)}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}</div>
+      <div class="mq"><span>${cant(num(m.c))} ${x ? esc(x.u) : ""}</span>${m.anulado ? `<span class="meta">Anulado</span>` : puedeAnular ? `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${m.id}">Anular</button>` : ""}</div></div>`;
+    }).join("")}</div>` : `<p class="note">Todavía no hay movimientos. Empieza con un conteo real de cada ingrediente.</p>`}
   </section>`;
 }
 function invRecetas() {
@@ -4093,11 +4217,13 @@ $("#main").addEventListener("click", e => {
     const monto = tipo === "entrada" ? num($("#mv-monto")?.value) : 0;
     const mon = $("#mv-mon")?.value === "Bs" ? "Bs" : "$";
     const pago = $("#mv-pago")?.value === "Pago móvil" ? "Pago móvil" : "Efectivo";
-    const enCierre = tipo === "entrada" && monto > 0 && Boolean($("#mv-cierre")?.checked);
+    const soloInv = esSoloInventario();
+    const enCierre = !soloInv && tipo === "entrada" && monto > 0 && Boolean($("#mv-cierre")?.checked);
     const t = tasaHoy(), red2 = n => Math.round(n * 100) / 100;
     if (monto > 0 && mon === "Bs" && !t) { toast("Pon la tasa del día arriba para guardar el costo en Bs."); return; }
     const ah = ahoraCaracas();
     const m = { id: uid() + uid(), ins: insId, tipo, c, t: ahoraReal().getTime(), nota, quien: cfg.equipo || "", rev: 1 };
+    if (soloInv) m.porConfirmar = true;
     if (monto > 0) {
       m.mon = mon;
       m.pago = pago;
@@ -4106,7 +4232,9 @@ $("#main").addEventListener("click", e => {
       if (t) m.tasa = t;
     }
     let avisoCierre = "";
-    if (enCierre) {
+    if (soloInv) {
+      avisoCierre = " Enviado para confirmación del Encargado.";
+    } else if (enCierre) {
       const d = diaDe(ah.fecha);
       if (d.estado === "cerrado") {
         avisoCierre = " Día cerrado: se sumó el stock, sin anotar en Cierre.";
@@ -4147,9 +4275,42 @@ $("#main").addEventListener("click", e => {
   if (a === "fcorregir") fac.revisar = false;
   if (a === "fconfirmar") { if (!fac.revisar) return; fac.revisar = false; confirmarFactura(); }
   if (a === "flisto") fac.hecho = null;
+  if (a === "confMov") {
+    if (!esEncargadoOAdmin()) return;
+    const m = movs[k]; if (!m) return;
+    const anotarC = Boolean($("#invConfCierre") ? $("#invConfCierre").checked : true);
+    if (confirmarMovimientoInv(m, null, anotarC)) {
+      LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
+      toast("Confirmado y sumado al stock.");
+    }
+  }
+  if (a === "adjMov") {
+    if (!esEncargadoOAdmin()) return;
+    const m = movs[k]; if (!m) return;
+    const x = insumoDe(m.ins);
+    const raw = prompt(`¿Cuánto recibiste realmente de ${(x && x.n) || "este ingrediente"}${x ? " (" + x.u + ")" : ""}? (Reportado: ${cant(num(m.c))})`, String(num(m.c)));
+    if (raw === null) return;
+    const nueva = num(raw);
+    if (!(m.tipo === "conteo" ? nueva >= 0 : nueva > 0)) { toast("Pon una cantidad válida."); return; }
+    const anotarC = Boolean($("#invConfCierre") ? $("#invConfCierre").checked : true);
+    if (confirmarMovimientoInv(m, nueva, anotarC)) {
+      LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
+      toast(`Confirmado con ${cant(nueva)}${x ? " " + x.u : ""}.`);
+    }
+  }
+  if (a === "confTodos") {
+    if (!esEncargadoOAdmin()) return;
+    const pend = invPendientesConfirmar();
+    if (!pend.length || !confirm(`¿Confirmar los ${pend.length} movimiento(s) pendiente(s) con sus cantidades reportadas?`)) return;
+    const anotarC = Boolean($("#invConfCierre") ? $("#invConfCierre").checked : true);
+    let nOk = 0;
+    pend.forEach(m => { if (confirmarMovimientoInv(m, null, anotarC)) nOk++; });
+    if (nOk) { LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar(); toast(`${nOk} movimiento(s) confirmado(s).`); }
+  }
   // Anular pide el motivo, queda escrito, y deja el formulario listo para anotarlo bien
   if (a === "anular") {
     const m = movs[k]; if (!m) return;
+    if (esSoloInventario() && !m.porConfirmar) { toast("Solo el Encargado puede anular movimientos ya confirmados."); return; }
     const motivo = (prompt("¿Por qué lo anulas? Ej. puse 2000 y eran 200") || "").trim();
     if (!motivo) { toast("Para anular escribe el motivo."); return; }
     Object.assign(m, { anulado: true, motivo, anuladoPor: cfg.equipo || "", anuladoT: Date.now(), rev: (m.rev || 1) + 1 });
@@ -4337,7 +4498,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v122";
+const APP_VERSION = "v123";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -4599,7 +4760,7 @@ function pAjustes() {
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
   </section>` : "";
   const bloqueUsuarios = admin ? `<section class="card"><h3 class="icoTxt">${icono("personal")}<span>Usuarios y permisos</span></h3>
-    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Encargado</b> (+ cierre, inventario y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
+    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Inventario y Compras</b> (inventario, recetas, movimientos por confirmar y lo más vendido en cantidades), <b>Encargado</b> (+ cierre, confirmar inventario y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
     ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles y la gestión de usuarios.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
     <div class="usrLista">${(usrLista || []).map(u => {
@@ -4610,7 +4771,7 @@ function pAjustes() {
       return `<article class="usrFila">
       <header><div><b>${esc(u.nombre || u.email)}</b>${u.es_yo ? ` <span class="pill g">Tú</span>` : ""}${!u.activo ? ` <span class="pill r">Desactivado</span>` : ""}<br><span class="meta">${esc(u.email)} · ${est}</span></div>
       <select data-usr-rol="1" data-email="${esc(u.email)}"${u.es_yo ? " disabled" : ""}>
-        ${[["caja", "Facturar / Caja"], ["encargado", "Encargado"], ["admin", "Administración"]].map(([k, l]) => `<option value="${k}"${u.rol === k ? " selected" : ""}>${l}</option>`).join("")}
+        ${[["caja", "Facturar / Caja"], ["inventario", "Inventario y Compras"], ["encargado", "Encargado"], ["admin", "Administración"]].map(([k, l]) => `<option value="${k}"${u.rol === k ? " selected" : ""}>${l}</option>`).join("")}
       </select></header>
       ${u.es_yo ? "" : `<div class="acts">
         <button class="btn ghost" data-a="usrToggle" data-email="${esc(u.email)}" data-activo="${u.activo ? "1" : "0"}">${u.activo ? "Desactivar acceso" : "Activar acceso"}</button>
@@ -4621,7 +4782,7 @@ function pAjustes() {
       <div class="fields" style="margin-top:10px">
         <label class="ancho">Correo<input id="usr-email" type="email" autocomplete="off" placeholder="ej. encargado@palantojo.com"></label>
         <label>Nombre<input id="usr-nombre" autocomplete="off" placeholder="Ej. Manuel"></label>
-        <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
+        <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="inventario">Inventario y Compras</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
         ${ES_LOCAL ? `<label class="ancho">Contraseña inicial (para usuario nuevo o restablecer)<input id="usr-clave" type="text" autocomplete="off" minlength="6" placeholder="Mínimo 6 caracteres (opcional si ya tiene)"></label>` : ""}
       </div>
       <div class="acts" style="margin-top:8px"><button class="btn brand" data-a="usrGuardar">Guardar usuario</button><button class="btn ghost" data-a="usrRecargar">Actualizar lista</button></div>

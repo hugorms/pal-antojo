@@ -417,6 +417,25 @@ async function manejarAuth(req, res, url) {
   return false;
 }
 
+function sanitizarPedidoParaInventario(datos) {
+  if (!datos || typeof datos !== "object") return {};
+  return {
+    id: datos.id || "",
+    fecha: datos.fecha || "",
+    hora: datos.hora || "",
+    creado: datos.creado || 0,
+    actualizado: datos.actualizado || 0,
+    devuelto: Boolean(datos.devuelto),
+    merma: Boolean(datos.merma),
+    estado: datos.estado || "",
+    origen: datos.origen || "",
+    rev: datos.rev || 1,
+    items: Array.isArray(datos.items)
+      ? datos.items.map(i => ({ q: Number(i && i.q) || 0, n: String((i && i.n) || ""), d: String((i && i.d) || "") }))
+      : [],
+  };
+}
+
 function parseRegistrosOr(rawOr) {
   if (!rawOr) return null;
   const inner = rawOr.trim().replace(/^\(/, "").replace(/\)$/, "");
@@ -483,6 +502,13 @@ async function manejarRest(req, res, url) {
                  order by ${orderCol} ${orderDir}
                  limit $${params.length - 1} offset $${params.length}`;
       const r = await c.query(q, params);
+      if (rol === "inventario") {
+        return r.rows.map((row) => (
+          row.id === "inv" || String(row.id || "").startsWith("mov:")
+            ? row
+            : { ...row, datos: sanitizarPedidoParaInventario(row.datos) }
+        ));
+      }
       return r.rows;
     });
     return sendJson(res, 200, rows, { "Cache-Control": "no-store" });
@@ -815,9 +841,12 @@ async function manejarStorage(req, res, url) {
   if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
 
   if (req.method === "GET" && sub.startsWith("authenticated/facturas/")) {
-    const ok = await conSesionPg(user, async (c) => (await c.query("select public.es_encargado_o_admin() as ok")).rows[0]?.ok);
-    if (!ok) return sendJson(res, 403, { message: "Solo Encargado o Administración puede ver facturas." });
+    const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+    if (!["admin", "encargado", "inventario"].includes(rol)) return sendJson(res, 403, { message: "Solo Inventario, Encargado o Administración puede ver facturas." });
     const ruta = decodeURIComponent(sub.slice("authenticated/facturas/".length));
+    if (rol === "inventario" && ruta.replace(/\\/g, "/").startsWith("cierre/")) {
+      return sendJson(res, 403, { message: "No tienes permiso para ver fotos de cierre." });
+    }
     const file = safeJoin(path.join(DATA_DIR, "facturas"), ruta);
     if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       return sendJson(res, 404, { message: "Archivo no encontrado." });
@@ -833,8 +862,8 @@ async function manejarStorage(req, res, url) {
   }
 
   if (req.method === "GET" && sub.startsWith("authenticated/pagos/")) {
-    const ok = await conSesionPg(user, async (c) => (await c.query("select public.puede_entrar() as ok")).rows[0]?.ok);
-    if (!ok) return sendJson(res, 403, { message: "No tienes permiso para ver comprobantes de pago." });
+    const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+    if (!["admin", "encargado", "caja"].includes(rol)) return sendJson(res, 403, { message: "No tienes permiso para ver comprobantes de pago." });
     const ruta = decodeURIComponent(sub.slice("authenticated/pagos/".length));
     const file = safeJoin(path.join(DATA_DIR, "pagos"), ruta);
     if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -886,9 +915,12 @@ async function manejarStorage(req, res, url) {
   }
 
   if ((req.method === "POST" || req.method === "PUT") && sub.startsWith("facturas/")) {
-    const ok = await conSesionPg(user, async (c) => (await c.query("select public.es_encargado_o_admin() as ok")).rows[0]?.ok);
-    if (!ok) return sendJson(res, 403, { message: "Solo Encargado o Administración puede subir facturas." });
+    const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+    if (!["admin", "encargado", "inventario"].includes(rol)) return sendJson(res, 403, { message: "Solo Inventario, Encargado o Administración puede subir facturas." });
     const ruta = decodeURIComponent(sub.slice("facturas/".length));
+    if (rol === "inventario" && ruta.replace(/\\/g, "/").startsWith("cierre/")) {
+      return sendJson(res, 403, { message: "No tienes permiso para subir fotos de cierre." });
+    }
     const file = safeJoin(path.join(DATA_DIR, "facturas"), ruta);
     if (!file) return sendJson(res, 400, { message: "Ruta inválida." });
     const ctype = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
@@ -902,8 +934,8 @@ async function manejarStorage(req, res, url) {
   }
 
   if ((req.method === "POST" || req.method === "PUT") && sub.startsWith("pagos/")) {
-    const ok = await conSesionPg(user, async (c) => (await c.query("select public.puede_entrar() as ok")).rows[0]?.ok);
-    if (!ok) return sendJson(res, 403, { message: "No tienes permiso para subir comprobantes de pago." });
+    const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+    if (!["admin", "encargado", "caja"].includes(rol)) return sendJson(res, 403, { message: "No tienes permiso para subir comprobantes de pago." });
     const ruta = decodeURIComponent(sub.slice("pagos/".length));
     const file = safeJoin(path.join(DATA_DIR, "pagos"), ruta);
     if (!file) return sendJson(res, 400, { message: "Ruta inválida." });
@@ -1769,4 +1801,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121 };
