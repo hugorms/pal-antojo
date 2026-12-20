@@ -476,12 +476,19 @@ td.n { white-space: nowrap; }
 body:has(.dlvPanel) {background:#151410}
 main.ancho:has(.dlvPanel) {max-width:none;padding:0;display:block}
 .dlvPanel {--surface:#201e18;--bg:#151410;--line:#38342a;--fg:#f3eee0;--muted:#b8b2a2;--ok:#6fcf8a;--okbg:#1b3324;--bad:#f08a82;--badbg:#3a1e1c;--warnbg:#3a3115;color-scheme:dark;background:var(--bg);color:var(--fg);font:16px/1.45 var(--body);min-height:85vh}
-main:has(> .invMenu), main:has(> .gfMenu) {padding-top:0}
+main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .moduloMenu {display:flex;max-width:560px;margin:0 auto;padding:0 12px;border-bottom:1px solid var(--line)}
 .moduloMenu button {flex:1;min-width:0;min-height:46px;border:0;background:none;color:var(--muted);font:800 .95rem var(--body);cursor:pointer}
 .moduloMenu [aria-current="page"] {color:var(--fg);box-shadow:inset 0 -4px var(--brand)}
-.invMenu {width:100%;padding-inline:0}
-.invMenu button {flex:1 1 auto;padding-inline:4px}
+.invMenu, .repMenu {width:100%;padding-inline:0}
+.invMenu button, .repMenu button {flex:1 1 auto;padding-inline:4px}
+.repTopBar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.repTopBar .btn {padding:7px 12px;min-height:36px;font-size:.84rem}
+.repProdTools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.repProdTools input {flex:1 1 200px}
+.repUsdtRow {display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.repUsdtRow label {flex:0 1 220px;min-width:160px}
+.repUsdtRow .btn {min-height:40px;padding:7px 12px;font-size:.84rem}
 @media (max-width:400px) { .invMenu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:599px) {
   .hayTbl table { table-layout: fixed; width: 100%; font-size: .82rem; }
@@ -2911,11 +2918,16 @@ function pCocina() {
   return html;
 }
 
-// ---------- Reportes: semana, mes o 30 días, con metas dinámicas de Gastos y Nómina ----------
-let repRango = LS.get("pa.repRango", "semana");
-const RANGOS = [["semana", "Esta semana"], ["pasada", "Semana pasada"], ["mes", "Este mes"], ["mesp", "Mes pasado"], ["30", "Últimos 30 días"]];
+// ---------- Reportes: 3 sub-pestañas claras con metas dinámicas de Gastos y Nómina ----------
+const RANGOS = [["hoy", "Hoy"], ["ayer", "Ayer"], ["semana", "Esta semana"], ["pasada", "Semana pasada"], ["mes", "Este mes"], ["mesp", "Mes pasado"], ["30", "Últimos 30 días"]];
+let repRango = (() => { const r = LS.get("pa.repRango", "semana"); return RANGOS.some(x => x[0] === r) ? r : "semana"; })();
+let repVista = (() => { const v = LS.get("pa.repVista", "resumen"); return ["resumen", "dinero", "productos"].includes(v) ? v : "resumen"; })();
+let repProdQ = "";
+let repHistAutoTraido = false;
 function fechasRango(k) {
   const hoy = ahoraCaracas().fecha, d0 = new Date(hoy + "T12:00:00Z");
+  if (k === "hoy") return [hoy];
+  if (k === "ayer") return [fechaAnterior(hoy)];
   const mas = (d, n) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x; };
   let ini, fin;
   if (k === "semana" || k === "pasada") { ini = mas(d0, -((d0.getUTCDay() + 6) % 7) - (k === "pasada" ? 7 : 0)); fin = mas(ini, 6); }
@@ -3030,28 +3042,44 @@ function pReportes() {
   const topTotUsd = top.reduce((a, x) => a + x.usd, 0);
   const tope = Math.max(metas.metaGanDia || 1, metas.metaMinDia || 1, ...filas.map(r => r.c.venta), 10);
   const pct = v => (Math.min(100, (v / tope) * 100)).toFixed(1) + "%";
-  const cab = `<div class="chips seg">${RANGOS.map(([k, n]) => `<button data-rep="${k}"${k === repRango ? ` aria-pressed="true"` : ""}>${n}</button>`).join("")}</div>`;
+  const necesitaHist = ["pasada", "mes", "mesp", "30"].includes(repRango);
+  const cab = `<div class="repTopBar">
+    <div class="chips seg">${RANGOS.map(([k, n]) => `<button data-rep="${k}"${k === repRango ? ` aria-pressed="true"` : ""}>${n}</button>`).join("")}</div>
+    ${necesitaHist ? `<button type="button" class="btn ghost" data-rep-hist="1">${icono("recargar")} Traer historial</button>` : ""}
+  </div>`;
+  const filtroProdHTML = () => `<input type="search" id="repProdBuscar" value="${esc(repProdQ)}" placeholder="Buscar producto…" aria-label="Buscar producto" autocomplete="off">`;
+  const qProdNorm = norm(repProdQ);
 
   // Modo restringido para rol Inventario y Compras: solo productos y cantidades vendidas (sin montos ni dinero)
   if (esSoloInventario()) {
     const topCant = Object.values(prods).sort((a, b) => b.q - a.q || a.n.localeCompare(b.n, "es"));
     if (!nPed) return cab + `<p class="empty">No hay productos vendidos en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}.</p>`;
+    const visCount = qProdNorm ? topCant.filter(x => norm(x.n).includes(qProdNorm)).length : topCant.length;
     return cab + `<div class="kpis">
       <div class="kpi main"><small>Pedidos</small><b>${nPed}</b></div>
       <div class="kpi"><small>Unidades vendidas</small><b>${topTotQ}</b></div>
       <div class="kpi"><small>Productos distintos</small><b>${topCant.length}</b></div>
     </div>
-    ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
     <section class="card">
       <div class="oh"><h3>Lo más vendido (${topCant.length})</h3><span class="meta">Solo cantidades</span></div>
-      <div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th></tr></thead><tbody>
+      <div class="repProdTools">${filtroProdHTML()}</div>
+      <div class="tbl"><table id="repProdTbl"><thead><tr><th>Producto</th><th class="n">Cant.</th></tr></thead><tbody>
       ${topCant.map(x => {
         const detList = Object.entries(x.dets || {}).sort((a, b) => b[1] - a[1]).map(([d, q]) => `${esc(d)} ×${q}`).join(" · ");
-        return `<tr><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n"><b>${x.q}</b></td></tr>`;
-      }).join("")}</tbody>
+        const nm = norm(`${x.n} ${Object.keys(x.dets || {}).join(" ")}`);
+        const hid = qProdNorm && !nm.includes(qProdNorm) ? " hidden" : "";
+        return `<tr data-nm="${esc(nm)}"${hid}><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n"><b>${x.q}</b></td></tr>`;
+      }).join("")}
+      <tr id="repProdVacio"${visCount ? " hidden" : ""}><td colspan="2" class="note">Sin coincidencias para "${esc(repProdQ)}".</td></tr></tbody>
       <tfoot><tr><td><b>Total (${topCant.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td></tr></tfoot></table></div>
       <p class="hint">Todos los productos vendidos en el período (solo cantidades para planificar compras).</p></section>`;
   }
+
+  const menuRep = `<nav class="moduloMenu repMenu" aria-label="Secciones de Reportes">${[
+    ["resumen", "Resumen"],
+    ["dinero", "Dinero y Bancos"],
+    ["productos", "Productos"],
+  ].map(([k, n]) => `<button type="button" data-rep-vista="${k}"${repVista === k ? ` aria-current="page"` : ""}>${n}</button>`).join("")}</nav>`;
 
   const termHTML = `<section class="card gfTerm">
     <div class="oh"><h3>Termómetro de Meta Diaria <span class="meta">(conectado a Gastos y Nómina)</span></h3>
@@ -3067,7 +3095,7 @@ function pReportes() {
     </div>
   </section>`;
 
-  if (!nPed) return cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
+  if (!nPed && repVista === "resumen") return menuRep + cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
 
   const pnlHTML = pnl ? `<section class="card"><h3>Estado de Resultados del período (${pnl.diasPeriodo} d)</h3>
     <div class="tbl"><table><tbody>
@@ -3082,36 +3110,74 @@ function pReportes() {
     <div class="gfPnlTotal ${pnl.gananciaNeta >= 0 ? "pos" : "neg"}"><span>GANANCIA NETA REAL DEL PERÍODO</span><b>${pnl.gananciaNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(pnl.gananciaNeta))}</b></div>
   </section>` : "";
 
-  const saldos = saldosPorFormaPeriodo(fechas, filas);
-  const kpiForma = (icoK, tit, d, conBs) => {
-    if (conBs) {
-      const neg = d.quedaBs < -0.01;
-      return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fbs(d.quedaBs)}</b><span class="meta"><b>Ref. ${fmt(d.quedaUsd)} BCV</b></span><span class="meta">Entró ${fbs(d.entBs)}${d.salBs > 0.01 ? ` · Salió −${fbs(d.salBs)}` : ""}</span></div>`;
-    }
-    const neg = d.quedaUsd < -0.009;
-    return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fmt(d.quedaUsd)}</b><span class="meta"><b>Divisas físicas ($)</b></span><span class="meta">Entró ${fmt(d.entUsd)}${d.salUsd > 0.009 ? ` · Salió −${fmt(d.salUsd)}` : ""}</span></div>`;
-  };
-  return cab + termHTML + `<div class="kpis">
-      <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
-      <div class="kpi"><small>Promedio por día</small><b${prom < metas.metaMinDia ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Mín. ${fmt(metas.metaMinDia)} · Meta ${fmt(metas.metaGanDia)}</span></div>
-      <div class="kpi"><small>Pedidos</small><b>${nPed}</b><span class="meta">${S("enlace")} WhatsApp · ${S("mostrador")} mostrador</span></div>
-      <div class="kpi"><small>Ticket promedio</small><b>${fmt(nPed ? venta / nPed : 0)}</b></div>
-      <div class="kpi"><small>Gastos en Cierre</small><b>${fmt(gastosCierre)}</b></div>
-      <div class="kpi"><small>Queda (venta − gastos Cierre)</small><b>${fmt(venta - gastosCierre)}</b></div>
-    </div>
-    <section class="card" id="repFormasCard">
-      <div class="oh"><h3>${icono("dinero")} Dinero por forma de pago</h3><span class="meta">Entradas menos salidas del período (Cierre + Gastos y Nómina)</span></div>
-      <div class="kpis k4">
-        ${kpiForma("dinero", "Efectivo $", saldos.ef, false)}
-        ${kpiForma("movil", "Pago móvil", saldos.pm, true)}
-        ${kpiForma("tarjeta", "Punto de venta", saldos.punto, true)}
-        ${kpiForma("billetes", "Efectivo Bs", saldos.efBs, true)}
+  if (repVista === "dinero") {
+    const saldos = saldosPorFormaPeriodo(fechas, filas);
+    const kpiForma = (icoK, tit, d, conBs) => {
+      if (conBs) {
+        const neg = d.quedaBs < -0.01;
+        return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fbs(d.quedaBs)}</b><span class="meta"><b>Ref. ${fmt(d.quedaUsd)} BCV</b></span><span class="meta">Entró ${fbs(d.entBs)}${d.salBs > 0.01 ? ` · Salió −${fbs(d.salBs)}` : ""}</span></div>`;
+      }
+      const neg = d.quedaUsd < -0.009;
+      return `<div class="kpi"><small class="icoTxt">${icono(icoK)}<span>${tit}</span></small><b${neg ? ` class="low"` : ""}>Queda ${fmt(d.quedaUsd)}</b><span class="meta"><b>Divisas físicas ($)</b></span><span class="meta">Entró ${fmt(d.entUsd)}${d.salUsd > 0.009 ? ` · Salió −${fmt(d.salUsd)}` : ""}</span></div>`;
+    };
+    return menuRep + cab + `
+      <section class="card" id="repFormasCard">
+        <div class="oh"><h3>${icono("dinero")} Dinero por forma de pago</h3><span class="meta">Entradas menos salidas del período (Cierre + Gastos y Nómina)</span></div>
+        <div class="kpis k4">
+          ${kpiForma("dinero", "Efectivo $", saldos.ef, false)}
+          ${kpiForma("movil", "Pago móvil", saldos.pm, true)}
+          ${kpiForma("tarjeta", "Punto de venta", saldos.punto, true)}
+          ${kpiForma("billetes", "Efectivo Bs", saldos.efBs, true)}
+        </div>
+        <div id="repConsolRes" class="hint" style="margin:8px 0 6px;display:grid;gap:3px">${repConsolidadoHTML(saldos)}</div>
+        <div class="repUsdtRow">
+          <label>Tasa USDT (opcional, Bs/$)<input id="repTasaUsdt" inputmode="decimal" value="${esc(repTasaUsdt)}" placeholder="Ej. 1080"></label>
+          <button type="button" class="btn ghost" id="repUsdtLimpiar" data-rep-usdt-clear="1"${repTasaUsdt ? "" : " hidden"}>Limpiar</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Flujo de caja en Cierre</h3>
+        <div class="kpis k3">
+          <div class="kpi"><small>Vendido cobrado</small><b>${fmt(venta)}</b></div>
+          <div class="kpi"><small>Gastos anotados en Cierre</small><b>${fmt(gastosCierre)}</b></div>
+          <div class="kpi"><small>Flujo neto en Cierre</small><b>${fmt(venta - gastosCierre)}</b></div>
+        </div>
+        <p class="hint" style="margin:0">Este flujo solo resta los gastos anotados en Cierre. Para ver la ganancia real descontando nómina y costos fijos, abre <b>Resumen › Estado de Resultados</b>.</p>
+      </section>`;
+  }
+
+  if (repVista === "productos") {
+    if (!top.length) return menuRep + cab + `<p class="empty">No hay productos vendidos en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}.</p>`;
+    const visCount = qProdNorm ? top.filter(x => norm(`${x.n} ${Object.keys(x.dets || {}).join(" ")}`).includes(qProdNorm)).length : top.length;
+    return menuRep + cab + `<section class="card">
+      <div class="oh"><h3>Lo más vendido (${top.length})</h3>
+        <div class="chips seg" style="margin:0">
+          <button type="button" data-rep-ord="usd" aria-pressed="${repTopOrden !== "q" ? "true" : "false"}">Por $</button>
+          <button type="button" data-rep-ord="q" aria-pressed="${repTopOrden === "q" ? "true" : "false"}">Por cant.</button>
+        </div>
       </div>
-      <div id="repConsolRes" class="hint" style="margin:8px 0 6px;display:grid;gap:3px">${repConsolidadoHTML(saldos)}</div>
-      <div class="fields" style="max-width:240px"><label>Tasa USDT (opcional, Bs/$)<input id="repTasaUsdt" inputmode="decimal" value="${esc(repTasaUsdt)}" placeholder="Ej. 1080"></label></div>
-    </section>
+      <div class="repProdTools">${filtroProdHTML()}</div>
+      <div class="tbl"><table id="repProdTbl"><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
+      ${top.map(x => {
+        const detList = Object.entries(x.dets || {}).sort((a, b) => b[1] - a[1]).map(([d, q]) => `${esc(d)} ×${q}`).join(" · ");
+        const nm = norm(`${x.n} ${Object.keys(x.dets || {}).join(" ")}`);
+        const hid = qProdNorm && !nm.includes(qProdNorm) ? " hidden" : "";
+        return `<tr data-nm="${esc(nm)}"${hid}><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`;
+      }).join("")}
+      <tr id="repProdVacio"${visCount ? " hidden" : ""}><td colspan="3" class="note">Sin coincidencias para "${esc(repProdQ)}".</td></tr></tbody>
+      <tfoot><tr><td><b>Total (${top.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td><td class="n"><b>${fmt(topTotUsd)}</b></td></tr></tfoot></table></div>
+      <p class="hint">Todos los productos vendidos en el período (sin delivery).</p></section>`;
+  }
+
+  // Vista principal: Resumen y Ganancia
+  const ganNeta = pnl ? pnl.gananciaNeta : (venta - gastosCierre);
+  return menuRep + cab + termHTML + `<div class="kpis k4">
+      <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
+      <div class="kpi"><small>Ganancia neta real</small><b class="${ganNeta >= 0 ? "okTxt" : "low"}">${ganNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(ganNeta))}</b><span class="meta">Descontando fijos y mercancía</span></div>
+      <div class="kpi"><small>Promedio por día</small><b${prom < metas.metaMinDia ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Mín. ${fmt(metas.metaMinDia)} · Meta ${fmt(metas.metaGanDia)}</span></div>
+      <div class="kpi"><small>Pedidos</small><b>${nPed}</b><span class="meta">Ticket ${fmt(nPed ? venta / nPed : 0)} · ${S("enlace")} WA / ${S("mostrador")} caja</span></div>
+    </div>
     <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaronMin}/${conVenta.length} día(s) cubrieron el mínimo (${fmt(metas.metaMinDia)}) y ${llegaronGan}/${conVenta.length} llegaron a la meta con ganancia (${fmt(metas.metaGanDia)}).</p>
-    ${repRango !== "semana" ? `<div class="acts"><button class="btn ghost" data-rep-hist="1">Traer historial del mes desde la nube</button></div>` : ""}
     <div class="gfCols">
       <section class="card"><div class="oh"><h3>Venta por día</h3><span class="rleyenda"><i class="rd"></i>Día <i class="rn"></i>Noche <i class="rm"></i>Mínimo <i class="rmg"></i>Meta gan.</span></div>
         <div class="rbarras" style="--meta:${pct(metas.metaMinDia)};--metag:${pct(metas.metaGanDia)}">${filas.slice().reverse().map(r => `<div class="rfila"><span class="rf">${esc(diaCorto(r.f))}</span>
@@ -3120,32 +3186,63 @@ function pReportes() {
       </section>
       ${pnlHTML}
     </div>
-    <section class="card">
-      <div class="oh"><h3>Lo más vendido (${top.length})</h3>
-        <div class="chips seg" style="margin:0">
-          <button type="button" data-rep-ord="usd" aria-pressed="${repTopOrden !== "q" ? "true" : "false"}">Por $</button>
-          <button type="button" data-rep-ord="q" aria-pressed="${repTopOrden === "q" ? "true" : "false"}">Por cant.</button>
-        </div>
-      </div>
-      <div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">$</th></tr></thead><tbody>
-      ${top.map(x => {
-        const detList = Object.entries(x.dets || {}).sort((a, b) => b[1] - a[1]).map(([d, q]) => `${esc(d)} ×${q}`).join(" · ");
-        return `<tr><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`;
-      }).join("")}</tbody>
-      <tfoot><tr><td><b>Total (${top.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td><td class="n"><b>${fmt(topTotUsd)}</b></td></tr></tfoot></table></div>
-      <p class="hint">Todos los productos vendidos en el período (sin delivery).</p></section>`;
+    <div class="acts">
+      <button type="button" class="btn ghost" data-rep-vista="dinero">${icono("dinero")} Ver Dinero y Bancos ›</button>
+      <button type="button" class="btn ghost" data-rep-vista="productos">${icono("recibo")} Ver Productos (${top.length}) ›</button>
+    </div>`;
 }
 $("#main").addEventListener("click", async e => {
   if (e.target.closest("[data-rep-hist]")) { await traerHistorialCompleto(e.target.closest("[data-rep-hist]")); return; }
+  if (e.target.closest("[data-rep-usdt-clear]")) {
+    repTasaUsdt = "";
+    LS.set("pa.tasaUsdt", "");
+    const inp = $("#repTasaUsdt"); if (inp) inp.value = "";
+    const clr = $("#repUsdtLimpiar"); if (clr) clr.hidden = true;
+    const resEl = $("#repConsolRes");
+    if (resEl) {
+      const fechas = fechasRango(repRango);
+      const filas = fechas.map(f => ({ f, c: cuentasDia(f) }));
+      resEl.innerHTML = repConsolidadoHTML(saldosPorFormaPeriodo(fechas, filas));
+    }
+    return;
+  }
+  const bv = e.target.closest("[data-rep-vista]");
+  if (bv) { repVista = bv.dataset.repVista; LS.set("pa.repVista", repVista); pintar(); window.scrollTo(0, 0); return; }
   const bo = e.target.closest("[data-rep-ord]");
   if (bo) { repTopOrden = bo.dataset.repOrd === "q" ? "q" : "usd"; LS.set("pa.repTopOrden", repTopOrden); pintar(); return; }
   const b = e.target.closest("[data-rep]"); if (!b) return;
   repRango = b.dataset.rep; LS.set("pa.repRango", repRango); pintar();
+  if (["pasada", "mes", "mesp", "30"].includes(repRango) && !repHistAutoTraido && navigator.onLine && typeof traerHistorialCompleto === "function") {
+    repHistAutoTraido = true;
+    traerHistorialCompleto(null).catch(() => {});
+  }
 });
 $("#main").addEventListener("input", e => {
-  if (e.target.id !== "repTasaUsdt" || tab !== "reportes") return;
+  if (tab !== "reportes") return;
+  if (e.target.id === "repProdBuscar") {
+    repProdQ = e.target.value;
+    const q = norm(repProdQ);
+    const tbl = $("#repProdTbl");
+    if (tbl) {
+      let vis = 0;
+      tbl.querySelectorAll("tbody tr[data-nm]").forEach(r => {
+        const ok = !q || r.dataset.nm.includes(q);
+        r.hidden = !ok;
+        if (ok) vis++;
+      });
+      const v = $("#repProdVacio");
+      if (v) {
+        v.hidden = vis > 0;
+        const td = v.querySelector("td");
+        if (td) td.textContent = `Sin coincidencias para "${repProdQ}".`;
+      }
+    }
+    return;
+  }
+  if (e.target.id !== "repTasaUsdt") return;
   repTasaUsdt = e.target.value;
   LS.set("pa.tasaUsdt", repTasaUsdt);
+  const clr = $("#repUsdtLimpiar"); if (clr) clr.hidden = !repTasaUsdt;
   const resEl = $("#repConsolRes");
   if (resEl) {
     const fechas = fechasRango(repRango);
@@ -4681,7 +4778,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v126";
+const APP_VERSION = "v127";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -5854,6 +5951,7 @@ const AYUDA = {
   "v:confirmar": "Guarda la venta. Se activa cuando el pago cubre el total.",
   "v:nueva": "Empieza una venta nueva.",
   // Reportes
+  "rep:hoy": "Ventas de hoy.", "rep:ayer": "Ventas de ayer.",
   "rep:semana": "Ventas de lunes a hoy.", "rep:pasada": "Ventas de la semana anterior, de lunes a domingo.",
   "rep:mes": "Ventas desde el día 1 de este mes.", "rep:mesp": "Ventas de todo el mes anterior.", "rep:30": "Ventas de los últimos 30 días, hasta hoy.",
   // Inventario
