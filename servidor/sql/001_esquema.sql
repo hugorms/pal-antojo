@@ -905,3 +905,27 @@ create table if not exists public.wa_push_subs (
   actualizado timestamptz not null default now()
 );
 
+-- Conciliación automática de Pago Móvil desde correos Gmail (Google Apps Script -> Webhook VPS)
+create table if not exists public.banco_correos (
+  id bigserial primary key,
+  msg_id text not null unique,
+  banco text not null default '',
+  ref_completa text not null default '',
+  ref6 text not null default '',
+  monto_bs numeric(14,2) not null default 0,
+  telefono text not null default '',
+  fecha_correo text not null default '',
+  remitente text not null default '',
+  asunto text not null default '',
+  resumen text not null default '',
+  estado text not null default 'sin_cruzar' check (estado in ('sin_cruzar', 'verificado', 'monto_menor', 'ignorado', 'sin_datos')),
+  cruzado_tipo text not null default '',
+  cruzado_id text not null default '',
+  cruzado_pid text not null default '',
+  detalle text not null default '',
+  recibido_en timestamptz not null default now(),
+  cruzado_en timestamptz
+);
+create index if not exists banco_correos_ref6_idx on public.banco_correos (ref6, recibido_en desc);
+create index if not exists banco_correos_sin_cruzar_idx on public.banco_correos (recibido_en desc) where estado = 'sin_cruzar';
+

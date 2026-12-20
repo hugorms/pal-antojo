@@ -642,6 +642,15 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .btn.okBtn { background:#16A34A; color:#fff; border-color:#16A34A; }
 .btn.badBtn { background:#DC2626; color:#fff; border-color:#DC2626; }
 .pmCardOp { display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; }
+.baCard { margin-top:12px; display:grid; gap:10px; }
+.baToggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; border:0; background:none; color:inherit; padding:0; text-align:left; cursor:pointer; font:700 1rem var(--display); }
+.baToggle .meta { font:600 .82rem var(--font); color:var(--muted); display:block; margin-top:2px; }
+.baSteps { margin:0; padding-left:18px; display:grid; gap:5px; font-size:.88rem; line-height:1.4; }
+.baLog { display:grid; gap:6px; }
+.baRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); font-size:.85rem; }
+.baRow.ok { border-color:var(--ok); background:var(--okbg); }
+.baRow.bad { border-color:var(--bad); background:var(--badbg); }
+.baActs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 @media print { .navMovil { display: none !important; } }
 </style>
 <script src="acceso.js"></script>
@@ -2719,6 +2728,59 @@ $("#main").addEventListener("click", e => {
   if (a === "editar" || a === "devolver") { const p = pedidos[b.dataset.id]; if (p) abrirBorrador(p, a); return; }
   if (a === "imprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
   if (a === "bancoFiltro") { bancoFiltro = b.dataset.f || "todos"; pintar(); return; }
+  if (a === "bancoAutoToggle") {
+    if (!esAdmin()) return;
+    bancoAutoEst.abierto = !bancoAutoEst.abierto;
+    if (bancoAutoEst.abierto) cargarBancoAuto(false);
+    pintar();
+    return;
+  }
+  if (a === "bancoAutoRecargar") {
+    if (!esAdmin()) return;
+    cargarBancoAuto(true);
+    return;
+  }
+  if (a === "bancoAutoCopiar") {
+    if (!esAdmin()) return;
+    const txt = bancoAutoEst.data && bancoAutoEst.data.scriptCodigo;
+    if (!txt) { toast("Todavía no cargó el código. Espera un segundo."); return; }
+    copiarTextoBancoAuto(txt);
+    return;
+  }
+  if (a === "bancoAutoReintentar") {
+    if (!esAdmin()) return;
+    bancoAutoAccion("/api/banco/auto/reintentar", {}, async d => {
+      await sincronizar();
+      await cargarBancoAuto(true);
+      toast(`Listo: ${d.verificados || 0} en verde · ${d.montoMenor || 0} en rojo (de ${d.revisados || 0} sin pedido).`);
+    });
+    return;
+  }
+  if (a === "bancoAutoProbar") {
+    if (!esAdmin()) return;
+    const el = document.getElementById("bancoAutoPruebaTxt");
+    const cuerpo = el ? el.value.trim() : "";
+    bancoAutoEst.pruebaTxt = cuerpo;
+    if (!cuerpo) { toast("Pega primero el texto de un correo del banco."); return; }
+    bancoAutoAccion("/api/banco/auto/probar", { cuerpo }, d => {
+      bancoAutoEst.pruebaRes = d.resultado || null;
+      pintar();
+    });
+    return;
+  }
+  if (a === "bancoAutoRotar") {
+    if (!esAdmin()) return;
+    if (!confirm("¿Cambiar la clave secreta? Tendrás que volver a pegar el código nuevo en Google Apps Script.")) return;
+    bancoAutoAccion("/api/banco/auto/rotar", {}, d => {
+      if (bancoAutoEst.data) {
+        bancoAutoEst.data.secret = d.secret;
+        bancoAutoEst.data.scriptCodigo = d.scriptCodigo;
+      }
+      toast("Clave secreta renovada. Copia y pega el nuevo código en Google Apps Script.");
+      pintar();
+    });
+    return;
+  }
   if (a === "bancoVerif") {
     if (!esAdmin()) { toast("Solo Administración puede verificar pagos en Banco."); return; }
     let marcado = "";
@@ -3389,6 +3451,146 @@ $("#main").addEventListener("input", e => {
 
 // ---------- Banco ----------
 let bancoDiaBase = ahoraCaracas().fecha, bancoDia = bancoDiaBase, bancoFiltro = "todos";
+let bancoAutoEst = { cargando: false, ts: 0, abierto: false, data: null, err: "", pruebaTxt: "", pruebaRes: null };
+async function copiarTextoBancoAuto(txt) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      toast("Código de Google Apps Script copiado.");
+      return;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = txt; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+    toast("Código de Google Apps Script copiado.");
+  } catch (_) {
+    toast("No se pudo copiar automáticamente.");
+  }
+}
+async function cargarBancoAuto(forzar) {
+  if (!esAdmin()) return;
+  if (bancoAutoEst.cargando) return;
+  if (!forzar && bancoAutoEst.ts && Date.now() - bancoAutoEst.ts < 30000) return;
+  bancoAutoEst.cargando = true;
+  bancoAutoEst.err = "";
+  try {
+    const s = await sesionViva();
+    if (!s || !s.access_token) return;
+    const r = await fetch(`${SB_URL}/api/banco/auto/config`, {
+      headers: { authorization: "Bearer " + s.access_token },
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || !d.ok) throw new Error((d && d.message) || "No se pudo cargar la configuración.");
+    bancoAutoEst.data = d;
+    bancoAutoEst.ts = Date.now();
+  } catch (e) {
+    bancoAutoEst.err = e && e.message ? e.message : "Error de conexión.";
+    bancoAutoEst.ts = Date.now();
+  } finally {
+    bancoAutoEst.cargando = false;
+    if (tab === "banco") pintar();
+  }
+}
+async function bancoAutoAccion(ruta, payload, okCb) {
+  try {
+    const s = await sesionViva();
+    if (!s || !s.access_token) { toast("Vuelve a iniciar sesión."); return; }
+    const r = await fetch(`${SB_URL}${ruta}`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || !d.ok) throw new Error((d && d.message) || "No se pudo completar la acción.");
+    if (typeof okCb === "function") await okCb(d);
+  } catch (e) {
+    toast(e && e.message ? e.message : "Error al conectar con el servidor.");
+  }
+}
+function bancoAutoHTML() {
+  if (!esAdmin()) return "";
+  const d = bancoAutoEst.data;
+  const res = (d && d.resumen) || { verificados: 0, montoMenor: 0, sinCruzar: 0, total: 0, ultimoRecibido: null };
+  const ultTxt = res.ultimoRecibido ? new Date(res.ultimoRecibido).toLocaleString("es-VE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const badgeEst = res.ultimoRecibido
+    ? `<span class="pill g">Activo</span>`
+    : `<span class="pill w">Por conectar</span>`;
+  const badgeSin = res.sinCruzar ? ` <span class="pill w">${res.sinCruzar} sin pedido</span>` : "";
+  const head = `<button type="button" class="baToggle" data-a="bancoAutoToggle" aria-expanded="${bancoAutoEst.abierto ? "true" : "false"}">
+    <span>⚡ Verificación automática por Gmail (Gratis) ${badgeEst}${badgeSin}<span class="meta">${ultTxt ? `Último correo: ${esc(ultTxt)} · ` : ""}${res.verificados} en verde auto · ${res.montoMenor} en rojo auto (48h)</span></span>
+    <span class="pill">${bancoAutoEst.abierto ? "Ocultar ▲" : "Abrir ▼"}</span>
+  </button>`;
+  if (!bancoAutoEst.abierto) return `<section class="card baCard">${head}</section>`;
+
+  const errHTML = bancoAutoEst.err ? `<p class="msg bad">${esc(bancoAutoEst.err)}</p>` : "";
+  const cargandoHTML = !d && bancoAutoEst.cargando ? `<p class="meta">Cargando configuración…</p>` : "";
+  const recientes = (d && Array.isArray(d.recientes)) ? d.recientes : [];
+  const logHTML = recientes.length ? `<div class="baLog">${recientes.slice(0, 12).map(c => {
+    const cls = c.estado === "verificado" ? "ok" : c.estado === "monto_menor" ? "bad" : "";
+    const pill = c.estado === "verificado"
+      ? `<span class="pill g">✓ ${esc(c.cruzadoId || "Verificado")}</span>`
+      : c.estado === "monto_menor"
+        ? `<span class="pill r">✗ Monto menor</span>`
+        : c.estado === "sin_datos"
+          ? `<span class="pill">Sin datos</span>`
+          : `<span class="pill w">⏳ Sin pedido aún</span>`;
+    const hora = c.recibidoEn ? new Date(c.recibidoEn).toLocaleString("es-VE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+    return `<div class="baRow ${cls}">
+      <div><b>${esc(c.banco || "Banco")}</b> · Ref: <b>${esc(c.ref6 || "—")}</b> · ${c.montoBs ? fbs(c.montoBs) : "—"}<div class="meta">${esc(hora)}${c.telefono ? ` · ${esc(c.telefono)}` : ""}${c.detalle ? ` · ${esc(c.detalle)}` : ""}</div></div>
+      <div>${pill}</div>
+    </div>`;
+  }).join("")}</div>` : `<p class="meta">Todavía no han llegado correos del banco.</p>`;
+
+  const pr = bancoAutoEst.pruebaRes;
+  const pruebaResHTML = pr ? `<p class="msg ${pr.ignorado ? "warn" : (pr.montoBs > 0 && pr.ref6 ? "ok" : "bad")}">
+    ${pr.ignorado
+      ? `<b>Ignorado:</b> ${esc(pr.motivo || "No es un pago recibido.")}`
+      : `<b>Banco:</b> ${esc(pr.banco)} · <b>Ref6:</b> ${esc(pr.ref6 || "—")} · <b>Monto:</b> ${pr.montoBs ? fbs(pr.montoBs) : "—"} · <b>Tel:</b> ${esc(pr.telefono || "—")}${pr.estadoInicial === "sin_datos" ? " (faltan datos para cruzar)" : ""}`}
+  </p>` : "";
+
+  return `<section class="card baCard">
+    ${head}
+    ${errHTML}${cargandoHTML}
+    ${d ? `
+      <div class="kpis k3">
+        <div class="kpi"><small>Auto verificados</small><b class="okTxt">${res.verificados}</b><span class="meta">últimas 48 h</span></div>
+        <div class="kpi"><small>Auto en rojo</small><b${res.montoMenor ? ` class="low"` : ""}>${res.montoMenor}</b><span class="meta">monto menor</span></div>
+        <div class="kpi"><small>Sin pedido aún</small><b>${res.sinCruzar}</b><span class="meta">esperando venta</span></div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 6px">Últimos correos del banco</h3>
+        ${logHTML}
+        <div class="baActs" style="margin-top:8px">
+          <button type="button" class="btn ghost" data-a="bancoAutoReintentar">🔄 Reintentar cruce</button>
+          <button type="button" class="btn ghost" data-a="bancoAutoRecargar">↻ Actualizar</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px">
+        <h3 style="margin:0">Conectar tu Gmail en 4 pasos (100% gratis, sin dar tu clave)</h3>
+        <ol class="baSteps">
+          <li>Toca <b>Copiar código para Google Apps Script</b> aquí abajo.</li>
+          <li>Abre <b>script.google.com</b> con el Gmail donde te llegan los correos de BDV y Bancamiga y crea un <b>Proyecto nuevo</b>.</li>
+          <li>Borra lo que trae, pega el código y guarda (<b>Ctrl+S</b>).</li>
+          <li>Arriba elige <b>instalarActivadorCadaMinuto</b>, pulsa <b>Ejecutar</b> y acepta los permisos. Revisará cada 1 minuto.</li>
+        </ol>
+        <div class="baActs">
+          <button type="button" class="btn brand" data-a="bancoAutoCopiar">📋 Copiar código para Google Apps Script</button>
+          ${d.desdeEnv ? "" : `<button type="button" class="btn ghost" data-a="bancoAutoRotar">Cambiar clave secreta</button>`}
+        </div>
+        <p class="meta">Webhook seguro: <code>${esc(d.webhookUrl)}</code></p>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px">
+        <label><b>Probar lectura de un correo real</b> (pega aquí el texto de BDV o Bancamiga)
+          <textarea id="bancoAutoPruebaTxt" rows="3" placeholder="Ej. Has recibido un Pago Móvil BDV por Bs. 1.850,00 ref. 002491837465...">${esc(bancoAutoEst.pruebaTxt)}</textarea>
+        </label>
+        <div class="baActs"><button type="button" class="btn ghost" data-a="bancoAutoProbar">Probar lectura</button></div>
+        ${pruebaResHTML}
+      </div>
+    ` : ""}
+  </section>`;
+}
 function estadoBancoDe(x) {
   if (!x) return "";
   if (x.estadoBanco === "rechazado") return "rechazado";
@@ -3441,6 +3643,9 @@ function pBanco() {
     });
 
   const admin = esAdmin();
+  if (admin && !bancoAutoEst.cargando && (!bancoAutoEst.ts || Date.now() - bancoAutoEst.ts > 60000)) {
+    setTimeout(() => cargarBancoAuto(false), 0);
+  }
   const salidas = typeof gfSalidasPmBanco === "function" ? gfSalidasPmBanco(f, esHoy ? ayer : "") : [];
   const salidasHTML = salidas.length ? `<section class="card" style="margin-top:12px"><h3>Salidas Pago móvil (Gastos y Nómina)</h3><div class="tbl apilar"><table><thead><tr><th>Hora</th><th>Concepto</th><th>Ref. / Banco</th><th class="n">Bs</th><th class="n">$</th><th>Registró</th></tr></thead><tbody>
     ${salidas.map(s => `<tr><td data-l="Hora">${esc(h12(s.hora))}${s.ayer ? ` <span class="pill w">Ayer</span>` : ""}</td><td class="tpri">${esc(s.n)} <span class="pill">${esc(s.origen)}</span></td><td data-l="Ref. / Banco">${esc([s.ref, s.banco].filter(Boolean).join(" · ") || "—")}</td><td class="n" data-l="Bs">${s.bs ? fbs(s.bs) : "—"}</td><td class="n" data-l="$">${fmt(s.usd)}</td><td data-l="Registró">${esc(s.quien || "—")}</td></tr>`).join("")}
@@ -3517,7 +3722,7 @@ function pBanco() {
   ${kpisHTML}
   ${alertaRoja}
   ${filtrosHTML}
-  ${filtradas.length ? `<div class="pmCardList">${filtradas.map(cardHTML).join("")}</div>` : `<p class="empty">${filas.length ? "No hay pagos en este filtro." : esHoy ? "Todavía no hay pagos móviles hoy." : "No hubo pagos móviles ese día."}</p>`}${salidasHTML}`;
+  ${filtradas.length ? `<div class="pmCardList">${filtradas.map(cardHTML).join("")}</div>` : `<p class="empty">${filas.length ? "No hay pagos en este filtro." : esHoy ? "Todavía no hay pagos móviles hoy." : "No hubo pagos móviles ese día."}</p>`}${bancoAutoHTML()}${salidasHTML}`;
 }
 
 // ---------- Cierre ----------
@@ -5001,7 +5206,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v131";
+const APP_VERSION = "v132";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

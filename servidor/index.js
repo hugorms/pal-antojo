@@ -12,6 +12,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { drenarColaPush, enviarPush, VAPID_PUBLICA_DEFECTO } = require("./push");
 const { crearModuloWa } = require("./wa");
+const { crearModuloBancoAuto } = require("./banco-auto");
 
 const PORT = Number(process.env.PORT || 3000);
 const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, ".."));
@@ -88,6 +89,15 @@ const moduloWa = crearModuloWa({
   sendJson,
   safeJoin,
   MIME,
+});
+
+const moduloBancoAuto = crearModuloBancoAuto({
+  pool,
+  dataDir: DATA_DIR,
+  extraerBearer,
+  conSesionPg,
+  readJsonBody,
+  sendJson,
 });
 
 function headersSeguridad(reqPath, ext = "") {
@@ -590,6 +600,18 @@ async function manejarRest(req, res, url) {
         return esPed || (esMov && f.datos && f.datos.tipo === "merma");
       });
       if (tocaInv) revisarAlertasInventarioPush().catch(() => {});
+      const idsPmAuto = [];
+      for (const f of body.filas) {
+        const fid = String(f && f.id || "");
+        const d = f && f.datos;
+        if (!fid || !d || typeof d !== "object") continue;
+        if (fid.startsWith("deu:") && Array.isArray(d.abonos) && d.abonos.some(a => a && a.forma === "Pago móvil" && !a.anulado && !a.estadoBanco && !a.revisado)) {
+          idsPmAuto.push(fid);
+        } else if (!fid.includes(":") && fid !== "inv" && fid !== "personal" && !d.devuelto && Array.isArray(d.pagos) && d.pagos.some(x => x && x.forma === "Pago móvil" && !x.anulado && !x.estadoBanco && !x.revisado)) {
+          idsPmAuto.push(fid);
+        }
+      }
+      if (idsPmAuto.length) moduloBancoAuto.cruzarRegistrosGuardados(idsPmAuto).catch(() => {});
     }
     if (DELIVERY_PUSH_RPCS.has(fnName)) {
       drenarColaPush(pool).catch(() => {});
@@ -1070,6 +1092,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (await manejarAuth(req, res, url)) return;
     if (await moduloWa.manejarWa(req, res, url)) return;
+    if (await moduloBancoAuto.manejarBancoAuto(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
     if (await manejarStorage(req, res, url)) return;
     if (url.pathname === "/caja/pal-antojo-ios.mobileconfig" && (req.method === "GET" || req.method === "HEAD")) {
@@ -1905,4 +1928,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129 };
