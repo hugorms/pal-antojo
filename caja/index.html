@@ -3554,12 +3554,14 @@ function pCierre() {
       ? `Abierta a las <b>${esc(h12(d.abrir?.hora || ""))}</b>${d.abrir?.por ? ` por <b>${esc(d.abrir.por)}</b>` : ""}${d.reabierto?.hora ? ` · Reabierta ${esc(h12(d.reabierto.hora))}` : ""}`
       : "Abre el día al iniciar con el fondo en gaveta, o cierra directamente al terminar la jornada.";
   const estActs = cerrado
-    ? `<button type="button" class="btn ghost" data-a="reabrirDia">${icono("candadoAbierto")} Abrir día</button>
+    ? `<button type="button" class="btn ghost" data-a="reabrirDia">${icono("candadoAbierto")} Reabrir día</button>
        <button type="button" class="btn ghost" data-a="imprimirCierre">${icono("impresora")} Imprimir cierre</button>
        <button type="button" class="btn brand" data-a="copiarCierre">${icono("copiar")} Copiar resumen</button>`
     : abierto
-      ? `<button type="button" class="btn ghost" data-a="copiarCierre">${icono("copiar")} Copiar resumen</button>`
-      : `<button type="button" class="btn brand" data-a="abrirDia">${icono("candadoAbierto")} Abrir día</button>`;
+      ? `<button type="button" class="btn brand" data-a="cerrarDia">${icono("candado")} Cerrar día</button>
+         <button type="button" class="btn ghost" data-a="copiarCierre">${icono("copiar")} Copiar resumen</button>`
+      : `<button type="button" class="btn brand" data-a="abrirDia">${icono("candadoAbierto")} Abrir día</button>
+         <button type="button" class="btn ghost" data-a="cerrarDia">${icono("candado")} Cerrar día</button>`;
 
   const cfgEv = {
     punto: {
@@ -3656,7 +3658,7 @@ function pCierre() {
             }).join("")}
           </tbody></table></div>`
         : `<p class="note">Sin gastos anotados.</p>`}
-      <p class="hint">Día cerrado. Toca "Abrir día" arriba si necesitas editar cuadre, fotos o gastos.</p>
+      <p class="hint">Día cerrado. Toca "Reabrir día" arriba si necesitas editar cuadre, fotos o gastos.</p>
     </section>`;
     return `${topDiaBar}
   <section class="card" id="cierreEstadoCard">
@@ -4778,7 +4780,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v127";
+const APP_VERSION = "v128";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
