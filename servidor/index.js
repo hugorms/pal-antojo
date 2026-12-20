@@ -1946,6 +1946,40 @@ function migrarQuesilloLaminaLimpiaV135(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarEmpanadasSinDominoV135(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v135_emp_sin_domino_tv.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const emp = p.laminas.find(l => l && (l.id === "base-emp" || String(l.url || "").endsWith("1_Empanadas.png")));
+            if (emp) emp.titulo = "Empanadas (1.500 Bs · 15 sabores)";
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migEmpanadasSinDominoV135 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: Empanadas sin Dominó (15 sabores).");
+      }
+    } catch (e) {
+      console.warn("[migrarEmpanadasSinDominoV135 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1972,6 +2006,7 @@ async function arrancar() {
   migrarCafe4V129();
   migrarQuesilloLaminaV134();
   migrarQuesilloLaminaLimpiaV135();
+  migrarEmpanadasSinDominoV135();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2009,4 +2044,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135 };
