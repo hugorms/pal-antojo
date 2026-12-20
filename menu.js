@@ -78,11 +78,10 @@ const MENU_BASE = [
   {"id":"gatorade","name":"Gatorade 500 ml","desc":"Frutos Tropicales · 500 ml bien frío","price":2.3,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","fotoUrl":"/fotos/cafe.jpg","turnos":["dia","noche"], "items": [
-  {"id":"c-negrito","name":"Negrito o guayoyo","flavors":["Negrito","Guayoyo"],"sizes":[["4 oz",0.8],["8 oz",1.3]]},
   {"id":"c-marron","name":"Marrón","sizes":[["4 oz",1.1],["8 oz",1.6]]},
-  {"id":"c-marronc","name":"Marrón claro","sizes":[["4 oz",1.1],["8 oz",1.8]]},
-  {"id":"c-leche","name":"Café con leche o capuchino","flavors":["Café con leche","Capuchino"],"sizes":[["4 oz",1.3],["8 oz",2.1]]},
-  {"id":"c-moka","name":"Moka o Café Pa'l Antojo","flavors":["Moka","Café Pa'l Antojo"],"sizes":[["4 oz",1.6],["8 oz",2.3]]}
+  {"id":"c-leche","name":"Café con leche","sizes":[["4 oz",1.3],["8 oz",2.1]]},
+  {"id":"c-capuchino","name":"Capuchino","sizes":[["4 oz",1.3],["8 oz",2.1]]},
+  {"id":"c-moka","name":"Moka","sizes":[["4 oz",1.6],["8 oz",2.3]]}
  ]},
  {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","fotoUrl":"/fotos/cafe-frio-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"cf-frio","name":"Café frío clásico","desc":"12 oz · Nescafé, leche fría y hielo en cubos","price":2.5,"fotoUrl":"/fotos/cafe-frio/cf-frio.jpg"},

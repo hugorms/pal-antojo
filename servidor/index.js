@@ -1795,6 +1795,55 @@ function migrarQuesilloV125(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarCafe4V129(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v129_cafe4.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const cafe = cats.find(c => c && c.id === "cafe");
+        if (cafe && typeof cafe === "object") {
+          cafe.items = [
+            { id: "c-marron", name: "Marrón", sizes: [["4 oz", 1.1], ["8 oz", 1.6]] },
+            { id: "c-leche", name: "Café con leche", sizes: [["4 oz", 1.3], ["8 oz", 2.1]] },
+            { id: "c-capuchino", name: "Capuchino", sizes: [["4 oz", 1.3], ["8 oz", 2.1]] },
+            { id: "c-moka", name: "Moka", sizes: [["4 oz", 1.6], ["8 oz", 2.3]] },
+          ];
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Café caliente con 4 cafés.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarCafe4V129 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const pantFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(pantFile)) {
+    try {
+      const p = JSON.parse(fs.readFileSync(pantFile, "utf8"));
+      if (p && typeof p === "object") {
+        p.recarga = (Number(p.recarga) || 0) + 1;
+        p.actualizado = Date.now();
+        fs.writeFileSync(pantFile, JSON.stringify(p));
+        console.log("pantalla.json recarga incrementada para lámina de 4 cafés.");
+      }
+    } catch (e) {
+      console.warn("[migrarCafe4V129 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1818,6 +1867,7 @@ async function arrancar() {
   migrarGatorade2UsdV121();
   migrarGatorade23UsdV121();
   migrarQuesilloV125();
+  migrarCafe4V129();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1855,4 +1905,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129 };
