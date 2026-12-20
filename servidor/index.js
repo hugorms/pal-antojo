@@ -1867,6 +1867,58 @@ function migrarCafe4V129(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarQuesilloLaminaV134(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v134_quesillo_tv.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          const esQuesillo = l => l && (l.id === "base-quesillo" || String(l.url || "").endsWith("4c_Quesillo.png"));
+          const esFrape = l => l && (l.id === "base-frape" || String(l.url || "").endsWith("3c_Frapes.png"));
+          const esCaf = l => l && (l.id === "base-caf" || String(l.url || "").endsWith("5_Cafe_Calientes.png"));
+          cfg.pantallas.forEach((p) => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const prev = p.laminas.find(esQuesillo);
+            const qObj = {
+              ...(prev || {}),
+              id: "base-quesillo",
+              titulo: "Quesillo casero ($2,20)",
+              url: "./laminas/4c_Quesillo.png",
+              activa: true,
+              mostrarTitulo: Boolean(prev && prev.mostrarTitulo),
+              segundos: Number(prev && prev.segundos) || 0,
+            };
+            const baseList = p.laminas.filter(l => !esQuesillo(l));
+            const idxFrape = baseList.findIndex(esFrape);
+            const idxCaf = baseList.findIndex(esCaf);
+            if (idxFrape >= 0) baseList.splice(idxFrape + 1, 0, qObj);
+            else if (idxCaf >= 0) baseList.splice(idxCaf, 0, qObj);
+            else baseList.push(qObj);
+            p.laminas = baseList;
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migQuesilloLaminaV134 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: lámina Quesillo casero activada.");
+      }
+    } catch (e) {
+      console.warn("[migrarQuesilloLaminaV134 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1891,6 +1943,7 @@ async function arrancar() {
   migrarGatorade23UsdV121();
   migrarQuesilloV125();
   migrarCafe4V129();
+  migrarQuesilloLaminaV134();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1928,4 +1981,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134 };
