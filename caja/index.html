@@ -1794,11 +1794,19 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
   try {
     const s = await sesionViva();
     if (!s || !s.access_token) throw new Error("Inicia sesión para leer el comprobante.");
-    const r = await fetch(`${SB_URL}/api/wa/ocr`, {
-      method: "POST",
-      headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
-      body: JSON.stringify({ base64: dataUrl, mime: "image/jpeg", esperadoBs: num(x.monto) }),
-    });
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+    let r;
+    try {
+      r = await fetch(`${SB_URL}/api/wa/ocr`, {
+        method: "POST",
+        headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+        body: JSON.stringify({ base64: dataUrl, mime: "image/jpeg", esperadoBs: num(x.monto), sinCache: Boolean(forzar) }),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const d = await r.json().catch(() => null);
     if (!r.ok || !d?.ok) throw new Error((d && d.message) || "No se pudo leer el comprobante.");
     const target = venta.pagos.find(p => p.foto === ruta) || venta.pagos[k];
@@ -1828,9 +1836,13 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     if (tab === "vender" && venta.paso === "cobrar") pintar();
     toast(llenados.length ? `Capture guardado · ${llenados.join(" · ")}` : "Capture guardado. Termina de llenar los datos manualmente.");
   } catch (err) {
-    ventaFotoOcr.set(ruta, { cargando: false, error: err?.message || "No se pudo leer el capture." });
+    const esTimeout = err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")));
+    const msgErr = esTimeout
+      ? "Tardó demasiado en leer. Llena los datos manualmente o pulsa Releer."
+      : (err?.message || "No se pudo leer el capture.");
+    ventaFotoOcr.set(ruta, { cargando: false, error: msgErr });
     if (tab === "vender" && venta.paso === "cobrar") pintar();
-    toast("Capture guardado. Completa los datos manualmente.");
+    toast(esTimeout ? "Lectura lenta cancelada. Completa los datos manualmente." : "Capture guardado. Completa los datos manualmente.");
   }
 }
 const apkVersionActual = () => {
@@ -2055,17 +2067,16 @@ async function abrirCamaraLive(opts) {
         const zCrop = !zoomHw && zoom > 1 ? zoom : 1;
         const sw = vw / zCrop, sh = vh / zCrop;
         const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
-        const escMax = Math.min(2200 / Math.max(sw, sh), zCrop > 1 ? 1.8 : 1);
+        const maxLado = Number(opts.maxLado) || 1400;
+        const calidad = Number(opts.calidad) || 0.80;
+        const escMax = Math.min(maxLado / Math.max(sw, sh), zCrop > 1 ? 1.8 : 1);
         const cv = document.createElement("canvas");
         cv.width = Math.max(1, Math.round(sw * escMax));
         cv.height = Math.max(1, Math.round(sh * escMax));
         cv.getContext("2d").drawImage(vid, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
-        const dataUrl = cv.toDataURL("image/jpeg", 0.90);
-        let blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.90));
-        if (!blob) blob = dataUrlABlob(dataUrl);
-        const file = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
+        const dataUrl = cv.toDataURL("image/jpeg", calidad);
         cerrar();
-        if (typeof opts.onFoto === "function") await opts.onFoto(file, dataUrl);
+        if (typeof opts.onFoto === "function") await opts.onFoto(null, dataUrl);
       } catch (_) {
         btn.disabled = false;
         toast("No se pudo capturar la foto. Intenta de nuevo.");
@@ -2079,6 +2090,8 @@ function abrirCamaraPagoVenta(k) {
     titulo: "Foto del comprobante",
     tituloIco: "camara",
     guia: "Enfoca el comprobante · usa la lupa si está lejos",
+    maxLado: 1280,
+    calidad: 0.78,
     onFoto: (file, dataUrl) => procesarFotoPagoVenta(k, file, dataUrl),
     onGaleria: () => {
       const gal = document.querySelector(`input[data-vpfoto="${k}"]`);
@@ -2088,9 +2101,9 @@ function abrirCamaraPagoVenta(k) {
 }
 async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
   const x = venta.pagos[k];
-  if (!x || !esArchivoImagen(file)) return;
+  if (!x || (!dataUrlDirecto && !esArchivoImagen(file))) return;
   try {
-    const dataUrl = dataUrlDirecto || await achicarFoto(file, 2200, 0.90);
+    const dataUrl = dataUrlDirecto || await achicarFoto(file, 1280, 0.78);
     const ruta = `pagos/${ahoraCaracas().fecha}/${uid()}.jpg`;
     const cur = venta.pagos[k];
     if (!cur || cur.forma !== "Pago móvil") return;
@@ -2105,8 +2118,7 @@ async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
     cur.foto = ruta;
     guardarVenta();
     if (tab === "vender" && venta.paso === "cobrar") pintar();
-    subirFotos();
-    await ejecutarOcrPagoVenta(k, ruta, dataUrl, true);
+    ejecutarOcrPagoVenta(k, ruta, dataUrl, false).finally(() => { subirFotos(); });
   } catch (_) {
     toast("No se pudo guardar esa imagen.");
   }
@@ -2151,7 +2163,7 @@ function vCobrar() {
         const srcPrev = fotoSrcSegura(ventaFotoPreview.get(x.foto) || "");
         const ocr = ventaFotoOcr.get(x.foto);
         let ocrEstadoHTML = `<span class="meta icoTxt">${icono("camara")}<span>Comprobante guardado.</span></span>`;
-        if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("lupa")}<span>Leyendo comprobante…</span></span>`;
+        if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("lupa")}<span>Leyendo comprobante… (puedes escribir los datos si deseas)</span></span>`;
         else if (ocr?.error) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("camara")}<span>Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span></span>`;
         else if (ocr?.datos) {
           const cmp = ocr.comparacion;
@@ -3819,7 +3831,7 @@ function hidratarFotoCierre(ruta) {
 }
 async function procesarFotoCierre(tipo, file, dataUrlDirecto) {
   const meta = CIERRE_FOTOS.find(x => x.k === tipo);
-  if (!meta || !esArchivoImagen(file)) return;
+  if (!meta || (!dataUrlDirecto && !esArchivoImagen(file))) return;
   const f = diaSel, d = diaDe(f);
   if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para cambiar la foto."); return; }
   try {
@@ -5172,7 +5184,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v132";
+const APP_VERSION = "v133";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

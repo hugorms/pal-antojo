@@ -301,11 +301,12 @@ function compararPagoConPedido(datos, esperadoBs) {
   return { estado, esperadoBs: esp, montoBs: elegido, diferenciaBs: dif };
 }
 
-function execBin(bin, args, timeout = 15000) {
+function execBin(bin, args, timeout = 9000, extraEnv = null) {
   return new Promise((resolve, reject) => {
     execFile(bin, args, {
       timeout,
       maxBuffer: 2 * 1024 * 1024,
+      env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
     }, (err, stdout, stderr) => {
       if (err) {
         err.stderr = stderr;
@@ -316,7 +317,7 @@ function execBin(bin, args, timeout = 15000) {
   });
 }
 
-async function execMagick(args, timeout = 10000) {
+async function execMagick(args, timeout = 5000) {
   try {
     return await execBin("magick", args, timeout);
   } catch (err) {
@@ -327,18 +328,23 @@ async function execMagick(args, timeout = 10000) {
   }
 }
 
-function ejecutarTesseract(imgPath, lang, psm) {
-  return execBin("tesseract", [imgPath, "stdout", "-l", lang, "--psm", String(psm)], 15000);
+function ejecutarTesseract(imgPath, lang, psm, timeout = 6500) {
+  return execBin(
+    "tesseract",
+    [imgPath, "stdout", "-l", lang, "--oem", "1", "--psm", String(psm)],
+    timeout,
+    { OMP_THREAD_LIMIT: "2" }
+  );
 }
 
-async function leerTesseract(imgPath, psm) {
+async function leerTesseract(imgPath, psm, timeout = 6500) {
   try {
-    return await ejecutarTesseract(imgPath, "spa+eng", psm);
+    return await ejecutarTesseract(imgPath, "spa", psm, timeout);
   } catch (err) {
     if (err && err.code === "ENOENT") {
       throw Object.assign(new Error("OCR no disponible en este servidor (falta tesseract-ocr)."), { status: 503 });
     }
-    return await ejecutarTesseract(imgPath, "eng", psm);
+    return await ejecutarTesseract(imgPath, "eng", psm, timeout);
   }
 }
 
@@ -352,16 +358,24 @@ function mezclarDatos(base, extra) {
   if (!base.telefono && extra.telefono) base.telefono = extra.telefono;
 }
 
-const faltanCamposOcr = d => !d.ref || !d.montoBs || !d.telefono || !d.banco;
+const faltanDatosClave = d => !d.ref || !d.montoBs;
 
-async function correrOcrEnArchivo(imgPath) {
+async function correrOcrEnArchivo(imgPath, opts = {}) {
+  const t0 = Date.now();
+  const maxMs = Math.max(3000, Number(opts.maxMs) || 9000);
+  const deadline = t0 + maxMs;
+  const tiempoRestante = () => deadline - Date.now();
+
   const imgFrame0 = `${imgPath}[0]`;
   let tmpDir = "";
   let modoOscuro = false;
   let magickOk = true;
   try {
-    // Mide brillo solo en el centro (evita que mostrador/mesa oscura invierta falsamente un teléfono claro)
-    const meanRaw = await execMagick([imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "50%x50%+0+0", "+repage", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"], 5000);
+    // Mide brillo sobre miniatura 128x128 (muy rápido, evita procesar píxeles innecesarios)
+    const meanRaw = await execMagick(
+      [imgFrame0, "-auto-orient", "-thumbnail", "128x128", "-gravity", "Center", "-crop", "50%x50%+0+0", "+repage", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"],
+      2500
+    );
     const mean = parseFloat(String(meanRaw || "").trim());
     modoOscuro = Number.isFinite(mean) && mean < 0.42;
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pa-ocr-"));
@@ -380,54 +394,52 @@ async function correrOcrEnArchivo(imgPath) {
 
   try {
     if (magickOk && tmpDir) {
-      // Pasada 1: imagen completa orientada y nítida (soporta capturas o fotos cerca)
-      const pStd = path.join(tmpDir, "std.png");
+      // Pasada 1 (rápida): PGM sin compresión PNG, tope 1280px sin agrandar, Tesseract spa + oem 1
+      const pStd = path.join(tmpDir, "std.pgm");
       try {
-        const a1 = [imgFrame0, "-auto-orient", "-colorspace", "Gray", "-resize", "2200x2200<"];
+        const a1 = [imgFrame0, "-auto-orient", "-resize", "1280x1280>", "-colorspace", "Gray"];
         if (modoOscuro) a1.push("-negate");
-        a1.push("-contrast-stretch", "1%x1%", "-unsharp", "0x1.2+1.0+0.02", pStd);
-        await execMagick(a1, 10000);
-        if (fs.existsSync(pStd)) absorber(await leerTesseract(pStd, 6));
+        a1.push("-contrast-stretch", "1%x1%", pStd);
+        await execMagick(a1, Math.min(4000, Math.max(1500, tiempoRestante())));
+        if (fs.existsSync(pStd) && tiempoRestante() > 1000) {
+          absorber(await leerTesseract(pStd, 6, Math.min(6000, Math.max(1500, tiempoRestante()))));
+        }
       } catch (err) { if (err && err.status === 503) throw err; }
 
-      // Pasada 2: zoom al centro (70%x78%) para fotos tomadas desde más lejos
-      if (faltanCamposOcr(datos)) {
-        const pCrop = path.join(tmpDir, "crop.png");
+      // Salida temprana: si ya se obtuvieron referencia y monto en Bs, terminar de inmediato
+      if (!faltanDatosClave(datos)) {
+        return { ok: true, texto, datos, motor: "tesseract", ms: Date.now() - t0 };
+      }
+
+      // Pasada 2: zoom al centro (74%x82%) solo si falta ref o montoBs y queda presupuesto de tiempo
+      if (faltanDatosClave(datos) && tiempoRestante() > 2600) {
+        const pCrop = path.join(tmpDir, "crop.pgm");
         try {
-          const a2 = [imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "70%x78%+0+0", "+repage", "-colorspace", "Gray", "-resize", "2400x2400"];
+          const a2 = [imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "74%x82%+0+0", "+repage", "-resize", "1280x1280>", "-colorspace", "Gray"];
           if (modoOscuro) a2.push("-negate");
-          a2.push("-contrast-stretch", "1.5%x1.5%", "-unsharp", "0x1.5+1.2+0.02", pCrop);
-          await execMagick(a2, 10000);
-          if (fs.existsSync(pCrop)) {
-            absorber(await leerTesseract(pCrop, 6));
-            if (faltanCamposOcr(datos)) absorber(await leerTesseract(pCrop, 11).catch(() => ""));
-          }
-        } catch (err) { if (err && err.status === 503) throw err; }
-      }
-
-      // Pasada 3: enderezado (-deskew) y umbral local adaptativo (-lat) para brillos o ángulo inclinado
-      if (!datos.ref || !datos.montoBs || !datos.telefono) {
-        const pAdapt = path.join(tmpDir, "adapt.png");
-        try {
-          const a3 = [imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "76%x84%+0+0", "+repage", "-colorspace", "Gray", "-resize", "2200x2200", "-deskew", "40%"];
-          if (modoOscuro) a3.push("-negate");
-          a3.push("-lat", "25x25+8%", pAdapt);
-          await execMagick(a3, 10000);
-          if (fs.existsSync(pAdapt)) {
-            absorber(await leerTesseract(pAdapt, 6));
-            if (!datos.ref || !datos.telefono) absorber(await leerTesseract(pAdapt, 11).catch(() => ""));
+          a2.push("-contrast-stretch", "2%x2%", "-sharpen", "0x1", pCrop);
+          await execMagick(a2, Math.min(3500, Math.max(1500, tiempoRestante())));
+          if (fs.existsSync(pCrop) && tiempoRestante() > 1200) {
+            absorber(await leerTesseract(pCrop, 6, Math.min(5000, Math.max(1500, tiempoRestante()))));
+            if (faltanDatosClave(datos) && tiempoRestante() > 2200) {
+              absorber(await leerTesseract(pCrop, 11, Math.min(4500, Math.max(1500, tiempoRestante()))).catch(() => ""));
+            }
           }
         } catch (err) { if (err && err.status === 503) throw err; }
       }
     }
 
-    // Pasada 4 (respaldo directo): si aún falta ref o monto, leer archivo original directo
-    if (!datos.ref || !datos.montoBs) {
-      absorber(await leerTesseract(imgPath, 6));
-      if (!datos.ref || !datos.montoBs) absorber(await leerTesseract(imgPath, 11).catch(() => ""));
+    // Pasada 3 (respaldo directo si falló ImageMagick o todavía falta ref/montoBs y queda tiempo)
+    if (faltanDatosClave(datos) && (!magickOk || tiempoRestante() > 2200)) {
+      const psmRespaldo = magickOk ? 11 : 6;
+      const to = Math.min(4500, Math.max(1800, tiempoRestante()));
+      absorber(await leerTesseract(imgPath, psmRespaldo, to).catch(err => {
+        if (err && err.status === 503) throw err;
+        return "";
+      }));
     }
 
-    return { ok: true, texto, datos, motor: "tesseract" };
+    return { ok: true, texto, datos, motor: "tesseract", ms: Date.now() - t0 };
   } finally {
     if (tmpDir) {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
@@ -437,6 +449,7 @@ async function correrOcrEnArchivo(imgPath) {
 
 function crearModuloOcr(waDir) {
   const cache = new Map();
+  const cacheB64 = new Map();
 
   function rutaSeguraWa(nombre) {
     const base = path.basename(String(nombre || ""));
@@ -453,7 +466,7 @@ function crearModuloOcr(waDir) {
     }
     if (cache.has(mediaPath)) {
       const hit = cache.get(mediaPath);
-      return { ok: true, texto: hit.texto, datos: { ...hit.datos }, motor: hit.motor };
+      return { ok: true, texto: hit.texto, datos: { ...hit.datos }, motor: hit.motor, ms: 0 };
     }
     const res = await correrOcrEnArchivo(abs);
     if (cache.size >= 150) {
@@ -461,10 +474,10 @@ function crearModuloOcr(waDir) {
       cache.delete(firstKey);
     }
     cache.set(mediaPath, res);
-    return { ok: true, texto: res.texto, datos: { ...res.datos }, motor: res.motor };
+    return { ok: true, texto: res.texto, datos: { ...res.datos }, motor: res.motor, ms: res.ms };
   }
 
-  async function leerImagenBase64(base64, mime) {
+  async function leerImagenBase64(base64, mime, opts = {}) {
     let cleanMime = String(mime || "").trim().toLowerCase();
     let rawB64 = String(base64 || "").trim();
     const m = rawB64.match(/^data:([^;]+);base64,(.+)$/i);
@@ -478,10 +491,23 @@ function crearModuloOcr(waDir) {
     if (buf.length < MIN_OCR_BYTES || buf.length > MAX_OCR_BYTES) {
       throw Object.assign(new Error("La imagen debe pesar entre 100 bytes y 5 MB."), { status: 400 });
     }
+    const hash = crypto.createHash("sha256").update(buf).digest("hex");
+    if (!opts.sinCache && cacheB64.has(hash)) {
+      const hit = cacheB64.get(hash);
+      cacheB64.delete(hash);
+      cacheB64.set(hash, hit);
+      return { ok: true, texto: hit.texto, datos: { ...hit.datos }, motor: hit.motor, ms: 0 };
+    }
     const tmpFile = path.join(os.tmpdir(), `pa-ocr-${Date.now()}-${crypto.randomBytes(5).toString("hex")}${ext}`);
     fs.writeFileSync(tmpFile, buf);
     try {
-      return await correrOcrEnArchivo(tmpFile);
+      const res = await correrOcrEnArchivo(tmpFile);
+      if (cacheB64.size >= 60) {
+        const firstKey = cacheB64.keys().next().value;
+        cacheB64.delete(firstKey);
+      }
+      cacheB64.set(hash, res);
+      return { ok: true, texto: res.texto, datos: { ...res.datos }, motor: res.motor, ms: res.ms };
     } finally {
       try { fs.unlinkSync(tmpFile); } catch (_) {}
     }
@@ -490,4 +516,4 @@ function crearModuloOcr(waDir) {
   return { leerImagenArchivo, leerImagenBase64 };
 }
 
-module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr, limpiarDigitosOcr };
+module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr, limpiarDigitosOcr, correrOcrEnArchivo };

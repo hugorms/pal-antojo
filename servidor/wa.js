@@ -833,7 +833,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       if (body.mediaPath) {
         resOcr = await ocrMod.leerImagenArchivo(String(body.mediaPath));
       } else if (body.base64) {
-        resOcr = await ocrMod.leerImagenBase64(body.base64, body.mime);
+        resOcr = await ocrMod.leerImagenBase64(body.base64, body.mime, { sinCache: Boolean(body.sinCache) });
       } else {
         return sendJson(res, 400, { message: "Falta la imagen a analizar." });
       }
@@ -845,6 +845,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         datos: resOcr.datos,
         comparacion,
         motor: resOcr.motor,
+        ms: resOcr.ms || 0,
       });
     }
 
