@@ -243,6 +243,13 @@ main > *, .pila, .vizq, .vfac, label, .dlvPanel, .dlvContenido { min-width: 0; }
 .ln { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
 .ln .nm { min-width: 0; overflow-wrap: anywhere; }
 .ln .nm small { color: var(--muted); display: block; }
+.vPagosDet { display: grid; gap: 5px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.vPagoLn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; }
+.vPagoLn.salida { color: var(--bad); }
+.vPagoDet { min-width: 0; overflow-wrap: anywhere; }
+.vPagoDet small { color: var(--muted); font-weight: 600; margin-left: 4px; }
+.vPagoAmt { font-weight: 800; text-align: right; white-space: nowrap; }
+.vPagoAmt small { color: var(--muted); font-weight: 700; margin-left: 4px; }
 .tot { display: flex; justify-content: space-between; font: 700 1.05rem var(--display); border-top: 1px dashed var(--line); padding-top: 6px; font-variant-numeric: tabular-nums; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .btn { border: 0; background: var(--fg); color: var(--surface); border-radius: 10px; padding: 10px 14px; font: 800 .9rem var(--body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -1643,6 +1650,44 @@ function abonoDeudaMostradorCard({ d, a }) {
     ${det ? `<p class="note">${esc(det)}</p>` : ""}
   </article>`;
 }
+function pagoMontoTxt(x) {
+  const esSalida = x.forma === "Vuelto" || x.forma === "Devolución" || num(x.usd) < 0;
+  const sig = esSalida ? "−" : "";
+  const absUsd = Math.abs(num(x.usd));
+  const absBs = Math.abs(num(x.bs));
+  const fm = (x.forma === "Vuelto" || x.forma === "Devolución") ? (x.medio || "") : x.forma;
+  if (fm === "Efectivo $" || fm === "Fiado" || !(absBs > 0.01)) {
+    return { pri: sig + fmt(absUsd), sec: "", esSalida };
+  }
+  return { pri: sig + fbs(absBs), sec: fmt(absUsd), esSalida };
+}
+function pagosDesgloseHTML(p, opts = {}) {
+  const lista = vivos(p);
+  if (!lista.length) return "";
+  const mostrarPorCobrar = Boolean(opts.mostrarPorCobrar);
+  const mostrarEstadoBanco = Boolean(opts.mostrarEstadoBanco);
+  return `<div class="vPagosDet">${lista.map(x => {
+    const m = pagoMontoTxt(x);
+    let tit = x.forma;
+    if (x.forma === "Vuelto" || x.forma === "Devolución") tit = `${x.forma}${x.medio ? ` (${x.medio})` : ""}`;
+    else if (x.forma === "Fiado" && x.deudor) tit = `Fiado (${x.deudor})`;
+    else if (x.banco) tit = `${x.forma} (${x.banco})`;
+    const meta = [
+      x.ref ? `ref. ${esc(x.ref)}` : "",
+      x.telefono ? esc(x.telefono) : "",
+      mostrarPorCobrar && !x.cobrado && x.forma !== "Fiado" ? "por cobrar" : "",
+    ].filter(Boolean).join(" · ");
+    let pmTag = "";
+    if (mostrarEstadoBanco && x.forma === "Pago móvil" && x.cobrado && typeof estadoBancoDe === "function") {
+      const eb = estadoBancoDe(x);
+      pmTag = eb === "rechazado" ? ` <span class="pill r">✗ PM en rojo</span>` : eb === "verificado" ? ` <span class="pill g">✓ PM verificado</span>` : "";
+    }
+    return `<div class="vPagoLn${m.esSalida ? " salida" : ""}">
+      <span class="vPagoDet"><b>${esc(tit)}</b>${meta ? `<small>${meta}</small>` : ""}${pmTag}</span>
+      <span class="vPagoAmt">${m.pri}${m.sec ? `<small>(${m.sec})</small>` : ""}</span>
+    </div>`;
+  }).join("")}</div>`;
+}
 function ventaMostradorCard(p) {
   const tot = p.items.reduce((a, i) => a + i.q * i.p, 0);
   const estDeuda = typeof deudaEstadoPedido === "function" ? deudaEstadoPedido(p.id) : null;
@@ -1652,12 +1697,11 @@ function ventaMostradorCard(p) {
     : estDeuda === "pagada" ? `<span class="pill g">Fiado pagado</span>`
     : hayFiado ? `<span class="pill w">Fiado</span>`
     : `<span class="pill">Mostrador</span>`;
-  const pagos = vivos(p).map(x => `${esc(x.forma)}${x.deudor ? ` (${esc(x.deudor)})` : ""}${x.banco ? ` (${esc(x.banco)})` : ""}${x.ref ? ` ${esc(x.ref)}` : ""}${x.telefono ? ` · ${esc(x.telefono)}` : ""}`).join(" · ");
   return `<article class="card">
     <div class="oh"><span class="id">${esc(p.id)}</span>${estado}</div>
     <div class="oh"><span class="meta">${p.cliente ? `<b>${esc(p.cliente)}</b> · ` : ""}${esc(h12(p.hora))} · ${esc(p.por || "")}</span><b>${fmt(tot)}</b></div>
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}</div>
-    ${pagos ? `<p class="note">${pagos}</p>` : ""}
+    ${pagosDesgloseHTML(p, { mostrarEstadoBanco: true })}
     <div class="acts">${vivos(p).filter(x => x.foto).map(x => `<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(x.foto)}">${icono("camara")} Comprobante</button>`).join("")}${p.estado === "devuelto" ? "" : `<button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button><button class="btn link" data-a="devolver" data-id="${esc(p.id)}">Cancelar y devolver</button>`}</div>
   </article>`;
 }
@@ -2419,7 +2463,10 @@ function confirmarVenta() {
     ...(fiadoDeudor ? { cliente: fiadoDeudor } : {}),
     estado: "entregado", impreso: false, rev: 1, actualizado: Date.now(),
   });
-  const formas = p.pagos.filter(x => x.forma !== "Vuelto").map(x => x.forma === "Fiado" ? `Fiado · ${x.deudor}` : x.banco ? `${x.forma} · ${x.banco}` : x.forma);
+  const formas = p.pagos.filter(x => x.forma !== "Vuelto").map(x => {
+    const lbl = x.forma === "Fiado" ? `Fiado · ${x.deudor}` : x.banco ? `${x.forma} · ${x.banco}` : x.forma;
+    return `${lbl}: ${pagoMontoTxt(x).pri}`;
+  });
   const totalBs = t ? red2(c.tot * t) : 0;
   const sub = soloFiado ? "Fiado anotado en Clientes con fiados" : hayFiado ? "Venta registrada · Fiado en Clientes con fiados" : "Venta registrada";
   const vueltoTxt = !hayVuelto ? ""
@@ -2972,15 +3019,6 @@ function pedidoCard(p) {
   const yaCobrado = vivos(p).some(x => x.cobrado && x.usd > 0.01);
   const estado = p.estado === "devuelto" ? `<span class="pill r">${p.pagos.some(x => x.forma === "Devolución") ? "Devuelto" : "Cancelado"}</span>` : p.estado === "entregado" ? `<span class="pill">${p.origen === "mostrador" ? "Mostrador" : "Entregado"}</span>`
     : p.estado === "listo" ? `<span class="pill g">Listo</span>` : `<span class="pill w">Preparando</span>`;
-  const pagos = vivos(p).map(x => {
-    if (x.forma === "Vuelto") return `Vuelto (${esc(x.medio || "")})${x.ref ? ` ${esc(x.ref)}` : ""}`;
-    let pmTag = "";
-    if (x.forma === "Pago móvil" && x.cobrado) {
-      const eb = estadoBancoDe(x);
-      pmTag = eb === "rechazado" ? ` <span class="pill r">✗ PM en rojo</span>` : eb === "verificado" ? ` <span class="pill g">✓ PM verificado</span>` : "";
-    }
-    return `${esc(x.forma)}${x.ref ? ` ${esc(x.ref)}` : ""}${x.cobrado ? "" : " (por cobrar)"}${pmTag}`;
-  }).join(" · ");
   const mapaUrl = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
   return `<article class="card${p.id === recienLlego ? " new" : ""}">
     <div class="oh"><span class="id">${esc(p.id)}${p.fecha && p.fecha !== hoy ? ` <span class="pill w">De ayer</span>` : ""}${p.cambio ? ` <span class="pill w">Cambio ${p.cambio}</span>` : ""}</span>${estado}</div>
@@ -2989,7 +3027,7 @@ function pedidoCard(p) {
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}
     ${p.delivery ? `<div class="ln"><span></span><span class="nm">Delivery</span><span>${fmt(p.delivery)}</span><span></span></div>` : ""}</div>
     <div class="tot"><span>Total</span><span>${fmt(p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0))}</span></div>
-    <p class="note">${pagos}</p>
+    ${pagosDesgloseHTML(p, { mostrarPorCobrar: true, mostrarEstadoBanco: true })}
     ${pc > 0.01 ? `<p class="msg w">Cobrar ${fmt(pc)} al entregar.${vueltoTxt ? ` <b>${esc(vueltoTxt)}</b>` : ""}</p>` : ""}
     ${dlvLinea(p)}
     ${p.estado === "devuelto" ? "" : `<div class="acts">
@@ -4963,7 +5001,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v130";
+const APP_VERSION = "v131";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
