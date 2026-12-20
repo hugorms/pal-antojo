@@ -84,7 +84,7 @@ function deudasAbonosPmBanco(hoy, ayer) {
     deuAbonosVivos(d).forEach(a => {
       if (a.forma !== "Pago móvil") return;
       if (a.fecha === hoy) out.push({ d, a, ayer: false });
-      else if (ayer && a.fecha === ayer && !a.revisado) out.push({ d, a, ayer: true });
+      else if (ayer && a.fecha === ayer && !(a.estadoBanco === "verificado" || (!a.estadoBanco && a.revisado))) out.push({ d, a, ayer: true });
     });
   });
   return out;
@@ -135,7 +135,17 @@ function deuTocar(id, suave) {
     u.abonos = unirLista(l.abonos, r.abonos, o.abonos, {}, ganaL).map(a => {
       const la = (l.abonos || []).find(y => y && y.id === a.id);
       const ra = (r.abonos || []).find(y => y && y.id === a.id);
-      return la && ra ? { ...a, anulado: !!(la.anulado || ra.anulado), revisado: !!(la.revisado || ra.revisado) } : a;
+      const bGan = (Number(la.revisadoT) || 0) >= (Number(ra.revisadoT) || 0) ? la : ra;
+      const tieneMarca = (Number(la.revisadoT) || 0) > 0 || (Number(ra.revisadoT) || 0) > 0;
+      return la && ra ? {
+        ...a,
+        anulado: !!(la.anulado || ra.anulado),
+        revisado: tieneMarca ? !!bGan.revisado : !!(la.revisado || ra.revisado),
+        estadoBanco: tieneMarca ? (bGan.estadoBanco || "") : (a.estadoBanco || ""),
+        motivoBanco: tieneMarca ? (bGan.motivoBanco || "") : (a.motivoBanco || ""),
+        revisadoPor: tieneMarca ? (bGan.revisadoPor || "") : (a.revisadoPor || ""),
+        revisadoT: Math.max(Number(la.revisadoT) || 0, Number(ra.revisadoT) || 0),
+      } : a;
     });
     if (l.anulado || r.anulado) {
       const x = l.anulado ? l : r;
@@ -202,14 +212,39 @@ function deudaAnularPorPedido(pedidoId, motivo) {
   return true;
 }
 
-function deudaToggleRevisadoAbono(did, aid) {
+function deudaSetEstadoBancoAbono(did, aid, estado, motivo) {
+  if (typeof esAdmin === "function" && !esAdmin()) {
+    if (typeof toast === "function") toast("Solo Administración puede verificar pagos en Banco.");
+    return;
+  }
   const d = deudas[did];
   if (!d || !Array.isArray(d.abonos)) return;
   const a = d.abonos.find(x => x && x.id === aid);
   if (!a) return;
-  a.revisado = !a.revisado;
+  if (estado === "verificado") {
+    a.revisado = true;
+    a.estadoBanco = "verificado";
+    a.motivoBanco = "";
+  } else if (estado === "rechazado") {
+    a.revisado = false;
+    a.estadoBanco = "rechazado";
+    a.motivoBanco = String(motivo || "").trim();
+  } else {
+    a.revisado = false;
+    a.estadoBanco = "";
+    a.motivoBanco = "";
+  }
+  a.revisadoPor = typeof operadorActual === "function" ? operadorActual() : ((typeof cfg !== "undefined" && cfg && cfg.equipo) || "Admin");
+  a.revisadoT = Date.now();
   deuTocar("deu:" + did);
   pintar();
+}
+function deudaToggleRevisadoAbono(did, aid) {
+  const d = deudas[did];
+  const a = d && Array.isArray(d.abonos) ? d.abonos.find(x => x && x.id === aid) : null;
+  if (!a) return;
+  const ver = a.estadoBanco === "verificado" || (!a.estadoBanco && a.revisado);
+  deudaSetEstadoBancoAbono(did, aid, ver ? "" : "verificado", "");
 }
 
 // ---------- agrupación y vistas ----------
