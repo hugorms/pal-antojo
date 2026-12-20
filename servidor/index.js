@@ -1742,6 +1742,59 @@ function migrarGatorade23UsdV121(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarQuesilloV125(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v125_quesillo.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cat = cats.find(c => c && c.id === "postres");
+        const fotoLive = fs.existsSync(path.join(menuDir, "postres-quesillo.jpg"))
+          ? "/storage/v1/object/public/menu/postres-quesillo.jpg"
+          : "/fotos/postres.jpg";
+        const itemQuesillo = {
+          id: "quesillo",
+          name: "Quesillo",
+          desc: "Quesillo casero cremoso con caramelo en vasito",
+          price: 2.2,
+        };
+        if (cat) {
+          delete cat.oculta;
+          cat.icono = "🍮";
+          cat.foto = "postres";
+          cat.fotoUrl = fotoLive;
+          cat.turnos = ["dia", "noche"];
+          cat.items = [itemQuesillo];
+        } else {
+          cats.push({
+            id: "postres",
+            cat: "Postres",
+            icono: "🍮",
+            foto: "postres",
+            fotoUrl: fotoLive,
+            turnos: ["dia", "noche"],
+            items: [itemQuesillo],
+          });
+        }
+        fs.writeFileSync(menuFile, JSON.stringify(cats));
+        stockCache.ts = 0;
+        console.log("Menú live (menu.json) actualizado: Postres > Quesillo a $2,20.");
+      }
+    } catch (e) {
+      console.warn("[migrarQuesilloV125 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -1764,6 +1817,7 @@ async function arrancar() {
   migrarFrapes1500y2000V116();
   migrarGatorade2UsdV121();
   migrarGatorade23UsdV121();
+  migrarQuesilloV125();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -1801,4 +1855,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125 };

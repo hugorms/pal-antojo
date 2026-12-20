@@ -89,10 +89,7 @@ const MENU_BASE = [
   {"id":"cf-moka","name":"Moka frío","desc":"12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-moka.jpg"},
   {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
  ]},
- {"id":"postres","cat":"Postres","icono":"🍫","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"],"oculta":true, "items": [
-  {"id":"teq-guayaba","name":"Tequeño de guayaba","desc":"Por unidad","price":0.55},
-  {"id":"teq-guayaba-queso","name":"Tequeño de guayaba con queso","desc":"Por unidad","price":0.65},
-  {"id":"teq-nutella","name":"Tequeño de Nutella","desc":"Por unidad","price":0.8},
-  {"id":"teq-arequipe-queso","name":"Tequeño de arequipe con queso","desc":"Por unidad","price":0.8}
+ {"id":"postres","cat":"Postres","icono":"🍮","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"], "items": [
+  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":2.2}
  ]}
 ];
