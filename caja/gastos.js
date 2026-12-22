@@ -16,7 +16,8 @@ const GF_FREQS = [
   ["anual", "Anual (÷12)"],
   ["pct_venta", "% sobre ventas"],
 ];
-const GF_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil"];
+const GF_FORMAS = ["Pago móvil", "Efectivo Bs", "Punto", "Efectivo $"];
+const gfFormaLabel = x => x === "Efectivo $" ? "Efectivo $ (divisas físicas)" : x;
 
 const GF_PALABRAS_MERCANCIA = [
   "hielo", "etiqueta", "sticker", "carne", "pollo", "queso", "jamon", "tocineta",
@@ -611,7 +612,7 @@ function gfEjecutarPago(f, tipo) {
     bs,
     mon: f.mon || "$",
     tasa: t || 0,
-    forma: f.forma || "Efectivo $",
+    forma: f.forma || "Pago móvil",
     ref: f.forma === "Pago móvil" ? String(f.ref || "").trim() : "",
     banco: f.forma === "Pago móvil" ? String(f.banco || "").trim() : "",
     fecha: ah.fecha,
@@ -633,7 +634,7 @@ function gfEjecutarPago(f, tipo) {
       c: (tipo === "imprevisto" ? "Imprevisto: " : "") + pag.n,
       m: gfDec(enBs ? pag.bs : pag.usd),
       mon: enBs ? "Bs" : "$",
-      pago: pag.forma === "Pago móvil" ? "Pago móvil" : "Efectivo",
+      pago: pag.forma,
       cat: "operativo",
       tasa: t || undefined,
     });
@@ -706,13 +707,14 @@ function gfFormPagoHTML() {
   return `<section class="card velegir" id="gfPagarCard">
     <div class="oh"><h3>Registrar pago: ${esc(f.n)}</h3><span class="meta">${esc(f.cat)}</span></div>
     <div class="fields">
-      <label>Forma de pago<select data-gfp="forma">${GF_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Forma de pago<select data-gfp="forma">${GF_FORMAS.map(x => `<option value="${x}"${x === f.forma ? " selected" : ""}>${gfFormaLabel(x)}</option>`).join("")}</select></label>
       <label>Monto<input data-gfp="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 145"></label>
       <label>Moneda<select data-gfp="mon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       ${f.forma === "Pago móvil" ? `<label>Referencia<input data-gfp="ref" value="${esc(f.ref)}" placeholder="Últimos 4–6 dígitos"></label>
       <label>Banco<input data-gfp="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
       <label class="ancho">Nota (opcional)<input data-gfp="nota" value="${esc(f.nota)}" placeholder="Ej. Mes de diciembre"></label>
     </div>
+    ${f.forma === "Efectivo $" ? `<p class="msg w" style="margin:0 0 6px">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
     <p class="meta" id="gfPagEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
     <label class="chk"><input type="checkbox" data-gfp="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
     <div class="acts"><button type="button" class="btn brand" data-gf="confirmarPago">✓ Confirmar pago</button><button type="button" class="btn ghost" data-gf="cancelarPago">Cancelar</button></div>
@@ -755,13 +757,14 @@ function gfFormImpHTML() {
     <div class="fields">
       <label class="ancho">Concepto<input data-gfi="n" value="${esc(f.n)}" placeholder="Ej. Reparación cerradura"></label>
       <label>Categoría<select data-gfi="cat">${["Mantenimiento / Reparación", "Flete / Transporte", "Operativo", "Otros"].map(c => `<option${c === f.cat ? " selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label>Forma de pago<select data-gfi="forma">${GF_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Forma de pago<select data-gfi="forma">${GF_FORMAS.map(x => `<option value="${x}"${x === f.forma ? " selected" : ""}>${gfFormaLabel(x)}</option>`).join("")}</select></label>
       <label>Monto<input data-gfi="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 25"></label>
       <label>Moneda<select data-gfi="mon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       ${f.forma === "Pago móvil" ? `<label>Referencia<input data-gfi="ref" value="${esc(f.ref)}" placeholder="Últimos 4–6 dígitos"></label>
       <label>Banco<input data-gfi="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
       <label class="ancho">Nota (opcional)<input data-gfi="nota" value="${esc(f.nota)}" placeholder="Detalle breve"></label>
     </div>
+    ${f.forma === "Efectivo $" ? `<p class="msg w" style="margin:0 0 6px">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
     <div id="gfImpAlerta">${gfImpAlertaHTML(f)}</div>
     <p class="meta" id="gfImpEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
     <label class="chk"><input type="checkbox" data-gfi="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
@@ -1030,7 +1033,7 @@ document.addEventListener("click", e => {
     const r = gfRec[id]; if (!r) return;
     const est = gfEstadoRecMes(r, gfMesActual());
     if ((est.txt === "Pagado ✓" || est.txt === "Pagado año ✓") && !confirm(`"${r.n}" ya está marcado como pagado en este período (${est.txt}). ¿Registrar otro pago?`)) return;
-    gfPagar = { recId: r.id, n: r.n, cat: r.cat, monto: String(r.monto || ""), mon: r.mon === "Bs" ? "Bs" : "$", forma: r.mon === "Bs" ? "Pago móvil" : "Efectivo $", ref: "", banco: "", nota: "", gasto: true };
+    gfPagar = { recId: r.id, n: r.n, cat: r.cat, monto: String(r.monto || ""), mon: r.mon === "Bs" ? "Bs" : "$", forma: "Pago móvil", ref: "", banco: "", nota: "", gasto: true };
     gfRecForm = null; gfImpForm = null; pintar(); $("#gfPagarCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfPagarCard input[data-gfp='monto']")?.focus(); return;
   }
   if (a === "cancelarPago") { gfPagar = null; pintar(); return; }
@@ -1041,7 +1044,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (a === "nuevoImp") {
-    gfImpForm = { n: "", cat: "Mantenimiento / Reparación", monto: "", mon: "$", forma: "Efectivo $", ref: "", banco: "", nota: "", gasto: true };
+    gfImpForm = { n: "", cat: "Mantenimiento / Reparación", monto: "", mon: "$", forma: "Pago móvil", ref: "", banco: "", nota: "", gasto: true };
     gfPagar = null; gfRecForm = null; pintar(); $("#gfImpCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#gfImpCard input[data-gfi='n']")?.focus(); return;
   }
   if (a === "cancelarImp") { gfImpForm = null; pintar(); return; }
@@ -1061,7 +1064,7 @@ document.addEventListener("click", e => {
       c: concept,
       m: gfDec(gfRed(m)),
       mon,
-      pago: gfImpForm.forma === "Pago móvil" ? "Pago móvil" : "Efectivo",
+      pago: gfImpForm.forma || "Pago móvil",
       cat: "mercancia",
       tasa: t || undefined,
     });

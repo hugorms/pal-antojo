@@ -9,7 +9,8 @@
 "use strict";
 const PER_TURNOS = { "Día": "6:00 am a 3:00 pm", "Noche": "3:00 pm a 12:00 am (jue a dom)" };
 const PER_TIPOS = ["Sueldo", "Adelanto", "Bono"];
-const PER_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil"];
+const PER_FORMAS = ["Pago móvil", "Efectivo Bs", "Punto", "Efectivo $"];
+const perFormaLabel = x => x === "Efectivo $" ? "Efectivo $ (divisas físicas)" : x;
 const perLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
 let per = Object.assign({ empleados: [], quitados: {}, rev: 0 }, perLeer("pa.per", {}));
 let perTrn = perLeer("pa.perTrn", {});   // fecha → { fecha, marcas, rev }
@@ -170,11 +171,12 @@ function perPagarHTML() {
   return `<section class="card velegir" id="perPagar"><div class="oh"><h3>Pagar a ${esc(e.n || "Sin nombre")}</h3><span class="meta">Semana del ${esc(perDiaCorto(f.semana))}</span></div>
     <div class="fields">
       <label>Qué es<select data-pp="tipo">${PER_TIPOS.map(x => `<option${x === f.tipo ? " selected" : ""}>${x}</option>`).join("")}</select></label>
-      <label>Cómo<select data-pp="forma">${PER_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Cómo<select data-pp="forma">${PER_FORMAS.map(x => `<option value="${x}"${x === f.forma ? " selected" : ""}>${perFormaLabel(x)}</option>`).join("")}</select></label>
       <label>Monto<input data-pp="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 45"></label>
       <label>En<select data-pp="mon" id="perMon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label class="ancho">Nota<input data-pp="nota" value="${esc(f.nota)}" placeholder="Opcional"></label>
     </div>
+    ${f.forma === "Efectivo $" ? `<p class="msg w" style="margin:0 0 6px">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
     <p class="meta" id="perEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${perDec(t)} Bs/$` : f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd)) : ""}</p>
     <label class="chk"><input type="checkbox" data-pp="gasto"${f.gasto ? " checked" : ""}> Anotarlo también como gasto de hoy en Cierre</label>
     <div class="acts"><button class="btn brand" data-ps="guardarPago">Guardar pago</button><button class="btn ghost" data-ps="cancelarPago">Cancelar</button></div></section>`;
@@ -231,7 +233,7 @@ function perNuevoEmp(o) { return Object.assign({ id: "e" + uid() + uid(), n: "",
 function perAbrirPago(id) {
   const e = perEmp(id); if (!e) return;
   const lunes = perSemanaDe(), c = perCuenta(e, lunes);
-  perPagar = { emp: id, semana: lunes, tipo: "Sueldo", forma: "Efectivo $", monto: c.falta > 0.009 ? perDec(c.falta) : "", mon: "$", nota: "", gasto: true };
+  perPagar = { emp: id, semana: lunes, tipo: "Sueldo", forma: "Pago móvil", monto: c.falta > 0.009 ? perDec(c.falta) : "", mon: "$", nota: "", gasto: true };
 }
 function perGuardarPago() {
   const f = perPagar, e = f && perEmp(f.emp); if (!e) return;
@@ -245,7 +247,7 @@ function perGuardarPago() {
   // Como gasto del día: en Bs si se pagó en Bs, si no en $ (así cuadra la gaveta en Cierre)
   if (f.gasto) {
     const d = diaDe(ah.fecha), enBs = f.forma !== "Efectivo $" || f.mon === "Bs";
-    d.gastos.push({ id: "s" + p.id, c: `${p.tipo} ${e.n || "empleado"}`, m: perDec(enBs ? p.bs : p.usd), mon: enBs ? "Bs" : "$", pago: f.forma === "Pago móvil" ? "Pago móvil" : "Efectivo", tasa: t || undefined });
+    d.gastos.push({ id: "s" + p.id, c: `${p.tipo} ${e.n || "empleado"}`, m: perDec(enBs ? p.bs : p.usd), mon: enBs ? "Bs" : "$", pago: f.forma, tasa: t || undefined });
     p.gasto = "s" + p.id; tocarDia(ah.fecha);
   }
   perPag[p.id] = p; perPagar = null; perTocar("per:pag:" + p.id);
