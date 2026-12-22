@@ -2074,6 +2074,7 @@ async function arrancar() {
   migrarEmpanadasSinDominoV135();
   migrarEmpanadasUsdTvV136();
   migrarBebidasManuelFloresV138();
+  migrarYukeryPorSaborV139();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2204,4 +2205,52 @@ function migrarBebidasManuelFloresV138(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138 };
+function migrarYukeryPorSaborV139(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v139_yukery_sabores.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const beb = cats.find(c => c && c.id === "bebidas");
+        if (beb && Array.isArray(beb.items)) {
+          const fotoUrlDe = id => fs.existsSync(path.join(menuDir, `bebidas-${id}.jpg`))
+            ? `/storage/v1/object/public/menu/bebidas-${id}.jpg?v=3`
+            : `/fotos/bebidas/${id}.jpg`;
+
+          const nuevos = [
+            { id: "yukery-durazno", name: "Yukery Durazno 250 ml", desc: "Botella de vidrio 250 ml bien fría", price: 1.5, fotoUrl: fotoUrlDe("yukery-durazno") },
+            { id: "yukery-naranjada", name: "Yukery Naranjada 250 ml", desc: "Botella de vidrio 250 ml bien fría", price: 1.5, fotoUrl: fotoUrlDe("yukery-naranjada") },
+            { id: "yukery-manzana", name: "Yukery Manzana 250 ml", desc: "Botella de vidrio 250 ml bien fría", price: 1.5, fotoUrl: fotoUrlDe("yukery-manzana") },
+            { id: "yukery-pera", name: "Yukery Pera 250 ml", desc: "Botella de vidrio 250 ml bien fría", price: 1.5, fotoUrl: fotoUrlDe("yukery-pera") },
+          ];
+          const idsNuevos = new Set(nuevos.map(x => x.id));
+          const idxInsert = beb.items.findIndex(x => x && x.id === "yukery-durazno");
+          const filtrados = beb.items.filter(x => !(x && idsNuevos.has(x.id)));
+          if (idxInsert >= 0) filtrados.splice(idxInsert, 0, ...nuevos);
+          else {
+            const idxLata = filtrados.findIndex(x => x && x.id === "yukery-lata-355");
+            if (idxLata >= 0) filtrados.splice(idxLata, 0, ...nuevos);
+            else filtrados.push(...nuevos);
+          }
+          beb.items = filtrados;
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Yukery 250 ml separado por sabor v139.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarYukeryPorSaborV139 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139 };
