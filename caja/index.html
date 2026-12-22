@@ -3446,7 +3446,7 @@ function pReportes() {
     <div class="kpis k3">
       <div class="kpi"><small>Mínimo para subsistir (0 $ gan.)</small><b>${fmt(metas.metaMinDia)}/día</b><span class="meta">${fmt(metas.ventaMinMes)}/mes</span></div>
       <div class="kpi"><small>Meta con ganancia (+${fmt(metas.gananciaMetaUsd)})</small><b class="okTxt">${fmt(metas.metaGanDia)}/día</b><span class="meta">${fmt(metas.ventaGanMes)}/mes</span></div>
-      <div class="kpi"><small>Margen bruto real</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}${metas.impPct ? ` · Imp. ${metas.impPct}%` : ""}</span></div>
+      <div class="kpi"><small>Margen bruto real</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}${metas.impPct ? ` · Imp. ${metas.impPct}%` : ""}</span>${metas.margenActualPct && Math.abs(metas.margenActualPct - metas.margenPct) >= 0.5 ? `<span class="meta">Con precios actuales: <b>${metas.margenActualPct}%</b></span>` : ""}</div>
     </div>
   </section>`;
 
@@ -5363,7 +5363,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v139";
+const APP_VERSION = "v140";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

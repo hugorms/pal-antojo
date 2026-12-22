@@ -232,31 +232,134 @@ function gfAlertasCount() {
 }
 function gfCostoInsumoMapa() {
   const m = {};
+  if (typeof inv !== "undefined" && inv && Array.isArray(inv.insumos)) {
+    inv.insumos.forEach(x => {
+      if (!x || !x.id) return;
+      const cu = num(x.costo) || num(x.cu) || num(x.precio);
+      if (cu > 0) m[x.id] = { u: cu, t: 0 };
+    });
+  }
   if (typeof movs === "undefined" || !movs) return m;
+  const tFallback = gfTasa();
   Object.values(movs).forEach(x => {
     if (!x || x.anulado || x.porConfirmar || x.tipo !== "entrada") return;
-    const c = num(x.c), usd = num(x.usd);
+    const c = num(x.c);
+    const tMov = num(x.tasa) || tFallback;
+    const usd = num(x.usd) > 0 ? num(x.usd) : (num(x.bs) > 0 && tMov > 0 ? num(x.bs) / tMov : 0);
     if (!(c > 0 && usd > 0)) return;
     const prev = m[x.ins];
     if (!prev || (x.t || 0) >= prev.t) m[x.ins] = { u: usd / c, t: x.t || 0 };
   });
   return m;
 }
-function gfCalcularMargen(fechas) {
+function gfNormKey(s) {
+  return typeof norm === "function" ? norm(s) : gfNormTxt(s);
+}
+function gfMapaPreciosActuales() {
+  const mapa = new Map();
+  if (typeof menuVenta === "undefined" || !Array.isArray(menuVenta)) return mapa;
+  const tasa = gfTasa();
+  menuVenta.forEach(c => {
+    if (!c || !Array.isArray(c.items)) return;
+    c.items.forEach(it => {
+      if (!it || typeof it !== "object") return;
+      const n = typeof nombreVenta === "function" ? nombreVenta(c, it) : String(it.name || "");
+      const nk = gfNormKey(n);
+      if (!nk) return;
+      const flvs = Array.isArray(it.flavors) && it.flavors.length ? it.flavors : [null];
+      flvs.forEach(f => {
+        if (typeof opcionesVenta === "function") {
+          opcionesVenta(it, f).forEach(op => {
+            const pUsd = op.bsFijo > 0 && tasa > 0 ? (op.bsFijo / tasa) : num(op.p);
+            if (pUsd > 0) {
+              mapa.set(`${nk}|${gfNormKey(op.d || "")}`, pUsd);
+              if (!mapa.has(nk)) mapa.set(nk, pUsd);
+            }
+          });
+        } else {
+          const pUsd = num(it.price) > 0 ? num(it.price) : (num(it.priceBs) > 0 && tasa > 0 ? num(it.priceBs) / tasa : 0);
+          if (pUsd > 0) {
+            mapa.set(`${nk}|${gfNormKey(f || "")}`, pUsd);
+            if (!mapa.has(nk)) mapa.set(nk, pUsd);
+          }
+        }
+      });
+    });
+  });
+  return mapa;
+}
+function gfPrecioActualDeItem(nombre, detalle, mapa) {
+  if (!mapa || !mapa.size) return 0;
+  const nk = gfNormKey(nombre);
+  const dk = gfNormKey(detalle || "");
+  if (mapa.has(`${nk}|${dk}`)) return mapa.get(`${nk}|${dk}`);
+  if (mapa.has(`${nk}|`)) return mapa.get(`${nk}|`);
+  return mapa.get(nk) || 0;
+}
+function gfMargenCatalogoActual(costos) {
+  if (typeof menuVenta === "undefined" || !Array.isArray(menuVenta) || typeof consumoDe !== "function") return null;
+  const tasa = gfTasa();
+  let rev = 0, costo = 0, cont = 0;
+  menuVenta.forEach(c => {
+    if (!c || c.oculta || !Array.isArray(c.items)) return;
+    c.items.forEach(it => {
+      if (!it || it.agotado) return;
+      const n = typeof nombreVenta === "function" ? nombreVenta(c, it) : String(it.name || "");
+      const tams = Array.isArray(it.sizes) && it.sizes.length ? it.sizes : [[null, it.price, it.priceBs]];
+      const [tam, p, pBs] = tams[0] || [];
+      const pUsd = num(pBs) > 0 && tasa > 0 ? (num(pBs) / tasa) : num(p);
+      if (!(pUsd > 0)) return;
+      const d = tam ? String(tam) : "";
+      const cons = consumoDe(n, d);
+      const entries = Object.entries(cons);
+      if (!entries.length) return;
+      let cUnit = 0, conPrecio = 0;
+      entries.forEach(([iid, cant]) => {
+        if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+      });
+      if (conPrecio > 0 && cUnit > 0) {
+        rev += pUsd;
+        costo += cUnit;
+        cont++;
+      }
+    });
+  });
+  if (cont >= 3 && rev > 0) {
+    const pctRaw = ((rev - costo) / rev) * 100;
+    return {
+      pct: Math.min(88, Math.max(15, gfRed(pctRaw))),
+      fuente: "Automático (catálogo vigente)",
+      coberturaPct: 100,
+    };
+  }
+  return null;
+}
+function gfCalcularMargen(fechas, opts = {}) {
   const manual = Math.min(92, Math.max(5, num(gfCfg.margenManualPct) || 51));
-  if (gfCfg.margenModo === "manual") return { pct: gfRed(manual), fuente: "Manual fijo", coberturaPct: 0 };
+  if (gfCfg.margenModo === "manual") return { pct: gfRed(manual), fuente: "Manual fijo (cámbialo en Metas)", coberturaPct: 0 };
   if (typeof consumoDe !== "function" || typeof pedidos === "undefined") return { pct: gfRed(manual), fuente: "Respaldo editable", coberturaPct: 0 };
 
   const costos = gfCostoInsumoMapa();
-  if (!Object.keys(costos).length) return { pct: gfRed(manual), fuente: "Respaldo editable", coberturaPct: 0 };
+  if (!Object.keys(costos).length) return { pct: gfRed(manual), fuente: "Respaldo editable (sin costos en Inventario)", coberturaPct: 0 };
+
+  const usarActuales = opts.usarPreciosActuales != null ? Boolean(opts.usarPreciosActuales) : !Array.isArray(fechas);
+  const mapaPrecios = usarActuales ? gfMapaPreciosActuales() : null;
 
   const setF = Array.isArray(fechas) && fechas.length ? new Set(fechas) : null;
   let lista = Object.values(pedidos).filter(p => p && !p.devuelto && (!setF || setF.has(p.fecha)));
-  if (!lista.length) lista = Object.values(pedidos).filter(p => p && !p.devuelto);
+  let cayoAHistorial = false;
+  if (!lista.length) {
+    lista = Object.values(pedidos).filter(p => p && !p.devuelto);
+    cayoAHistorial = true;
+  }
+  const mapaFallback = cayoAHistorial && !mapaPrecios ? gfMapaPreciosActuales() : mapaPrecios;
 
   let revTotal = 0, revConCosto = 0, costoTotal = 0;
   lista.forEach(p => (p.items || []).forEach(it => {
-    const q = num(it.q), pr = num(it.p);
+    const q = num(it.q);
+    const pr = (usarActuales || cayoAHistorial)
+      ? (gfPrecioActualDeItem(it.n, it.d, mapaFallback) || num(it.p))
+      : num(it.p);
     if (!(q > 0 && pr > 0)) return;
     const rev = q * pr;
     revTotal += rev;
@@ -273,12 +376,19 @@ function gfCalcularMargen(fechas) {
     }
   }));
 
-  if (revConCosto > 0 && revTotal > 0 && (revConCosto / revTotal) >= 0.35) {
+  const cobertura = revTotal > 0 ? (revConCosto / revTotal) : 0;
+  if (revConCosto > 0 && cobertura >= 0.25) {
     const pctRaw = ((revConCosto - costoTotal) / revConCosto) * 100;
     const pct = Math.min(88, Math.max(15, gfRed(pctRaw)));
-    return { pct, fuente: "Automático (recetas e inventario)", coberturaPct: Math.round((revConCosto / revTotal) * 100) };
+    const fuente = (usarActuales || cayoAHistorial)
+      ? "Automático (precios actuales + recetas)"
+      : "Automático (recetas e inventario)";
+    return { pct, fuente, coberturaPct: Math.round(cobertura * 100) };
   }
-  return { pct: gfRed(manual), fuente: "Respaldo editable", coberturaPct: 0 };
+
+  const catM = gfMargenCatalogoActual(costos);
+  if (catM) return catM;
+  return { pct: gfRed(manual), fuente: `Respaldo editable (cobertura ${Math.round(cobertura * 100)}%)`, coberturaPct: Math.round(cobertura * 100) };
 }
 function gfGastosCierreOperativosEn(fechas) {
   if (typeof dias === "undefined" || !Array.isArray(fechas)) return 0;
@@ -312,6 +422,7 @@ function gfCalcularMetas(fechas, mesRef) {
 
   const impPct = gfImpuestoVentaPct();
   const margenInfo = gfCalcularMargen(fechas);
+  const margenActual = Array.isArray(fechas) ? gfCalcularMargen(null, { usarPreciosActuales: true }) : margenInfo;
   const margenNetoFrac = Math.max(0.05, (margenInfo.pct - impPct) / 100);
   const aCubrir = gastoFijoMes + imprevistosMes;
   const ventaMinMes = gfRed(aCubrir / margenNetoFrac);
@@ -323,6 +434,7 @@ function gfCalcularMetas(fechas, mesRef) {
   return {
     mes, diasMes, nominaMes, recFijosMes, gastoFijoMes, baseFijaDia,
     imprevistosMes, impPct, margenPct: margenInfo.pct, margenFuente: margenInfo.fuente,
+    margenActualPct: margenActual.pct, margenActualFuente: margenActual.fuente,
     coberturaPct: margenInfo.coberturaPct, gananciaMetaUsd,
     ventaMinMes, metaMinDia, ventaGanMes, metaGanDia,
   };
