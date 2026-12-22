@@ -62,6 +62,7 @@ const MENU_BASE = [
   {"id":"frape-comb","name":"Frapé combinación","desc":"Mezclas cremosas con leche condensada","flavors":["Mora-fresa","Fresa-naranja","Tropical Antojo (piña, naranja, parchita)","Lechosa-naranja"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
+  {"id":"malta-botella","name":"Maltín Polar botella 1/4","desc":"Botella de vidrio 222 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/malta-botella.jpg"},
   {"id":"malta-250","name":"Malta pequeña lata 250 ml","desc":"Maltín Polar 250 ml bien fría","price":1.3,"fotoUrl":"/fotos/bebidas/malta-250.jpg"},
   {"id":"malta-355","name":"Malta mediana lata 355 ml","desc":"Maltín Polar Sleek 355 ml bien fría","price":1.6,"fotoUrl":"/fotos/bebidas/malta-355.jpg"},
   {"id":"cocacola-lata","name":"Coca-Cola lata 355 ml","desc":"Lata 355 ml bien fría","price":1.6,"fotoUrl":"/fotos/bebidas/cocacola-lata.jpg"},
@@ -71,11 +72,13 @@ const MENU_BASE = [
   {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1.1,"fotoUrl":"/fotos/bebidas/cocacola-peq.jpg"},
   {"id":"glup-400","name":"Glup pequeño 400 ml","desc":"Refresco 400 ml bien frío","flavors":["Limón Fresh","Kolita"],"price":1.1,"fotoUrl":"/fotos/bebidas/glup-400.jpg"},
   {"id":"yusty-peq","name":"Justy 400 ml","desc":"Jugo 400 ml bien frío","flavors":["Sabor Manzana","Sabor Durazno","Sabor Pera"],"price":1.1,"fotoUrl":"/fotos/bebidas/yusty-peq.jpg"},
-  {"id":"yukery-durazno","name":"Yukery 250 ml","desc":"Botella de vidrio 250 ml bien fría","flavors":["Sabor Manzana","Naranjada","Sabor Pera"],"price":1.1,"fotoUrl":"/fotos/bebidas/yukery-durazno.jpg"},
+  {"id":"yukery-durazno","name":"Yukery 250 ml","desc":"Botella de vidrio 250 ml bien fría","flavors":["Durazno","Naranjada","Sabor Manzana","Sabor Pera"],"price":1.5,"fotoUrl":"/fotos/bebidas/yukery-durazno.jpg"},
+  {"id":"yukery-lata-355","name":"Yukery Durazno lata 355 ml","desc":"Jugo de durazno en lata 355 ml bien frío","price":1.7,"fotoUrl":"/fotos/bebidas/yukery-lata-355.jpg"},
   {"id":"agua","name":"Agua mineral Bonao","desc":"Botella personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/agua.jpg"},
+  {"id":"agua-minalba","name":"Agua Minalba 355 ml","desc":"Agua mineral 355 ml bien fría","price":1.2,"fotoUrl":"/fotos/bebidas/agua-minalba.jpg"},
   {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.85,"fotoUrl":"/fotos/bebidas/rockstar.jpg"},
   {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2.1,"fotoUrl":"/fotos/bebidas/minalba-spark.jpg"},
-  {"id":"gatorade","name":"Gatorade 500 ml","desc":"Frutos Tropicales · 500 ml bien frío","price":2.3,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
+  {"id":"gatorade","name":"Gatorade 500 ml","desc":"500 ml bien frío","flavors":["Frutos Tropicales","Mandarina"],"price":2.6,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","fotoUrl":"/fotos/cafe.jpg","turnos":["dia","noche"], "items": [
   {"id":"c-marron","name":"Marrón","sizes":[["4 oz",1.1],["8 oz",1.6]]},

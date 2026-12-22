@@ -2073,6 +2073,7 @@ async function arrancar() {
   migrarQuesilloLaminaLimpiaV135();
   migrarEmpanadasSinDominoV135();
   migrarEmpanadasUsdTvV136();
+  migrarBebidasManuelFloresV138();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2110,4 +2111,97 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135 };
+function migrarBebidasManuelFloresV138(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v138_bebidas_mflores.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const beb = cats.find(c => c && c.id === "bebidas");
+        if (beb && Array.isArray(beb.items)) {
+          const fotoUrlDe = id => fs.existsSync(path.join(menuDir, `bebidas-${id}.jpg`))
+            ? `/storage/v1/object/public/menu/bebidas-${id}.jpg`
+            : `/fotos/bebidas/${id}.jpg`;
+
+          const upsertAntesDe = (item, refId) => {
+            const idxExist = beb.items.findIndex(x => x && x.id === item.id);
+            if (idxExist >= 0) {
+              beb.items[idxExist] = Object.assign({}, beb.items[idxExist], item);
+              return;
+            }
+            const idxRef = beb.items.findIndex(x => x && x.id === refId);
+            if (idxRef >= 0) beb.items.splice(idxRef, 0, item);
+            else beb.items.push(item);
+          };
+
+          const upsertDespuesDe = (item, refId) => {
+            const idxExist = beb.items.findIndex(x => x && x.id === item.id);
+            if (idxExist >= 0) {
+              beb.items[idxExist] = Object.assign({}, beb.items[idxExist], item);
+              return;
+            }
+            const idxRef = beb.items.findIndex(x => x && x.id === refId);
+            if (idxRef >= 0) beb.items.splice(idxRef + 1, 0, item);
+            else beb.items.push(item);
+          };
+
+          upsertAntesDe({
+            id: "malta-botella",
+            name: "Maltín Polar botella 1/4",
+            desc: "Botella de vidrio 222 ml bien fría",
+            price: 1,
+            fotoUrl: fotoUrlDe("malta-botella"),
+          }, "malta-250");
+
+          const yuk = beb.items.find(x => x && x.id === "yukery-durazno");
+          if (yuk && typeof yuk === "object") {
+            yuk.flavors = ["Durazno", "Naranjada", "Sabor Manzana", "Sabor Pera"];
+            yuk.price = 1.5;
+            delete yuk.priceBs;
+          }
+
+          upsertDespuesDe({
+            id: "yukery-lata-355",
+            name: "Yukery Durazno lata 355 ml",
+            desc: "Jugo de durazno en lata 355 ml bien frío",
+            price: 1.7,
+            fotoUrl: fotoUrlDe("yukery-lata-355"),
+          }, "yukery-durazno");
+
+          upsertDespuesDe({
+            id: "agua-minalba",
+            name: "Agua Minalba 355 ml",
+            desc: "Agua mineral 355 ml bien fría",
+            price: 1.2,
+            fotoUrl: fotoUrlDe("agua-minalba"),
+          }, "agua");
+
+          const gat = beb.items.find(x => x && x.id === "gatorade");
+          if (gat && typeof gat === "object") {
+            gat.desc = "500 ml bien frío";
+            gat.flavors = ["Frutos Tropicales", "Mandarina"];
+            gat.price = 2.6;
+            delete gat.priceBs;
+          }
+
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: bebidas Manuel Flores v138.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarBebidasManuelFloresV138 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138 };
