@@ -73,7 +73,7 @@ const MENU_BASE = [
   {"id":"golden-naranja-botella","name":"Golden Naranja botella 350 ml","desc":"Botella de vidrio 350 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/golden-naranja-botella.jpg"},
   {"id":"golden-uva-botella","name":"Golden Uva botella 350 ml","desc":"Botella de vidrio 350 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/golden-uva-botella.jpg"},
   {"id":"golden-manzana-botella","name":"Golden Manzana botella 350 ml","desc":"Botella de vidrio 350 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/golden-manzana-botella.jpg"},
-  {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1,"fotoUrl":"/fotos/bebidas/cocacola-peq.jpg"},
+  {"id":"cocacola-peq","name":"Coca-Cola pequeña","desc":"Personal bien fría","price":1.5,"fotoUrl":"/fotos/bebidas/cocacola-peq.jpg"},
   {"id":"glup-limon","name":"Glup Limón Fresh 400 ml","desc":"Refresco 400 ml bien frío","price":1,"fotoUrl":"/fotos/bebidas/glup-limon.jpg"},
   {"id":"glup-kolita","name":"Glup Kolita 400 ml","desc":"Refresco 400 ml bien frío","price":1,"fotoUrl":"/fotos/bebidas/glup-kolita.jpg"},
   {"id":"justy-manzana","name":"Justy Manzana 400 ml","desc":"Jugo 400 ml bien frío","price":1.1,"fotoUrl":"/fotos/bebidas/justy-manzana.jpg"},
