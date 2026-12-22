@@ -294,6 +294,28 @@ function gfPrecioActualDeItem(nombre, detalle, mapa) {
   const dk = gfNormKey(detalle || "");
   if (mapa.has(`${nk}|${dk}`)) return mapa.get(`${nk}|${dk}`);
   if (mapa.has(`${nk}|`)) return mapa.get(`${nk}|`);
+  const dLimpio = dk.replace(/^sabor\s+/, "").trim();
+  if (nk === "yukery 250 ml") {
+    const p = (dLimpio && mapa.get(`yukery ${dLimpio} 250 ml`)) || mapa.get("yukery durazno 250 ml");
+    if (p) return p;
+  } else if (nk === "refresco botella 350 ml") {
+    const p = (dLimpio && mapa.get(`${dLimpio} botella 350 ml`)) || mapa.get("pepsi botella 350 ml");
+    if (p) return p;
+  } else if (nk === "glup pequeno 400 ml") {
+    const p = (dLimpio && mapa.get(`glup ${dLimpio} 400 ml`)) || mapa.get("glup limon fresh 400 ml");
+    if (p) return p;
+  } else if (nk === "justy 400 ml") {
+    const p = (dLimpio && mapa.get(`justy ${dLimpio} 400 ml`)) || mapa.get("justy manzana 400 ml");
+    if (p) return p;
+  }
+  if (dLimpio) {
+    const marca = nk.split(" ")[0];
+    if (marca) {
+      for (const [k, v] of mapa.entries()) {
+        if (!k.includes("|") && k.includes(marca) && k.includes(dLimpio)) return v;
+      }
+    }
+  }
   return mapa.get(nk) || 0;
 }
 function gfMargenCatalogoActual(costos) {
