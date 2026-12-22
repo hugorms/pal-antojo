@@ -6,7 +6,6 @@
 const MENU_BASE = [
  {"id":"empanadas","cat":"Empanadas","icono":"🥟","foto":"empanadas","fotoUrl":"/fotos/empanada-real.jpg","prefijo":"Empanada","turnos":["dia"], "items": [
   {"id":"e-queso","name":"Queso","desc":"Queso blanco","price":1.6},
-  {"id":"e-domino","name":"Dominó","desc":"Caraotas y queso","price":1.6},
   {"id":"e-pollo","name":"Pollo","desc":"Pollo mechado","price":1.6},
   {"id":"e-mechada","name":"Carne mechada","desc":"Falda mechada","price":1.6},
   {"id":"e-pabellon","name":"Pabellón","desc":"Mechada, caraotas, plátano y queso","price":1.6},
