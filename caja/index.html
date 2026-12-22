@@ -600,6 +600,12 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .cierreEvTop b { font:700 1.02rem var(--display); }
 .cierreEvMeta { font-size:.84rem; color:var(--muted); }
 .cierreEvThumb { width:100%; max-height:180px; object-fit:cover; border-radius:10px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; }
+.cierreEvThumbs { display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:8px; }
+.cierreEvThumbs.una { grid-template-columns:1fr; }
+.cierreEvThumbWrap { position:relative; border-radius:10px; overflow:hidden; border:1.5px solid var(--line); background:#111; }
+.cierreEvThumbWrap .cierreEvThumb { width:100%; height:130px; max-height:180px; border:0; border-radius:0; }
+.cierreEvThumbs.una .cierreEvThumbWrap .cierreEvThumb { height:170px; }
+.cierreEvThumbDel { position:absolute; top:6px; right:6px; width:28px; height:28px; border-radius:50%; border:0; background:rgba(0,0,0,.72); color:#fff; font:800 1rem/1 var(--body); cursor:pointer; display:grid; place-items:center; }
 .cierreEvActs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .cierreEvActs .btn { flex:1; min-height:40px; }
 .cierrePasoTit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
@@ -3015,11 +3021,11 @@ $("#main").addEventListener("click", e => {
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
   if (a === "camFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) abrirCamaraFotoCierre(b.dataset.tipo); return; }
   if (a === "verFotoCierre") {
-    const ruta = b.dataset.foto || (diaDe(diaSel).fotos || {})[b.dataset.tipo];
+    const ruta = b.dataset.foto || cierreFotosLista(diaDe(diaSel).fotos, b.dataset.tipo)[0];
     if (ruta) verFoto(ruta);
     return;
   }
-  if (a === "quitarFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) quitarFotoCierre(b.dataset.tipo); return; }
+  if (a === "quitarFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) quitarFotoCierre(b.dataset.tipo, b.dataset.foto || ""); return; }
   if (a === "gasto") {
     if (!tabPermitida("cierre")) return;
     const d = diaDe(diaSel); if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para editar."); return; }
@@ -3125,7 +3131,7 @@ $("#main").addEventListener("click", e => {
       gastos: Math.round(calc.gTot * 100) / 100, queda: Math.round((calc.c.venta - calc.gTot) * 100) / 100,
       deberiaUsd: calc.deberiaUsd, contadoUsd: calc.contadoUsd, difUsd: calc.difUsd,
       deberiaBs: calc.deberiaBs, contadoBs: calc.contadoBs, difBs: calc.difBs,
-      fotos: { ...(d.fotos || {}) },
+      fotos: Object.fromEntries(Object.entries(d.fotos || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v])),
       nota: String(d.contado?.nota || "").trim(),
     };
     tocarDia(diaSel); subirFotos(); pintar(); window.scrollTo(0, 0); toast("Día cerrado y guardado."); return;
@@ -3217,9 +3223,14 @@ $("#main").addEventListener("change", e => {
   if (e.target.id === "bancoDia") { if (!tabPermitida("banco")) return; bancoDia = e.target.value || ahoraCaracas().fecha; pintar(); return; }
   if (e.target.dataset && e.target.dataset.cfotoInp) {
     if (!tabPermitida("cierre")) return;
-    const f = e.target.files && e.target.files[0];
+    const tipo = e.target.dataset.cfotoInp;
+    const archivos = Array.from(e.target.files || []);
     e.target.value = "";
-    if (f) procesarFotoCierre(e.target.dataset.cfotoInp, f);
+    if (archivos.length) {
+      (async () => {
+        for (const f of archivos) await procesarFotoCierre(tipo, f);
+      })();
+    }
     return;
   }
   if (e.target.matches && e.target.matches("select[data-g]")) { e.target.dispatchEvent(new Event("input", { bubbles: true })); return; }
@@ -4007,6 +4018,20 @@ const badgeDifCierre = (dif, fFn) => {
   if (Math.abs(dif) <= 0.01) return `<span class="msg ok">✓ Cuadrado (${fFn(0)})</span>`;
   return dif < 0 ? `<span class="msg bad icoTxt">${icono("alerta")}<span>Falta ${fFn(Math.abs(dif))}</span></span>` : `<span class="msg w">Sobra ${fFn(dif)}</span>`;
 };
+function cierreFotosLista(fotosObj, tipo) {
+  const v = fotosObj && fotosObj[tipo];
+  if (Array.isArray(v)) return v.map(x => String(x || "").trim()).filter(Boolean);
+  const s = String(v || "").trim();
+  return s ? [s] : [];
+}
+function cierreGuardarFotosTipo(d, tipo, rutas) {
+  d.fotos = d.fotos || {};
+  const limpias = [...new Set((Array.isArray(rutas) ? rutas : []).map(x => String(x || "").trim()).filter(Boolean))].slice(0, 10);
+  if (!limpias.length) delete d.fotos[tipo];
+  else if (limpias.length === 1) d.fotos[tipo] = limpias[0];
+  else d.fotos[tipo] = limpias;
+  return limpias;
+}
 function cierreFotosEstado(f) {
   const q = cierreCuadreCalculo(f), fotos = (q.d && q.d.fotos) || {};
   const reqDe = {
@@ -4015,8 +4040,8 @@ function cierreFotosEstado(f) {
     efectivoBs: q.deberiaBs > 0.01 || (q.contadoBs || 0) > 0.01,
   };
   return CIERRE_FOTOS.map(m => {
-    const ruta = String(fotos[m.k] || "");
-    return { ...m, ruta, req: Boolean(reqDe[m.k]), lista: Boolean(ruta) };
+    const rutas = cierreFotosLista(fotos, m.k);
+    return { ...m, rutas, ruta: rutas[0] || "", req: Boolean(reqDe[m.k]), lista: rutas.length > 0 };
   });
 }
 const cierreFotosFaltantes = f => cierreFotosEstado(f).filter(x => x.req && !x.lista);
@@ -4048,39 +4073,38 @@ async function procesarFotoCierre(tipo, file, dataUrlDirecto) {
   const meta = CIERRE_FOTOS.find(x => x.k === tipo);
   if (!meta || (!dataUrlDirecto && !esArchivoImagen(file))) return;
   const f = diaSel, d = diaDe(f);
-  if (d.estado === "cerrado") { toast("El día está cerrado. Toca Abrir día para cambiar la foto."); return; }
+  if (d.estado === "cerrado") { toast("El día está cerrado. Toca Reabrir día para agregar fotos."); return; }
+  const actuales = cierreFotosLista(d.fotos, tipo);
+  if (actuales.length >= 10) { toast(`Máximo 10 fotos en ${meta.corto}.`); return; }
   try {
-    const dataUrl = dataUrlDirecto || await achicarFoto(file, 2000, 0.88);
+    const dataUrl = dataUrlDirecto || await achicarFoto(file, 1600, 0.84);
     const ruta = `cierre/${f}/${tipo}-${uid()}.jpg`;
-    d.fotos = d.fotos || {};
-    const ant = d.fotos[tipo];
-    if (ant) {
-      const prevUrl = cierreFotoPreview.get(ant);
-      if (prevUrl && prevUrl.startsWith("blob:")) URL.revokeObjectURL(prevUrl);
-      cierreFotoPreview.delete(ant);
-      fotosDB.quitar(ant).catch(() => {});
-    }
     await fotosDB.poner(ruta, dataUrl);
     cierreFotoPreview.set(ruta, dataUrl);
-    d.fotos[tipo] = ruta;
+    const nuevas = cierreGuardarFotosTipo(d, tipo, [...cierreFotosLista(d.fotos, tipo), ruta]);
     tocarDia(f);
     subirFotos();
     if (tab === "cierre") pintar();
-    toast(`Foto de ${meta.corto} guardada.`);
+    toast(`Foto de ${meta.corto} guardada (${nuevas.length}).`);
   } catch (_) {
     toast("No se pudo guardar la foto.");
   }
 }
-function quitarFotoCierre(tipo) {
+function quitarFotoCierre(tipo, rutaObj) {
   const f = diaSel, d = diaDe(f);
   if (d.estado === "cerrado") { toast("El día está cerrado."); return; }
-  if (!d.fotos || !d.fotos[tipo]) return;
-  const ant = d.fotos[tipo];
-  const prevUrl = cierreFotoPreview.get(ant);
-  if (prevUrl && prevUrl.startsWith("blob:")) URL.revokeObjectURL(prevUrl);
-  cierreFotoPreview.delete(ant);
-  fotosDB.quitar(ant).catch(() => {});
-  delete d.fotos[tipo];
+  const actuales = cierreFotosLista(d.fotos, tipo);
+  if (!actuales.length) return;
+  const aBorrar = rutaObj ? actuales.filter(r => r === rutaObj) : actuales;
+  if (!aBorrar.length) return;
+  aBorrar.forEach(ant => {
+    const prevUrl = cierreFotoPreview.get(ant);
+    if (prevUrl && prevUrl.startsWith("blob:")) URL.revokeObjectURL(prevUrl);
+    cierreFotoPreview.delete(ant);
+    fotosDB.quitar(ant).catch(() => {});
+  });
+  const restantes = rutaObj ? actuales.filter(r => r !== rutaObj) : [];
+  cierreGuardarFotosTipo(d, tipo, restantes);
   tocarDia(f);
   if (tab === "cierre") pintar();
 }
@@ -4203,29 +4227,32 @@ function pCierre() {
   const evCardsHTML = fotosEst.map(ev => {
     const info = cfgEv[ev.k];
     const clsCard = ev.lista ? "ok" : ev.req ? "falta" : "";
+    const nFotos = ev.rutas.length;
     const pillEst = ev.lista
-      ? `<span class="pill g cierreEvPill">✓ Foto lista</span>`
+      ? `<span class="pill g cierreEvPill">✓ ${nFotos} ${nFotos === 1 ? "foto" : "fotos"}</span>`
       : ev.req
         ? `<span class="pill w cierreEvPill">Falta foto</span>`
         : `<span class="pill cierreEvPill">Opcional</span>`;
-    let fotoBloque = "";
-    if (ev.ruta) {
-      const prevSrc = cierreFotoPreview.get(ev.ruta) || "";
-      if (!prevSrc) hidratarFotoCierre(ev.ruta);
-      fotoBloque = `${prevSrc
-        ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" alt="Foto ${esc(ev.corto)}">`
-        : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" alt="Foto ${esc(ev.corto)}">`}
-        <div class="cierreEvActs">
-          <button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}">${icono("lupa")} Ver</button>
-          ${cerrado ? "" : `<button type="button" class="btn ghost" data-a="camFotoCierre" data-tipo="${ev.k}">${icono("camara")} Cambiar</button>
-            <button type="button" class="btn link" data-a="quitarFotoCierre" data-tipo="${ev.k}">× Quitar</button>`}
+    let thumbsHTML = "";
+    if (nFotos) {
+      thumbsHTML = `<div class="cierreEvThumbs${nFotos === 1 ? " una" : ""}">${ev.rutas.map((ruta, idx) => {
+        const prevSrc = cierreFotoPreview.get(ruta) || "";
+        if (!prevSrc) hidratarFotoCierre(ruta);
+        return `<div class="cierreEvThumbWrap">
+          ${prevSrc
+            ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ruta)}" alt="Foto ${idx + 1} ${esc(ev.corto)}">`
+            : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ruta)}" alt="Foto ${idx + 1} ${esc(ev.corto)}">`}
+          ${cerrado ? "" : `<button type="button" class="cierreEvThumbDel" data-a="quitarFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ruta)}" aria-label="Quitar foto ${idx + 1}">×</button>`}
         </div>`;
-    } else if (cerrado) {
-      fotoBloque = `<p class="note">Sin foto adjunta.</p>`;
+      }).join("")}</div>`;
+    }
+    let fotoBloque = thumbsHTML;
+    if (cerrado) {
+      if (!nFotos) fotoBloque = `<p class="note">Sin foto adjunta.</p>`;
     } else {
-      fotoBloque = `<div class="cierreEvActs">
-        <button type="button" class="btn ${ev.req ? "brand" : "ghost"}" data-a="camFotoCierre" data-tipo="${ev.k}">${icono("camara")} Tomar foto</button>
-        <label class="btn ghost subir">${icono("galeria")} Galería<input type="file" accept="image/*" data-cfoto-inp="${ev.k}"></label>
+      fotoBloque += `<div class="cierreEvActs">
+        <button type="button" class="btn ${!ev.lista && ev.req ? "brand" : "ghost"}" data-a="camFotoCierre" data-tipo="${ev.k}">${icono("camara")} ${ev.lista ? "+ Otra foto" : "Tomar foto"}</button>
+        <label class="btn ghost subir">${icono("galeria")} ${ev.lista ? "+ Galería" : "Galería"}<input type="file" accept="image/*" multiple data-cfoto-inp="${ev.k}"></label>
       </div>`;
     }
     return `<article class="cierreEvCard ${clsCard}" data-cierre-ev="${ev.k}">
@@ -4244,20 +4271,26 @@ function pCierre() {
 
   if (cerrado) {
     const gastosLista = d.gastos || [];
-    const evConFoto = fotosEst.filter(ev => ev.ruta);
+    const evConFoto = fotosEst.filter(ev => ev.rutas.length > 0);
+    const totalFotosHist = evConFoto.reduce((s, e) => s + e.rutas.length, 0);
     const fotosHistHTML = evConFoto.length ? `<section class="card" id="cierreFotosHistCard">
-      <h3 class="icoTxt">${icono("camara")}<span>Fotos de respaldo del cierre (${evConFoto.length})</span></h3>
+      <h3 class="icoTxt">${icono("camara")}<span>Fotos de respaldo del cierre (${totalFotosHist})</span></h3>
       <div class="cierreEvGrid">${evConFoto.map(ev => {
         const info = cfgEv[ev.k];
-        const prevSrc = cierreFotoPreview.get(ev.ruta) || "";
-        if (!prevSrc) hidratarFotoCierre(ev.ruta);
+        const nF = ev.rutas.length;
         return `<article class="cierreEvCard ok">
-          <div class="cierreEvTop"><b class="icoTxt">${icono(ev.ico)}<span>${esc(ev.titulo)}</span></b><span class="pill g">Guardada ✓</span></div>
+          <div class="cierreEvTop"><b class="icoTxt">${icono(ev.ico)}<span>${esc(ev.titulo)}</span></b><span class="pill g">${nF} ${nF === 1 ? "foto" : "fotos"} ✓</span></div>
           <div class="cierreEvMeta">${info.esp}${info.val !== "" ? `<br>Contado: <b>${ev.k === "divisa" ? fmt(num(info.val)) : fbs(num(info.val))}</b>` : ""}</div>
-          ${prevSrc
-            ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}" alt="Foto ${esc(ev.corto)}">`
-            : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ev.ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}" alt="Foto ${esc(ev.corto)}">`}
-          <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.ruta)}">${icono("lupa")} Ver foto</button></div>
+          <div class="cierreEvThumbs${nF === 1 ? " una" : ""}">${ev.rutas.map((ruta, idx) => {
+            const prevSrc = cierreFotoPreview.get(ruta) || "";
+            if (!prevSrc) hidratarFotoCierre(ruta);
+            return `<div class="cierreEvThumbWrap">
+              ${prevSrc
+                ? `<img class="cierreEvThumb" src="${esc(prevSrc)}" data-cfoto-img="${esc(ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ruta)}" alt="Foto ${idx + 1} ${esc(ev.corto)}">`
+                : `<img class="cierreEvThumb" hidden data-cfoto-img="${esc(ruta)}" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ruta)}" alt="Foto ${idx + 1} ${esc(ev.corto)}">`}
+            </div>`;
+          }).join("")}</div>
+          <div class="cierreEvActs"><button type="button" class="btn ghost" data-a="verFotoCierre" data-tipo="${ev.k}" data-foto="${esc(ev.rutas[0])}">${icono("lupa")} Ver ${nF === 1 ? "foto" : `fotos (${nF})`}</button></div>
         </article>`;
       }).join("")}</div>
     </section>` : "";
@@ -4426,7 +4459,7 @@ function pintarCierreNumeros() {
       const pill = card.querySelector(".cierreEvPill");
       if (pill) {
         pill.className = `pill ${ev.lista ? "g" : ev.req ? "w" : ""} cierreEvPill`;
-        pill.textContent = ev.lista ? "✓ Foto lista" : ev.req ? "Falta foto" : "Opcional";
+        pill.textContent = ev.lista ? `✓ ${ev.rutas.length} ${ev.rutas.length === 1 ? "foto" : "fotos"}` : ev.req ? "Falta foto" : "Opcional";
       }
     }
   });
@@ -5399,7 +5432,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v145";
+const APP_VERSION = "v146";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
