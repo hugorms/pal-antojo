@@ -390,6 +390,60 @@ function gfCalcularMargen(fechas, opts = {}) {
   if (catM) return catM;
   return { pct: gfRed(manual), fuente: `Respaldo editable (cobertura ${Math.round(cobertura * 100)}%)`, coberturaPct: Math.round(cobertura * 100) };
 }
+function gfDesgloseMargen(fechas) {
+  const costos = gfCostoInsumoMapa();
+  const mapaPrecios = gfMapaPreciosActuales();
+  const setF = Array.isArray(fechas) && fechas.length ? new Set(fechas) : null;
+  let lista = typeof pedidos !== "undefined" ? Object.values(pedidos).filter(p => p && !p.devuelto && (!setF || setF.has(p.fecha))) : [];
+  if (!lista.length && typeof pedidos !== "undefined") lista = Object.values(pedidos).filter(p => p && !p.devuelto);
+
+  const porProd = new Map();
+  const sinReceta = new Set();
+  const sinCosto = new Set();
+
+  lista.forEach(p => (p.items || []).forEach(it => {
+    const q = num(it.q), pHist = num(it.p);
+    if (!(q > 0 && pHist > 0)) return;
+    const pAct = gfPrecioActualDeItem(it.n, it.d, mapaPrecios) || pHist;
+    const cons = typeof consumoDe === "function" ? consumoDe(it.n, it.d) : {};
+    const entries = Object.entries(cons);
+    if (!entries.length) { sinReceta.add(it.n); return; }
+    let cUnit = 0, conPrecio = 0;
+    entries.forEach(([iid, cant]) => {
+      if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+    });
+    if (!(conPrecio > 0 && cUnit > 0)) { sinCosto.add(it.n); return; }
+    const k = `${gfNormKey(it.n)}|${gfNormKey(it.d || "")}`;
+    const cur = porProd.get(k) || { n: it.n, d: it.d || "", q: 0, revHist: 0, revAct: 0, costoTotal: 0 };
+    cur.q += q;
+    cur.revHist += q * pHist;
+    cur.revAct += q * pAct;
+    cur.costoTotal += q * cUnit;
+    porProd.set(k, cur);
+  }));
+
+  const items = [...porProd.values()].map(x => {
+    const precioHist = x.revHist / x.q;
+    const precioActual = x.revAct / x.q;
+    const costoUnit = x.costoTotal / x.q;
+    const margenHistPct = precioHist > 0 ? gfRed(((precioHist - costoUnit) / precioHist) * 100) : 0;
+    const margenActualPct = precioActual > 0 ? gfRed(((precioActual - costoUnit) / precioActual) * 100) : 0;
+    return {
+      n: x.n,
+      d: x.d,
+      q: x.q,
+      precioHist: gfRed(precioHist),
+      precioActual: gfRed(precioActual),
+      costoUnit: gfRed(costoUnit),
+      margenHistPct,
+      margenActualPct,
+      cambioPrecio: Math.abs(precioActual - precioHist) >= 0.01,
+    };
+  }).sort((a, b) => a.margenActualPct - b.margenActualPct);
+
+  return { items, sinReceta: [...sinReceta], sinCosto: [...sinCosto] };
+}
+window.gfDesgloseMargen = gfDesgloseMargen;
 function gfGastosCierreOperativosEn(fechas) {
   if (typeof dias === "undefined" || !Array.isArray(fechas)) return 0;
   const t = gfTasa();

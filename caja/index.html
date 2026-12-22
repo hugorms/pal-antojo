@@ -1211,15 +1211,17 @@ function pintar() {
 }
 $("#lado").addEventListener("click", e => {
   const b = e.target.closest("button[data-t]"); if (!b || !tabPermitida(b.dataset.t)) return;
+  const prevTab = tab;
   if (b.dataset.t !== tab) $("#main").innerHTML = "";
   if (b.dataset.t === "ajustes") usrIntentado = false;
   if (b.dataset.t === "personal" && typeof perTurnosIntentado !== "undefined") perTurnosIntentado = false;
   tab = b.dataset.t; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
   if (tab === "delivery") dlvTraer(true);
+  if (tab === "reportes" || tab === "personal" || tab === "vender" || prevTab === "menu") traerMenu(true);
 });
 $("#navMovil")?.addEventListener("click", e => {
   const b = e.target.closest("button[data-nt]"); if (!b || !tabPermitida(b.dataset.nt)) return;
-  const next = b.dataset.nt;
+  const next = b.dataset.nt, prevTab = tab;
   if (next === "nuevo" && tab === "nuevo" && borrador && window.PA_RECIBIR && !PA_RECIBIR.estaPausado() && window.PA_WA && PA_WA.activo()) {
     PA_RECIBIR.pausar();
     return;
@@ -1227,6 +1229,7 @@ $("#navMovil")?.addEventListener("click", e => {
   if (next !== tab) $("#main").innerHTML = "";
   tab = next; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
   if (tab === "delivery") dlvTraer(true);
+  if (tab === "reportes" || tab === "personal" || tab === "vender" || prevTab === "menu") traerMenu(true);
 });
 $("#menuBtn").addEventListener("click", () => abrirLado(!$("#lado").classList.contains("abierto")));
 $("#velo").addEventListener("click", () => abrirLado(false));
@@ -1411,12 +1414,16 @@ function precargarFotosCaja(cats) {
   (cats || []).forEach(c => { if (c && c.fotoUrl) meter(c.fotoUrl); });
   setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => { if (it && it.fotoUrl) meter(it.fotoUrl); })), 120);
 }
-function traerMenu() {
+let ultTraerMenu = 0;
+function traerMenu(forzar) {
+  if (!forzar && ultTraerMenu && Date.now() - ultTraerMenu < 4000) return;
+  ultTraerMenu = Date.now();
   fetch(MENU_URL + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
     if (!menuOk(m)) return;
     LS.set("pa.menu", m); menuVenta = limpiarMenu(m);
     precargarFotosCaja(menuVenta);
-    if (tab === "vender" && venta.paso === "agregar" && !$("#main").contains(document.activeElement)) pintar();
+    const puedePintar = (tab === "vender" && venta.paso === "agregar") || tab === "reportes" || tab === "personal";
+    if (puedePintar && !$("#main").contains(document.activeElement)) pintar();
   }).catch(() => {});
 }
 traerMenu(); setInterval(traerMenu, 10 * 60 * 1000);
@@ -3001,8 +3008,9 @@ $("#main").addEventListener("click", e => {
     return;
   }
   if (a === "irDeudas") { if (!tabPermitida("deudas")) return; tab = "deudas"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
-  if (a === "irGastos") { if (!tabPermitida("personal")) return; tab = "personal"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
-  if (a === "irReportes") { if (!tabPermitida("reportes")) return; tab = "reportes"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "irGastos") { if (!tabPermitida("personal")) return; tab = "personal"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); traerMenu(true); return; }
+  if (a === "irReportes") { if (!tabPermitida("reportes")) return; tab = "reportes"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); traerMenu(true); return; }
+  if (a === "repMargenToggle") { repVerMargen = !repVerMargen; pintar(); return; }
   if (a === "irBanco") { if (!tabPermitida("banco")) return; tab = "banco"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
   if (a === "verFotoPago") { if (b.dataset.foto) verFoto(b.dataset.foto); return; }
   if (a === "camFotoCierre") { if (tabPermitida("cierre") && b.dataset.tipo) abrirCamaraFotoCierre(b.dataset.tipo); return; }
@@ -3278,6 +3286,7 @@ const RANGOS = [["hoy", "Hoy"], ["ayer", "Ayer"], ["semana", "Esta semana"], ["p
 let repRango = (() => { const r = LS.get("pa.repRango", "semana"); return RANGOS.some(x => x[0] === r) ? r : "semana"; })();
 let repVista = (() => { const v = LS.get("pa.repVista", "resumen"); return ["resumen", "dinero", "productos"].includes(v) ? v : "resumen"; })();
 let repProdQ = "";
+let repVerMargen = false;
 let repHistAutoTraido = false;
 function fechasRango(k) {
   const hoy = ahoraCaracas().fecha, d0 = new Date(hoy + "T12:00:00Z");
@@ -3436,6 +3445,31 @@ function pReportes() {
     ["productos", "Productos"],
   ].map(([k, n]) => `<button type="button" data-rep-vista="${k}"${repVista === k ? ` aria-current="page"` : ""}>${n}</button>`).join("")}</nav>`;
 
+  const difMargenAct = metas.margenActualPct ? Math.round((metas.margenActualPct - metas.margenPct) * 100) / 100 : 0;
+  const margenActHTML = metas.margenActualPct
+    ? (Math.abs(difMargenAct) >= 0.05
+      ? `<span class="meta">Con precios actuales: <b>${metas.margenActualPct}%</b> (${difMargenAct > 0 ? "+" : "−"}${Math.abs(difMargenAct).toFixed(2)}%)</span>`
+      : `<span class="meta">Con precios actuales: <b>${metas.margenActualPct}%</b> (igual al período)</span>`)
+    : "";
+  let desgloseMargenHTML = "";
+  if (repVerMargen && typeof gfDesgloseMargen === "function") {
+    const desg = gfDesgloseMargen(fechas);
+    const notas = [
+      desg.sinReceta.length ? `Sin receta: ${desg.sinReceta.slice(0, 8).map(esc).join(", ")}${desg.sinReceta.length > 8 ? ` (+${desg.sinReceta.length - 8})` : ""}` : "",
+      desg.sinCosto.length ? `Sin costo en Inventario: ${desg.sinCosto.slice(0, 8).map(esc).join(", ")}${desg.sinCosto.length > 8 ? ` (+${desg.sinCosto.length - 8})` : ""}` : "",
+    ].filter(Boolean);
+    desgloseMargenHTML = `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+      ${desg.items.length ? `<div class="tbl apilar"><table><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Costo rec.</th><th class="n">Margen</th></tr></thead><tbody>
+        ${desg.items.map(x => {
+          const mCls = x.margenActualPct < 35 ? "low" : x.margenActualPct >= 50 ? "okTxt" : "";
+          const pTxt = x.cambioPrecio ? `${fmt(x.precioHist)} → <b>${fmt(x.precioActual)}</b>` : `<b>${fmt(x.precioActual)}</b>`;
+          return `<tr><td class="tpri">${esc(x.n)}${x.d ? `<br><span class="meta">${esc(x.d)}</span>` : ""}</td><td class="n" data-l="Cant.">${cant(x.q)}</td><td class="n" data-l="Precio">${pTxt}</td><td class="n" data-l="Costo rec.">${fmt(x.costoUnit)}</td><td class="n ${mCls}" data-l="Margen"><b>${x.margenActualPct}%</b>${x.cambioPrecio ? `<br><span class="meta">antes ${x.margenHistPct}%</span>` : ""}</td></tr>`;
+        }).join("")}
+      </tbody></table></div>` : `<p class="hint">Todavía no hay productos con receta y costo en este período.</p>`}
+      ${notas.length ? `<p class="hint" style="margin:6px 0 0">${notas.join(" · ")}</p>` : ""}
+    </div>`;
+  }
+
   const termHTML = `<section class="card gfTerm">
     <div class="oh"><h3>Termómetro de Meta Diaria <span class="meta">(conectado a Gastos y Nómina)</span></h3>
       ${tabPermitida("personal") ? `<button type="button" class="btn ghost" data-a="irGastos">Gastos y Nómina ↗</button>` : ""}</div>
@@ -3446,8 +3480,10 @@ function pReportes() {
     <div class="kpis k3">
       <div class="kpi"><small>Mínimo para subsistir (0 $ gan.)</small><b>${fmt(metas.metaMinDia)}/día</b><span class="meta">${fmt(metas.ventaMinMes)}/mes</span></div>
       <div class="kpi"><small>Meta con ganancia (+${fmt(metas.gananciaMetaUsd)})</small><b class="okTxt">${fmt(metas.metaGanDia)}/día</b><span class="meta">${fmt(metas.ventaGanMes)}/mes</span></div>
-      <div class="kpi"><small>Margen bruto real</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}${metas.impPct ? ` · Imp. ${metas.impPct}%` : ""}</span>${metas.margenActualPct && Math.abs(metas.margenActualPct - metas.margenPct) >= 0.5 ? `<span class="meta">Con precios actuales: <b>${metas.margenActualPct}%</b></span>` : ""}</div>
+      <div class="kpi"><small>Margen bruto real</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}${metas.impPct ? ` · Imp. ${metas.impPct}%` : ""}</span>${margenActHTML}</div>
     </div>
+    ${typeof gfDesgloseMargen === "function" ? `<div class="acts" style="margin-top:8px"><button type="button" class="btn ghost" data-a="repMargenToggle">${repVerMargen ? "Ocultar desglose ▲" : "Ver margen por producto ▼"}</button></div>` : ""}
+    ${desgloseMargenHTML}
   </section>`;
 
   if (!nPed && repVista === "resumen") return menuRep + cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
@@ -5363,7 +5399,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v141";
+const APP_VERSION = "v142";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
