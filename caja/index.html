@@ -172,7 +172,11 @@ main.ancho { max-width: 1200px; }
 .camPagoTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: rgba(0, 0, 0, .65); }
 .camPagoTop h3 { color: #FFFFFF; font-size: 1.05rem; margin: 0; }
 .camPagoStage { position: relative; overflow: hidden; display: grid; place-items: center; background: #000000; min-height: 0; }
-.camPagoStage video { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .18s ease; }
+.camPagoStage video { width: 100%; height: 100%; object-fit: contain; display: block; transition: transform .18s ease; }
+.camPagoEstado { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #F2B705; font: 800 .95rem var(--body); pointer-events: none; z-index: 2; }
+.camPagoEstado[hidden] { display: none; }
+.camPagoFlash { position: absolute; inset: 0; background: #FFFFFF; opacity: 0; pointer-events: none; transition: opacity .16s ease; z-index: 3; }
+.camPagoFlash.on { opacity: .65; }
 .camPagoGuia { position: absolute; inset: 12% 10%; border: 2px dashed rgba(242, 183, 5, .85); border-radius: 16px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .26); display: grid; align-items: end; justify-items: center; padding: 10px; }
 .camPagoGuia span { background: rgba(0, 0, 0, .7); color: #F2B705; font: 700 .82rem var(--body); padding: 4px 10px; border-radius: 999px; }
 .camPagoBar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; padding: 14px; background: #141414; border-top: 1px solid #2A2A2A; }
@@ -180,6 +184,12 @@ main.ancho { max-width: 1200px; }
 .camPagoBar .camSideR { justify-self: end; }
 .camDisparo { border: 4px solid #FFFFFF; background: #F2B705; color: #1A1A1A; border-radius: 999px; padding: 14px 24px; font: 800 1rem var(--body); cursor: pointer; box-shadow: 0 6px 20px rgba(242, 183, 5, .35); white-space: nowrap; }
 .camDisparo:active { transform: scale(.96); }
+.camDisparo:disabled { opacity: .55; cursor: wait; }
+@media (max-width: 440px) {
+  .camPagoBar { gap: 6px; padding: 10px 8px; }
+  .camPagoBar .camSide { padding: 8px 10px; font-size: .82rem; }
+  .camDisparo { padding: 12px 16px; font-size: .92rem; }
+}
 .vmonto { font-size: 1.3rem !important; max-width: 200px; }
 .vfalta { font: 700 1.2rem var(--display); color: var(--bad); }
 .vvuelto { background: var(--okbg); color: var(--ok); border-radius: 14px; padding: 10px 14px; font: 700 1.2rem var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; }
@@ -1317,7 +1327,12 @@ function refrescarPorTasa() {
     }
   }
   if (tab === "nuevo") { refrescarRevision(); return; }
-  if (tab === "vender" && venta.paso === "cobrar") { pintar(); return; }
+  if (tab === "vender" && venta.paso === "cobrar") {
+    const hayFoco = document.activeElement && document.activeElement.closest("#main input, #main textarea, #main select");
+    if (hayFoco || $("#camPagoVelo") || $("#camPagoFallback")) refrescarCobro();
+    else pintar();
+    return;
+  }
   if ((tab === "delivery" && dlvVista === "retiros") || (tab === "personal" && (perPagar || (typeof gfPagar !== "undefined" && gfPagar))) || tab === "cierre" || tab === "reportes" || tab === "deudas") pintar();
 }
 async function buscarTasa() {
@@ -1754,7 +1769,49 @@ function mostrarQrPago(bancoId, montoBs) {
 const ventaFotoPreview = new Map();
 const pagoFotoPreview = ventaFotoPreview;
 const ventaFotoOcr = new Map();
+const ventaFotoOcrEnCurso = new Set();
 const ventaFotoHidratando = new Set();
+function ocrEstadoPagoHTML(x, k) {
+  const ocr = x && x.foto ? ventaFotoOcr.get(x.foto) : null;
+  let ocrEstadoHTML = `<span class="meta icoTxt">${icono("camara")}<span>Comprobante guardado.</span></span>`;
+  if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("lupa")}<span>Leyendo comprobante… (puedes escribir los datos si deseas)</span></span>`;
+  else if (ocr?.error) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("camara")}<span>Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span></span>`;
+  else if (ocr?.datos) {
+    const cmp = ocr.comparacion;
+    const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
+    const difBs = mOcr > 0 && num(x.monto) > 0 ? Math.abs(mOcr - num(x.monto)) : 0;
+    const montoMsg = cmp?.estado === "coincide" ? ` · Monto coincide (${fbs(mOcr)})`
+      : cmp?.estado === "falta" ? ` · Leído ${fbs(mOcr)} (faltan ${fbs(Math.abs(cmp.diferenciaBs || 0))})`
+      : cmp?.estado === "sobra" ? ` · Leído ${fbs(mOcr)} (+${fbs(Math.abs(cmp.diferenciaBs || 0))})`
+      : mOcr > 0 ? ` · Leído ${fbs(mOcr)}` : "";
+    const cls = cmp?.estado === "falta" ? "bad" : "ok";
+    const faltaDato = !/^\d{6}$/.test(x.ref || "") || String(x.telefono || "").replace(/\D/g, "").length < 10;
+    ocrEstadoHTML = `<span class="msg ${cls}">✓ Comprobante leído${esc(montoMsg)}</span>`
+      + (faltaDato ? `<span class="hint">Puedes terminar de llenar o corregir los campos manualmente.</span>` : "")
+      + (mOcr > 0 && difBs > 0.5 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fbs(mOcr))}</button>` : "");
+  }
+  return ocrEstadoHTML;
+}
+function actualizarOcrCobroDOM(k) {
+  if (tab !== "vender" || venta.paso !== "cobrar") return;
+  const x = venta.pagos[k];
+  if (!x) return;
+  const box = document.querySelector(`[data-vpm-ocr="${k}"]`);
+  if (!box) {
+    const hayFoco = document.activeElement && document.activeElement.closest("#main input, #main textarea, #main select");
+    if (!hayFoco) pintar();
+    else refrescarCobro();
+    return;
+  }
+  box.innerHTML = ocrEstadoPagoHTML(x, k);
+  for (const campo of ["ref", "telefono", "banco", "monto"]) {
+    const inp = document.querySelector(`input[data-vp="${k}"][data-f="${campo}"]`);
+    if (!inp || inp === document.activeElement) continue;
+    const val = campo === "monto" ? String(x.monto || "").replace(".", ",") : String(x[campo] || "");
+    if (inp.value !== val) inp.value = val;
+  }
+  refrescarCobro();
+}
 function hidratarFotoPago(ruta) {
   if (!ruta || pagoFotoPreview.has(ruta) || ventaFotoHidratando.has(ruta)) return;
   ventaFotoHidratando.add(ruta);
@@ -1776,7 +1833,16 @@ function hidratarFotoPago(ruta) {
         const next = el.nextElementSibling;
         if (next && next.tagName === "SPAN") next.hidden = true;
       });
-      if (tab === "vender" && venta.paso === "cobrar") pintar();
+      if (tab === "vender" && venta.paso === "cobrar") {
+        const thumbs = document.querySelectorAll(`button[data-vpm-thumb="${CSS.escape(ruta)}"]`);
+        if (thumbs.length) {
+          const safe = fotoSrcSegura(src);
+          if (safe) thumbs.forEach(tb => { tb.innerHTML = `<img src="${esc(safe)}" alt="Comprobante">`; });
+        } else {
+          const hayFoco = document.activeElement && document.activeElement.closest("#main input, #main textarea, #main select");
+          if (!hayFoco) pintar();
+        }
+      }
     }
   })().catch(() => {}).finally(() => ventaFotoHidratando.delete(ruta));
 }
@@ -1785,12 +1851,12 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
   if (!ruta) return;
   const x = venta.pagos[k] || venta.pagos.find(p => p.foto === ruta);
   if (!x) return;
-  const prevOcr = ventaFotoOcr.get(ruta);
-  if (prevOcr && prevOcr.cargando) return;
+  if (ventaFotoOcrEnCurso.has(ruta)) return;
   const dataUrl = dataUrlOpt || ventaFotoPreview.get(ruta) || await fotosDB.leer(ruta).catch(() => null);
   if (!dataUrl) { toast("No encontré la imagen para leer."); return; }
+  ventaFotoOcrEnCurso.add(ruta);
   ventaFotoOcr.set(ruta, { cargando: true });
-  if (tab === "vender" && venta.paso === "cobrar") pintar();
+  actualizarOcrCobroDOM(k);
   try {
     const s = await sesionViva();
     if (!s || !s.access_token) throw new Error("Inicia sesión para leer el comprobante.");
@@ -1809,7 +1875,9 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     }
     const d = await r.json().catch(() => null);
     if (!r.ok || !d?.ok) throw new Error((d && d.message) || "No se pudo leer el comprobante.");
-    const target = venta.pagos.find(p => p.foto === ruta) || venta.pagos[k];
+    const idxTarget = venta.pagos.findIndex(p => p.foto === ruta);
+    const target = idxTarget >= 0 ? venta.pagos[idxTarget] : venta.pagos[k];
+    const kDom = idxTarget >= 0 ? idxTarget : k;
     const datos = d.datos || {};
     const llenados = [];
     if (target && target.forma === "Pago móvil") {
@@ -1833,16 +1901,19 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     }
     ventaFotoOcr.set(ruta, { cargando: false, error: "", datos, comparacion: d.comparacion || null });
     guardarVenta();
-    if (tab === "vender" && venta.paso === "cobrar") pintar();
+    actualizarOcrCobroDOM(kDom);
     toast(llenados.length ? `Capture guardado · ${llenados.join(" · ")}` : "Capture guardado. Termina de llenar los datos manualmente.");
   } catch (err) {
     const esTimeout = err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")));
     const msgErr = esTimeout
       ? "Tardó demasiado en leer. Llena los datos manualmente o pulsa Releer."
       : (err?.message || "No se pudo leer el capture.");
+    const idxTarget = venta.pagos.findIndex(p => p.foto === ruta);
     ventaFotoOcr.set(ruta, { cargando: false, error: msgErr });
-    if (tab === "vender" && venta.paso === "cobrar") pintar();
+    actualizarOcrCobroDOM(idxTarget >= 0 ? idxTarget : k);
     toast(esTimeout ? "Lectura lenta cancelada. Completa los datos manualmente." : "Capture guardado. Completa los datos manualmente.");
+  } finally {
+    ventaFotoOcrEnCurso.delete(ruta);
   }
 }
 const apkVersionActual = () => {
@@ -1909,15 +1980,23 @@ function mostrarFallbackCamara(opts, err) {
   document.body.appendChild(v);
 }
 
+let camActivaCerrar = null, camAbriendo = false;
 async function abrirCamaraLive(opts) {
+  if (camAbriendo) return;
+  if (typeof camActivaCerrar === "function") {
+    try { camActivaCerrar(); } catch (_) {}
+  }
   const prev = $("#camPagoVelo"); if (prev) prev.remove();
   const prevFb = $("#camPagoFallback"); if (prevFb) prevFb.remove();
   if (esApkSinCamara() || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     mostrarFallbackCamara(opts, null);
     return;
   }
+  camAbriendo = true;
   let modo = "environment";
   let stream = null;
+  let esperaTok = 0;
+  let capturando = false;
   const pararStream = () => {
     if (stream) {
       try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
@@ -1926,8 +2005,8 @@ async function abrirCamaraLive(opts) {
   };
   const pedirStream = async m => {
     const intentos = [
-      { video: { facingMode: { ideal: m }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false },
       { video: { facingMode: { ideal: m }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+      { video: { facingMode: { ideal: m }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false },
       { video: { facingMode: { ideal: m } }, audio: false },
       { video: true, audio: false },
     ];
@@ -1954,14 +2033,6 @@ async function abrirCamaraLive(opts) {
       }
     } catch (_) {}
   };
-  try {
-    stream = await pedirStream(modo);
-    intentarAutofoco(stream);
-  } catch (err) {
-    pararStream();
-    mostrarFallbackCamara(opts, err);
-    return;
-  }
   let zoom = 1, zoomHw = false;
   const ZOOM_NIVELES = [1, 1.5, 2];
   const titulo = opts.titulo || "Tomar foto";
@@ -1980,23 +2051,83 @@ async function abrirCamaraLive(opts) {
   </div>
   <div class="camPagoStage">
     <video id="camPagoVid" autoplay playsinline muted></video>
+    <div class="camPagoEstado" id="camPagoEstado">Iniciando cámara…</div>
+    <div class="camPagoFlash" id="camPagoFlash"></div>
     <div class="camPagoGuia"><span>${esc(guia)}</span></div>
   </div>
   <div class="camPagoBar">
     <button type="button" class="btn camSide" data-cam="girar">${icono("recargar")} Girar</button>
-    <button type="button" class="camDisparo icoTxt" data-cam="capturar">${icono("camara")} Tomar foto</button>
+    <button type="button" class="camDisparo icoTxt" data-cam="capturar" disabled>${icono("camara")} Iniciando…</button>
     <button type="button" class="btn camSide camSideR" data-cam="galeria">${icono("galeria")} Galería</button>
   </div>`;
+  const vid = v.querySelector("#camPagoVid");
+  const zoomBtn = v.querySelector('[data-cam="zoom"]');
+  const capBtn = v.querySelector('[data-cam="capturar"]');
+  const estadoEl = v.querySelector("#camPagoEstado");
+  const flashEl = v.querySelector("#camPagoFlash");
+  const setCargando = (activo, txt = "Iniciando cámara…") => {
+    if (estadoEl) {
+      estadoEl.textContent = txt;
+      estadoEl.hidden = !activo;
+    }
+    if (capBtn) {
+      capBtn.disabled = Boolean(activo || capturando);
+      capBtn.innerHTML = activo
+        ? `${icono("camara")} Iniciando…`
+        : `${icono("camara")} Tomar foto`;
+    }
+  };
   const cerrar = () => {
+    esperaTok++;
     document.removeEventListener("keydown", onKey);
+    document.removeEventListener("visibilitychange", onVis);
+    window.removeEventListener("pagehide", onPageHide);
     pararStream();
+    if (camActivaCerrar === cerrar) camActivaCerrar = null;
+    camAbriendo = false;
     v.remove();
   };
   const onKey = e => { if (e.key === "Escape") cerrar(); };
+  const onVis = () => { if (document.hidden) cerrar(); };
+  const onPageHide = () => { cerrar(); };
+  camActivaCerrar = cerrar;
   document.addEventListener("keydown", onKey);
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("pagehide", onPageHide);
   document.body.appendChild(v);
-  const vid = v.querySelector("#camPagoVid");
-  const zoomBtn = v.querySelector('[data-cam="zoom"]');
+
+  const esperarVideoListo = () => {
+    const tok = ++esperaTok;
+    setCargando(true, "Iniciando cámara…");
+    let listo = false;
+    const marcarListo = () => {
+      if (listo || tok !== esperaTok || !v.isConnected) return;
+      if (vid.videoWidth > 0 && vid.videoHeight > 0 && vid.readyState >= 2) {
+        listo = true;
+        vid.removeEventListener("loadeddata", marcarListo);
+        vid.removeEventListener("playing", marcarListo);
+        setCargando(false);
+      }
+    };
+    vid.addEventListener("loadeddata", marcarListo);
+    vid.addEventListener("playing", marcarListo);
+    let intentos = 0;
+    const revisar = () => {
+      if (listo || tok !== esperaTok || !v.isConnected) {
+        vid.removeEventListener("loadeddata", marcarListo);
+        vid.removeEventListener("playing", marcarListo);
+        return;
+      }
+      if (vid.videoWidth > 0 && vid.videoHeight > 0 && vid.readyState >= 2) {
+        marcarListo();
+        return;
+      }
+      intentos++;
+      if (intentos < 30) setTimeout(revisar, 100);
+      else if (estadoEl) estadoEl.textContent = "Esperando imagen de la cámara…";
+    };
+    revisar();
+  };
   const aplicarZoom = async nuevo => {
     zoom = nuevo;
     zoomHw = false;
@@ -2014,9 +2145,8 @@ async function abrirCamaraLive(opts) {
     } catch (_) {}
     vid.style.transform = !zoomHw && zoom > 1 ? `scale(${zoom})` : "";
   };
-  vid.srcObject = stream;
-  vid.play().catch(() => {});
 
+  vid.addEventListener("click", () => { if (stream) intentarAutofoco(stream); });
   v.addEventListener("click", async e => {
     const btn = e.target.closest("[data-cam]");
     if (!btn) return;
@@ -2033,22 +2163,30 @@ async function abrirCamaraLive(opts) {
       return;
     }
     if (act === "girar") {
+      if (capturando) return;
       const nextModo = modo === "environment" ? "user" : "environment";
+      setCargando(true, "Cambiando cámara…");
       pararStream();
       try {
-        stream = await pedirStream(nextModo);
+        const ns = await pedirStream(nextModo);
+        if (!v.isConnected) { try { ns.getTracks().forEach(t => t.stop()); } catch (_) {} return; }
+        stream = ns;
         intentarAutofoco(stream);
         modo = nextModo;
         vid.srcObject = stream;
         await vid.play().catch(() => {});
         await aplicarZoom(1);
+        esperarVideoListo();
       } catch (_) {
         try {
-          stream = await pedirStream(modo);
+          const ns = await pedirStream(modo);
+          if (!v.isConnected) { try { ns.getTracks().forEach(t => t.stop()); } catch (_) {} return; }
+          stream = ns;
           intentarAutofoco(stream);
           vid.srcObject = stream;
           await vid.play().catch(() => {});
           await aplicarZoom(1);
+          esperarVideoListo();
         } catch (__) {
           toast("No se pudo cambiar de cámara.");
           cerrar();
@@ -2057,13 +2195,22 @@ async function abrirCamaraLive(opts) {
       return;
     }
     if (act === "capturar") {
+      if (capturando) return;
+      capturando = true;
       btn.disabled = true;
       try {
-        for (let i = 0; i < 12 && !vid.videoWidth; i++) {
+        for (let i = 0; i < 20 && (!(vid.videoWidth > 0 && vid.videoHeight > 0 && vid.readyState >= 2)); i++) {
+          if (!v.isConnected) return;
           await new Promise(r => setTimeout(r, 100));
         }
-        const vw = vid.videoWidth || 1280;
-        const vh = vid.videoHeight || 720;
+        if (!(vid.videoWidth > 0 && vid.videoHeight > 0 && vid.readyState >= 2)) {
+          capturando = false;
+          btn.disabled = false;
+          toast("La cámara todavía está cargando. Espera un segundo e intenta de nuevo.");
+          return;
+        }
+        const vw = vid.videoWidth;
+        const vh = vid.videoHeight;
         const zCrop = !zoomHw && zoom > 1 ? zoom : 1;
         const sw = vw / zCrop, sh = vh / zCrop;
         const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
@@ -2075,14 +2222,41 @@ async function abrirCamaraLive(opts) {
         cv.height = Math.max(1, Math.round(sh * escMax));
         cv.getContext("2d").drawImage(vid, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
         const dataUrl = cv.toDataURL("image/jpeg", calidad);
+        if (!dataUrl || dataUrl.length <= 2000) {
+          throw new Error("Captura vacía");
+        }
+        if (flashEl) {
+          flashEl.classList.add("on");
+          await new Promise(r => setTimeout(r, 90));
+          flashEl.classList.remove("on");
+        }
         cerrar();
         if (typeof opts.onFoto === "function") await opts.onFoto(null, dataUrl);
       } catch (_) {
-        btn.disabled = false;
+        capturando = false;
+        if (v.isConnected) btn.disabled = false;
         toast("No se pudo capturar la foto. Intenta de nuevo.");
       }
     }
   });
+
+  try {
+    const s = await pedirStream(modo);
+    if (!v.isConnected) {
+      try { s.getTracks().forEach(t => t.stop()); } catch (_) {}
+      return;
+    }
+    stream = s;
+    intentarAutofoco(stream);
+    vid.srcObject = stream;
+    vid.play().catch(() => {});
+    esperarVideoListo();
+  } catch (err) {
+    cerrar();
+    mostrarFallbackCamara(opts, err);
+  } finally {
+    camAbriendo = false;
+  }
 }
 
 function abrirCamaraPagoVenta(k) {
@@ -2099,6 +2273,20 @@ function abrirCamaraPagoVenta(k) {
     },
   });
 }
+async function subirFotoDirecta(ruta, dataUrl) {
+  if (!navigator.onLine || !ruta || !dataUrl) return false;
+  try {
+    const s = await sesionViva(); if (!s || !s.access_token) return false;
+    const { bucket, obj } = bucketDeFoto(ruta);
+    const blob = dataUrl.startsWith("data:") ? dataUrlABlob(dataUrl) : await (await fetch(dataUrl)).blob();
+    const r = await fetch(`${SB_URL}/storage/v1/object/${bucket}/${obj}`, { method: "POST", headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": blob.type || "image/jpeg" }, body: blob });
+    if (r.ok || r.status === 409) return true;
+    console.warn("[subirFotoDirecta]", ruta, r.status);
+  } catch (err) {
+    console.warn("[subirFotoDirecta]", err);
+  }
+  return false;
+}
 async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
   const x = venta.pagos[k];
   if (!x || (!dataUrlDirecto && !esArchivoImagen(file))) return;
@@ -2113,12 +2301,20 @@ async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
       ventaFotoOcr.delete(ant);
       fotosDB.quitar(ant).catch(() => {});
     }
-    await fotosDB.poner(ruta, dataUrl);
+    let guardadoEnDb = false;
+    try {
+      await fotosDB.poner(ruta, dataUrl);
+      guardadoEnDb = true;
+    } catch (_) {}
     ventaFotoPreview.set(ruta, dataUrl);
+    ventaFotoOcr.set(ruta, { cargando: true });
     cur.foto = ruta;
     guardarVenta();
     if (tab === "vender" && venta.paso === "cobrar") pintar();
-    ejecutarOcrPagoVenta(k, ruta, dataUrl, false).finally(() => { subirFotos(); });
+    ejecutarOcrPagoVenta(k, ruta, dataUrl, false).finally(() => {
+      if (guardadoEnDb) subirFotos();
+      else subirFotoDirecta(ruta, dataUrl);
+    });
   } catch (_) {
     toast("No se pudo guardar esa imagen.");
   }
@@ -2161,27 +2357,10 @@ function vCobrar() {
       if (x.foto) {
         if (!ventaFotoPreview.has(x.foto)) hidratarFotoPagoVenta(x.foto);
         const srcPrev = fotoSrcSegura(ventaFotoPreview.get(x.foto) || "");
-        const ocr = ventaFotoOcr.get(x.foto);
-        let ocrEstadoHTML = `<span class="meta icoTxt">${icono("camara")}<span>Comprobante guardado.</span></span>`;
-        if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("lupa")}<span>Leyendo comprobante… (puedes escribir los datos si deseas)</span></span>`;
-        else if (ocr?.error) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("camara")}<span>Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span></span>`;
-        else if (ocr?.datos) {
-          const cmp = ocr.comparacion;
-          const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
-          const difBs = mOcr > 0 && num(x.monto) > 0 ? Math.abs(mOcr - num(x.monto)) : 0;
-          const montoMsg = cmp?.estado === "coincide" ? ` · Monto coincide (${fbs(mOcr)})`
-            : cmp?.estado === "falta" ? ` · Leído ${fbs(mOcr)} (faltan ${fbs(Math.abs(cmp.diferenciaBs || 0))})`
-            : cmp?.estado === "sobra" ? ` · Leído ${fbs(mOcr)} (+${fbs(Math.abs(cmp.diferenciaBs || 0))})`
-            : mOcr > 0 ? ` · Leído ${fbs(mOcr)}` : "";
-          const cls = cmp?.estado === "falta" ? "bad" : "ok";
-          const faltaDato = !/^\d{6}$/.test(x.ref || "") || String(x.telefono || "").replace(/\D/g, "").length < 10;
-          ocrEstadoHTML = `<span class="msg ${cls}">✓ Comprobante leído${esc(montoMsg)}</span>`
-            + (faltaDato ? `<span class="hint">Puedes terminar de llenar o corregir los campos manualmente.</span>` : "")
-            + (mOcr > 0 && difBs > 0.5 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fbs(mOcr))}</button>` : "");
-        }
+        const ocrEstadoHTML = ocrEstadoPagoHTML(x, k);
         fotoBoxHTML = `<div class="vpmFotoBox"><div class="vpmFotoPrev">
-          <button type="button" class="vpmFotoThumbBtn" data-v="pmFotoVer" data-k="${k}" aria-label="Ver foto del comprobante">${srcPrev ? `<img src="${esc(srcPrev)}" alt="Comprobante">` : icono("camara")}</button>
-          <div class="vpmFotoBody">${ocrEstadoHTML}
+          <button type="button" class="vpmFotoThumbBtn" data-v="pmFotoVer" data-k="${k}" data-vpm-thumb="${esc(x.foto)}" aria-label="Ver foto del comprobante">${srcPrev ? `<img src="${esc(srcPrev)}" alt="Comprobante">` : icono("camara")}</button>
+          <div class="vpmFotoBody"><div class="vpmFotoOcr" data-vpm-ocr="${k}">${ocrEstadoHTML}</div>
             <div class="vpmFotoActs">
               <button type="button" class="btn ghost" data-v="pmFotoVer" data-k="${k}">${icono("ojo")} Ver</button>
               <button type="button" class="btn ghost" data-v="pmFotoOcr" data-k="${k}">${icono("recargar")} Releer</button>
@@ -5184,7 +5363,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v136";
+const APP_VERSION = "v137";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -5219,7 +5398,7 @@ function pintarModalActualizacion() {
   const ver = nuevaVersion;
   const mostrar = !!ver && numVersion(ver) > numVersion(APP_VERSION) && !actualizandoApp && actModalOculto !== ver;
   if (!mostrar) { m.hidden = true; m.innerHTML = ""; return; }
-  const bloqueadoPorOtroModal = $("#camPagoVelo") || $("#qrPagoVelo") || $("#visor") || $("#compraExitosa") || $("#pickVelo")
+  const bloqueadoPorOtroModal = $("#camPagoVelo") || $("#camPagoFallback") || $("#qrPagoVelo") || $("#visor") || $("#compraExitosa") || $("#pickVelo")
     || ($("#iosModal") && !$("#iosModal").hidden)
     || (typeof tab !== "undefined" && tab === "vender" && typeof venta !== "undefined" && venta?.paso === "listo");
   if (bloqueadoPorOtroModal) return;

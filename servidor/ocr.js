@@ -98,6 +98,24 @@ function normalizarTelefonoVe(raw) {
   return m ? m[1] : "";
 }
 
+function esTelefonoPropio(tel) {
+  if (!tel) return false;
+  if (TELEFONOS_PROPIOS.has(tel)) return true;
+  if (tel.length !== 11) return false;
+  for (const propio of TELEFONOS_PROPIOS) {
+    if (propio.length !== 11) continue;
+    let dif = 0;
+    for (let i = 0; i < 11; i++) {
+      if (tel[i] !== propio[i]) {
+        dif++;
+        if (dif > 2) break;
+      }
+    }
+    if (dif <= 2) return true;
+  }
+  return false;
+}
+
 function extraerTelefonoOrigen(lineas) {
   const tok = "[\\dOoQqIil|!SsZzBb]";
   const telRe = new RegExp(`(?:\\+?58[\\s.-]*)?(?:\\(?[0OoQq]?\\s*)?4(?:12|14|24|16|26|22)\\)?(?:[\\s.-]*${tok}){7}\\b`, "g");
@@ -105,7 +123,7 @@ function extraerTelefonoOrigen(lineas) {
     const matches = String(linea || "").match(telRe) || [];
     for (const raw of matches) {
       const tel = normalizarTelefonoVe(raw);
-      if (tel && !TELEFONOS_PROPIOS.has(tel)) return tel;
+      if (tel && !esTelefonoPropio(tel)) return tel;
     }
     return "";
   };
@@ -156,11 +174,14 @@ function extraerBancoOrigen(lineas) {
 }
 
 function extraerReferencia(lineas, textoCompleto) {
-  const labelRe = /(?:(?:n[uú]mero|n[°ºo]\.?|c[oó]digo)\s*(?:de\s*)?)?(?:referencia|ref\.?|operaci[oó]n|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|(?:nro\.?\s*)?control)/i;
-  const digOcrRe = "([0-9OoQqIil|!SsZzBb][0-9OoQqIil|!SsZzBb\\s-]{5,20})";
+  const labelRe = /(?:(?:n[uú]mero|n[°ºo]\.?|c[oó]digo)\s*(?:de\s*)?)?(?:referencia|ref\.?|[oe]peraci[oó]n?|nro\.?\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|(?:nro\.?\s*)?control)/i;
+  const digOcrRe = "([0-9OoQqIil|!SsZzBb](?:[0-9OoQqIil|!SsZzBb-]|(?:\\s+(?=\\d{2}))){5,20})";
   const sepRe = "(?:[:.#°\\s-][^0-9A-Za-z]{0,12}|(?=\\d))";
   const limpiarRefTok = (raw, linea) => {
-    const clean = limpiarDigitosOcr(String(raw || "").replace(/[\s-]/g, "")).replace(/\D/g, "");
+    let base = String(raw || "").trim();
+    const sinCola = base.replace(/[A-Za-z|!]+$/, "");
+    if ((sinCola.match(/\d/g) || []).length >= 6) base = sinCola;
+    const clean = limpiarDigitosOcr(base.replace(/[\s-]/g, "")).replace(/\D/g, "");
     if (!/^\d{6,16}$/.test(clean)) return "";
     if (esTelefonoVe(clean) || esCedulaLinea(linea, clean) || CODIGOS_BANCOS.has(clean)) return "";
     return clean;
@@ -169,7 +190,7 @@ function extraerReferencia(lineas, textoCompleto) {
   for (let i = 0; i < lineas.length; i++) {
     const l = lineas[i];
     if (!labelRe.test(l)) continue;
-    const mSame = l.match(new RegExp(`(?:referencia|ref\\.?|operaci[oó]n|nro\\.?\\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|control)${sepRe}${digOcrRe}`, "i"));
+    const mSame = l.match(new RegExp(`(?:referencia|ref\\.?|[oe]peraci[oó]n?|nro\\.?\\s*op(?:eraci[oó]n)?|comprobante|recibo|confirmaci[oó]n|secuencia|transacci[oó]n|control)${sepRe}${digOcrRe}`, "i"));
     const cSame = mSame && limpiarRefTok(mSame[1], l);
     if (cSame) return { ref: cSame.slice(-6), refCompleta: cSame };
     const sig = (lineas[i + 1] || "").trim();
@@ -201,7 +222,8 @@ function extraerReferencia(lineas, textoCompleto) {
 
 function extraerMontosBs(lineas) {
   const ignorarRe = /(?:comisi[oó]n|saldo|disponible|iva|descuento|impuesto)/i;
-  const numCap = "(?<![A-Za-z])(\\d(?:[0-9OoQqIil|!SsZzBb.,]|\\s+(?=[0-9OoQqIil|!SsZzBb.,]))*)";
+  const t = "[0-9OoQqIil|!SsZzBb]";
+  const numCap = `(?<![A-Za-z\\d.,])(\\d${t}{0,2}(?:[.,]${t}{3})+(?:[.,]${t}{1,2})?|\\d${t}{0,2}(?:\\s${t}{3})+(?:,\\s*${t}{1,2})?|\\d${t}*(?:[.,]${t}{1,2})?)`;
   const monedaRe = new RegExp(`\\b(?:bs\\.?s?|b5\\.?|8s\\.?|ves|bol[ií]vares)(?![a-z])\\s*[:.]?\\s*${numCap}|${numCap}\\s*(?:bs\\.?s?|b5\\.?|8s\\.?|ves|bol[ií]vares)\\b`, "ig");
   const labelMontoRe = new RegExp(`\\b(?:monto|total|importe|valor)\\s*(?:a\\s+pagar|pagado|en\\s+(?:bs\\.?|b5\\.?|8s\\.?))?\\s*[:.]?\\s*(?:bs\\.?s?|b5\\.?|8s\\.?|ves)?\\s*${numCap}`, "i");
   const labelSoloRe = /^(?:monto|total|importe|valor)(?:\s+pagado)?\s*[:.]?$/i;
@@ -369,6 +391,7 @@ async function correrOcrEnArchivo(imgPath, opts = {}) {
   const imgFrame0 = `${imgPath}[0]`;
   let tmpDir = "";
   let modoOscuro = false;
+  let meanBrillo = NaN;
   let magickOk = true;
   try {
     // Mide brillo sobre miniatura 128x128 (muy rápido, evita procesar píxeles innecesarios)
@@ -377,6 +400,7 @@ async function correrOcrEnArchivo(imgPath, opts = {}) {
       2500
     );
     const mean = parseFloat(String(meanRaw || "").trim());
+    meanBrillo = mean;
     modoOscuro = Number.isFinite(mean) && mean < 0.42;
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pa-ocr-"));
   } catch (_) {
@@ -387,22 +411,27 @@ async function correrOcrEnArchivo(imgPath, opts = {}) {
   const datos = { ref: "", refCompleta: "", montoBs: null, montosCandidatos: [], banco: "", telefono: "" };
   const absorber = t => {
     const s = String(t || "").trim();
-    if (!s) return;
+    if (!s) return 0;
     if (s.length > texto.length) texto = s;
     mezclarDatos(datos, extraerDatosPagoTexto(s));
+    return s.length;
   };
 
   try {
     if (magickOk && tmpDir) {
       // Pasada 1 (rápida): PGM sin compresión PNG, tope 1280px sin agrandar, Tesseract spa + oem 1
       const pStd = path.join(tmpDir, "std.pgm");
+      let txtLen1 = 0;
+      let mejorNegate = modoOscuro;
+      let mejorTxtLen = 0;
       try {
         const a1 = [imgFrame0, "-auto-orient", "-resize", "1280x1280>", "-colorspace", "Gray"];
         if (modoOscuro) a1.push("-negate");
         a1.push("-contrast-stretch", "1%x1%", pStd);
         await execMagick(a1, Math.min(4000, Math.max(1500, tiempoRestante())));
         if (fs.existsSync(pStd) && tiempoRestante() > 1000) {
-          absorber(await leerTesseract(pStd, 6, Math.min(6000, Math.max(1500, tiempoRestante()))));
+          txtLen1 = absorber(await leerTesseract(pStd, 6, Math.min(6000, Math.max(1500, tiempoRestante()))));
+          mejorTxtLen = txtLen1;
         }
       } catch (err) { if (err && err.status === 503) throw err; }
 
@@ -411,12 +440,36 @@ async function correrOcrEnArchivo(imgPath, opts = {}) {
         return { ok: true, texto, datos, motor: "tesseract", ms: Date.now() - t0 };
       }
 
-      // Pasada 2: zoom al centro (74%x82%) solo si falta ref o montoBs y queda presupuesto de tiempo
-      if (faltanDatosClave(datos) && tiempoRestante() > 2600) {
+      // Pasada 1b: polaridad opuesta si salió poco texto o el brillo está en zona ambigua
+      const polaridadDudosa = txtLen1 < 140 || (Number.isFinite(meanBrillo) && meanBrillo >= 0.22 && meanBrillo <= 0.52);
+      if (faltanDatosClave(datos) && polaridadDudosa && tiempoRestante() > 2600) {
+        const altNegate = !modoOscuro;
+        const pStdAlt = path.join(tmpDir, "std_alt.pgm");
+        try {
+          const a1b = [imgFrame0, "-auto-orient", "-resize", "1280x1280>", "-colorspace", "Gray"];
+          if (altNegate) a1b.push("-negate");
+          a1b.push("-contrast-stretch", "1%x1%", pStdAlt);
+          await execMagick(a1b, Math.min(3500, Math.max(1500, tiempoRestante())));
+          if (fs.existsSync(pStdAlt) && tiempoRestante() > 1200) {
+            const txtLenAlt = absorber(await leerTesseract(pStdAlt, 6, Math.min(5000, Math.max(1500, tiempoRestante()))));
+            if (txtLenAlt > mejorTxtLen) {
+              mejorTxtLen = txtLenAlt;
+              mejorNegate = altNegate;
+            }
+          }
+        } catch (err) { if (err && err.status === 503) throw err; }
+      }
+
+      if (!faltanDatosClave(datos)) {
+        return { ok: true, texto, datos, motor: "tesseract", ms: Date.now() - t0 };
+      }
+
+      // Pasada 2: zoom al centro (74%x82%) con la polaridad que produjo más texto útil
+      if (faltanDatosClave(datos) && tiempoRestante() > 2200) {
         const pCrop = path.join(tmpDir, "crop.pgm");
         try {
           const a2 = [imgFrame0, "-auto-orient", "-gravity", "Center", "-crop", "74%x82%+0+0", "+repage", "-resize", "1280x1280>", "-colorspace", "Gray"];
-          if (modoOscuro) a2.push("-negate");
+          if (mejorNegate) a2.push("-negate");
           a2.push("-contrast-stretch", "2%x2%", "-sharpen", "0x1", pCrop);
           await execMagick(a2, Math.min(3500, Math.max(1500, tiempoRestante())));
           if (fs.existsSync(pCrop) && tiempoRestante() > 1200) {
