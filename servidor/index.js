@@ -2076,6 +2076,7 @@ async function arrancar() {
   migrarBebidasManuelFloresV138();
   migrarYukeryPorSaborV139();
   migrarRefrescosBotellaV140();
+  migrarGlupJustyV141();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2300,4 +2301,49 @@ function migrarRefrescosBotellaV140(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140 };
+function migrarGlupJustyV141(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v141_glup_justy.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const beb = cats.find(c => c && c.id === "bebidas");
+        if (beb && Array.isArray(beb.items)) {
+          const fotoUrlDe = id => fs.existsSync(path.join(menuDir, `bebidas-${id}.jpg`))
+            ? `/storage/v1/object/public/menu/bebidas-${id}.jpg?v=1`
+            : `/fotos/bebidas/${id}.jpg`;
+
+          const nuevos = [
+            { id: "glup-limon", name: "Glup Limón Fresh 400 ml", desc: "Refresco 400 ml bien frío", price: 1.1, fotoUrl: fotoUrlDe("glup-limon") },
+            { id: "glup-kolita", name: "Glup Kolita 400 ml", desc: "Refresco 400 ml bien frío", price: 1.1, fotoUrl: fotoUrlDe("glup-kolita") },
+            { id: "justy-manzana", name: "Justy Manzana 400 ml", desc: "Jugo 400 ml bien frío", price: 1.1, fotoUrl: fotoUrlDe("justy-manzana") },
+            { id: "justy-naranjada", name: "Justy Naranjada 400 ml", desc: "Jugo 400 ml bien frío", price: 1.1, fotoUrl: fotoUrlDe("justy-naranjada") },
+            { id: "justy-pera", name: "Justy Pera 400 ml", desc: "Jugo 400 ml bien frío", price: 1.1, fotoUrl: fotoUrlDe("justy-pera") },
+          ];
+          const idsQuitar = new Set(["glup-400", "yusty-peq", ...nuevos.map(x => x.id)]);
+          const idxInsert = beb.items.findIndex(x => x && idsQuitar.has(x.id));
+          const filtrados = beb.items.filter(x => !(x && idsQuitar.has(x.id)));
+          if (idxInsert >= 0) filtrados.splice(idxInsert, 0, ...nuevos);
+          else filtrados.push(...nuevos);
+          beb.items = filtrados;
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Glup y Justy separados por sabor v141.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarGlupJustyV141 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141 };
