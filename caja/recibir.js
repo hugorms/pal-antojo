@@ -275,6 +275,8 @@ function pagoNuevo(forma, usd) {
     usdIn: forma === "Efectivo $" || forma === "Devolución" ? Math.round(usd * 100) / 100 : "",
     cobrado: forma !== "Efectivo $" && forma !== "Efectivo Bs",
     pagaCon: 0,
+    vueltoMedio: "",
+    vueltoRef: "",
     visto: false,
     medio: "Pago móvil",
   };
@@ -421,7 +423,7 @@ function editorHTML() {
         <div class="oh">
           ${pasoHeader}
         </div>
-        ${existe ? `<h4>Pagos ya registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
+        ${existe ? `<h4>Pagos ya registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${x.forma === "Vuelto" ? `Vuelto (${esc(x.medio || "")})` : esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
         <div id="recOcrSlot">${usaPm ? recOcrBoxHTML() : ""}</div>
         <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
         <div class="chips">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
@@ -480,7 +482,7 @@ function editorHTML() {
             ? `<p class="note">🛵 Si había un delivery solicitado, también se cancelará automáticamente y se avisará al repartidor.</p>`
             : ""}
         <label class="chk"><input type="checkbox" id="e-merma"${b.merma ? " checked" : ""}> Ya se había preparado (se descuenta del inventario igual)</label>
-        ${existe ? `<h4>Pagos registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
+        ${existe ? `<h4>Pagos registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${x.forma === "Vuelto" ? `Vuelto (${esc(x.medio || "")})` : esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
         <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
         ${cobradoPrev > 0.01 ? `<div class="chips"><button data-a="pago" data-f="Devolución">+ Devolución</button></div>` : ""}
         <div id="revision"></div>
@@ -525,17 +527,26 @@ function pagoHTML(x) {
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option></select></label></div></div>`;
   if (x.forma === "Efectivo $" || x.forma === "Efectivo Bs") {
     const usd = x.forma === "Efectivo $";
+    const t = tasaHoy();
     const montoUsd = usd ? num(x.usdIn) : 0;
     const pagaCon = usd ? num(x.pagaCon) : 0;
     const billetes = usd ? [0, 5, 10, 20, 50, 100].filter(v => v === 0 || v > montoUsd + 0.01) : [];
     const vuelto = usd && pagaCon > montoUsd + 0.01 ? Math.round((pagaCon - montoUsd) * 100) / 100 : 0;
+    const vMedio = x.vueltoMedio || "";
+    const vEnBs = (vMedio === "Efectivo Bs" || vMedio === "Pago móvil") && t > 0;
+    const vLbl = vMedio === "Efectivo $" ? "Divisas $" : vMedio;
+    const vOps = [["Efectivo $", "Divisas $"], ["Efectivo Bs", "Efectivo Bs"], ["Pago móvil", "Pago móvil"]];
     return `<div class="pago"><div class="oh"><b class="icoTxt">${recIco(usd ? "dinero" : "billetes")}<span>${x.forma}</span></b>${quitar}</div><div class="fields">
-      <label>Monto (${usd ? "$" : "Bs"})<div class="recBsRow"><input data-p="${k}" data-f="${usd ? "usdIn" : "bs"}" inputmode="decimal" value="${esc(String(usd ? x.usdIn : x.bs).replace(".", ","))}">${usd || tasaHoy() ? `<button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto">= Exacto</button>` : ""}</div></label>
+      <label>Monto (${usd ? "$" : "Bs"})<div class="recBsRow"><input data-p="${k}" data-f="${usd ? "usdIn" : "bs"}" inputmode="decimal" value="${esc(String(usd ? x.usdIn : x.bs).replace(".", ","))}">${usd || t ? `<button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto">= Exacto</button>` : ""}</div></label>
       <label>Estado<select data-p="${k}" data-f="cobrado"><option value="0"${x.cobrado ? "" : " selected"}>Cobrar al entregar</option><option value="1"${x.cobrado ? " selected" : ""}>Ya cobrado</option></select></label></div>
-      ${usd && billetes.length ? `<div class="recVueltoBloque">
+      ${usd ? `<div class="recVueltoBloque">
         <span class="recLbl">¿Con qué billete paga?</span>
         <div class="recBancoChips">${billetes.map(v => `<button type="button" class="recBancoChip" data-rec="setPagaCon" data-id="${k}" data-val="${v}" aria-pressed="${pagaCon === v}">${v === 0 ? "Exacto" : `$${v}`}</button>`).join("")}</div>
-        ${vuelto > 0.01 ? `<div class="recVueltoRes">${recIco("dinero")} Paga con <b>${fmt(pagaCon)}</b> → llevar <b>${fmt(vuelto)}</b> de vuelto</div>` : ""}
+        <label style="max-width:200px">Otro billete ($)<input data-p="${k}" data-f="pagaCon" inputmode="decimal" value="${pagaCon > 0 ? esc(String(pagaCon).replace(".", ",")) : ""}" placeholder="Ej. 20"></label>
+        ${vuelto > 0.01 ? `<div class="recVueltoRes">${recIco("dinero")} Paga con <b>${fmt(pagaCon)}</b> → vuelto <b>${fmt(vuelto)}</b>${vEnBs ? ` (${fbs(vuelto * t)})` : ""}${vLbl ? ` en <b>${esc(vLbl)}</b>` : ""}</div>
+          <div class="vvueltoTit" style="margin-top:4px">¿En qué se entrega el vuelto?</div>
+          <div class="vvueltoOpts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${vOps.map(([val, lbl]) => `<button type="button" class="vvueltoBtn" data-rec="setVueltoMedio" data-id="${k}" data-val="${esc(val)}" aria-pressed="${vMedio === val ? "true" : "false"}">${esc(lbl)}</button>`).join("")}</div>
+          ${vMedio === "Pago móvil" ? `<label style="max-width:220px">Ref. del vuelto (opcional)<input data-p="${k}" data-f="vueltoRef" inputmode="numeric" maxlength="6" value="${esc(x.vueltoRef || "")}" placeholder="Últimos 6 dígitos"></label>` : ""}` : ""}
       </div>` : ""}</div>`;
   }
   return `<div class="pago"><div class="oh"><b>↩️ Devolución al cliente</b>${quitar}</div><div class="fields">
@@ -551,7 +562,9 @@ function revisar() {
   if (!p.cliente.trim()) errores.push("Falta el nombre del cliente.");
   if (!existe && pedidos[p.id]) errores.push(`El pedido ${p.id} ya está en la caja. Ábrelo desde Pedidos para cambiarlo.`);
   const usadas = refsUsadas(p.id), vistas = new Set();
-  const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Punto" || x.forma === "Efectivo Bs" || (x.forma === "Devolución" && x.medio !== "Efectivo $"));
+  const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Punto" || x.forma === "Efectivo Bs"
+    || (x.forma === "Efectivo $" && num(x.pagaCon) > num(x.usdIn) + 0.01 && (x.vueltoMedio === "Efectivo Bs" || x.vueltoMedio === "Pago móvil"))
+    || (x.forma === "Devolución" && x.medio !== "Efectivo $"));
   if (enBs && !tasaHoy()) errores.push("Pon la tasa del día arriba para pasar los Bs a dólares.");
   b.pagos.forEach(x => {
     if (x.forma === "Pago móvil") {
@@ -566,6 +579,8 @@ function revisar() {
       if (x.medio === "Pago móvil" && !/^\d{6}$/.test(x.ref || "")) errores.push("Escribe los últimos 6 dígitos de la ref. de devolución.");
     } else if (!(usdDe(x) > 0)) {
       errores.push(`Falta el monto de ${x.forma.toLowerCase()}.`);
+    } else if (x.forma === "Efectivo $" && num(x.pagaCon) > num(x.usdIn) + 0.01 && !["Efectivo $", "Efectivo Bs", "Pago móvil"].includes(x.vueltoMedio)) {
+      errores.push("Elige en qué se entrega el vuelto (Divisas $, Efectivo Bs o Pago móvil).");
     }
   });
   const tot = b.modo === "devolver" ? 0 : totalDe(p);
@@ -818,6 +833,13 @@ function abrirBorrador(pedido, modo, opts = {}) {
     else {
       const pg = pagoNuevo(forma, totalDe(pedido));
       if (forma === "Efectivo $" || forma === "Efectivo Bs" || forma === "Punto") pg.cobrado = pedido.entrega === "Mostrador";
+      if (forma === "Efectivo $" && num(pedido.pagaCon) > totalDe(pedido) + 0.01) {
+        pg.pagaCon = num(pedido.pagaCon);
+        const vmRaw = String(pedido.vueltoMedio || "").trim();
+        if (/pago\s*m[oó]vil/i.test(vmRaw)) pg.vueltoMedio = "Pago móvil";
+        else if (/efectivo\s*bs|bol[ií]vares|\bbs\b/i.test(vmRaw)) pg.vueltoMedio = "Efectivo Bs";
+        else if (/divisa|efectivo\s*\$|\$/i.test(vmRaw)) pg.vueltoMedio = "Efectivo $";
+      }
       b.pagos = [pg];
     }
   }
@@ -883,25 +905,64 @@ function guardarPedido() {
   }
   const p = Object.assign({}, b.pedido);
   if (!anterior) { p.creado = typeof ahoraReal === "function" ? ahoraReal().getTime() : Date.now(); p.fecha = ah.fecha; p.hora = ah.hora; p.turno = turnoDe(ah.h); p.por = quien; p.estado = "cocina"; }
-  const nuevos = b.pagos.map(x => {
+  const red2 = n => Math.round(n * 100) / 100;
+  const t = tasaHoy();
+  const nuevos = b.pagos.flatMap(x => {
     const forma = x.forma === "Devolución" ? "Devolución" : x.forma;
-    const usdVal = Math.round(usdDe(x) * 100) / 100;
-    const pagaCon = forma === "Efectivo $" && num(x.pagaCon) > usdVal + 0.01 ? num(x.pagaCon) : 0;
-    return {
+    const usdVal = red2(usdDe(x));
+    const pagaCon = forma === "Efectivo $" && num(x.pagaCon) > usdVal + 0.01 ? red2(num(x.pagaCon)) : 0;
+    if (pagaCon > usdVal + 0.01) {
+      const vuelto = red2(pagaCon - usdVal);
+      const vMedio = ["Efectivo $", "Efectivo Bs", "Pago móvil"].includes(x.vueltoMedio) ? x.vueltoMedio : "Efectivo $";
+      return [
+        {
+          id: x.id,
+          forma: "Efectivo $",
+          ref: "",
+          banco: "",
+          bs: 0,
+          tasa: t,
+          usd: pagaCon,
+          cobrado: !!x.cobrado,
+          pagaCon,
+          vuelto,
+          vueltoMedio: vMedio,
+          quien,
+          hora: ah.hora,
+          fecha: ah.fecha,
+        },
+        {
+          id: uid(),
+          forma: "Vuelto",
+          medio: vMedio,
+          ref: vMedio === "Pago móvil" ? String(x.vueltoRef || "").trim() : "",
+          telefono: "",
+          banco: "",
+          bs: vMedio === "Efectivo $" ? 0 : -(t ? red2(vuelto * t) : 0),
+          tasa: t,
+          usd: -vuelto,
+          cobrado: !!x.cobrado,
+          revisado: true,
+          quien,
+          hora: ah.hora,
+          fecha: ah.fecha,
+        },
+      ];
+    }
+    return [{
       id: x.id,
       forma,
       medio: x.forma === "Devolución" ? x.medio : undefined,
       ref: x.ref,
       banco: x.banco,
       bs: num(x.bs),
-      tasa: tasaHoy(),
+      tasa: t,
       usd: usdVal,
       cobrado: x.forma === "Pago móvil" || x.forma === "Devolución" ? true : !!x.cobrado,
-      ...(pagaCon ? { pagaCon, vuelto: Math.round((pagaCon - usdVal) * 100) / 100 } : {}),
       quien,
       hora: ah.hora,
       fecha: ah.fecha,
-    };
+    }];
   });
   p.pagos = [...(anterior ? anterior.pagos.map(pago => ({ ...pago })) : []), ...nuevos];
   let esDeliveryCancel = false;
@@ -981,12 +1042,18 @@ function guardarPedido() {
   if (b.modo === "nuevo" && !anterior && typeof mostrarCompraExitosa === "function") {
     const tHoy = tasaHoy();
     const tot = totalDe(p);
+    const vObj = vivos(p).find(x => x.forma === "Vuelto");
+    const vAbs = vObj ? Math.abs(num(vObj.usd)) : 0;
+    const vLbl = vObj ? (vObj.medio === "Efectivo $" ? "Divisas $" : vObj.medio) : "";
+    const vTxt = vObj ? `${(vObj.medio === "Efectivo Bs" || vObj.medio === "Pago móvil") && tHoy ? fbs(vAbs * tHoy) : fmt(vAbs)} · ${vLbl}` : "";
     mostrarCompraExitosa({
       id: p.id,
       cliente: p.cliente || "",
       total: tot,
       totalBs: tHoy ? Math.round(tot * tHoy * 100) / 100 : 0,
-      formas: vivos(p).map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma),
+      formas: vivos(p).filter(x => x.forma !== "Vuelto").map(x => x.banco ? `${x.forma} · ${x.banco}` : x.forma),
+      vuelto: vAbs,
+      vueltoTxt: vTxt,
       sub: pedirDlv ? "Enviado a Cocina · Buscando repartidor 🛵" : "Enviado a Cocina",
       botonLabel: volverAWa ? "Volver a WhatsApp" : "Continuar",
       onImprimir: () => imprimir([p]),
@@ -1148,6 +1215,16 @@ function iniciarEventosRecibir() {
         const x = borrador.pagos.find(y => y.id === recBtn.dataset.id);
         if (!x) return;
         x.pagaCon = Number(recBtn.dataset.val) || 0;
+        if (x.pagaCon === 0) { x.vueltoMedio = ""; x.vueltoRef = ""; }
+        guardarBorrador();
+        pintar();
+        return;
+      }
+      if (act === "setVueltoMedio" && borrador) {
+        const x = borrador.pagos.find(y => y.id === recBtn.dataset.id);
+        if (!x) return;
+        x.vueltoMedio = recBtn.dataset.val || "";
+        if (x.vueltoMedio !== "Pago móvil") x.vueltoRef = "";
         guardarBorrador();
         pintar();
         return;
@@ -1301,6 +1378,23 @@ function iniciarEventosRecibir() {
         x.ref = el.value.replace(/\D/g, "").slice(0, 6);
         if (el.value !== x.ref) el.value = x.ref;
         el.classList.toggle("ok", /^\d{6}$/.test(x.ref));
+      } else if (f === "vueltoRef") {
+        x.vueltoRef = el.value.replace(/\D/g, "").slice(0, 6);
+        if (el.value !== x.vueltoRef) el.value = x.vueltoRef;
+      } else if (f === "pagaCon") {
+        const habiaVuelto = num(x.pagaCon) > num(x.usdIn) + 0.01;
+        x.pagaCon = el.value;
+        const hayVueltoAhora = num(x.pagaCon) > num(x.usdIn) + 0.01;
+        if (!hayVueltoAhora) { x.vueltoMedio = ""; x.vueltoRef = ""; }
+        guardarBorrador();
+        if (habiaVuelto !== hayVueltoAhora) {
+          pintar();
+          const reInp = main.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="pagaCon"]`);
+          if (reInp) { reInp.focus(); reInp.setSelectionRange(reInp.value.length, reInp.value.length); }
+        } else {
+          refrescarRevision();
+        }
+        return;
       } else {
         x[f] = el.value;
         if (f === "bs" || f === "usdIn") x._editado = true;

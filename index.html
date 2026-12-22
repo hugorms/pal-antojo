@@ -352,6 +352,24 @@ textarea.chkInp { min-height: 82px; resize: vertical; }
 .chkGpsSug b { font: 700 1rem var(--display); display: block; }
 .chkGpsSug small { color: var(--muted); font-size: .85rem; display: block; margin-top: 2px; }
 .chkGpsSugActs { display: grid; gap: 8px; }
+.chkVueltoBox {
+  border: 1.5px solid var(--line); border-radius: 16px; background: var(--chip);
+  padding: 14px; display: grid; gap: 10px;
+}
+.chkVueltoTit { font: 700 .95rem var(--display); color: var(--fg); }
+.chkVueltoGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chkVueltoChip {
+  min-height: 44px; padding: 8px 10px; border-radius: 12px;
+  border: 1.5px solid var(--line); background: var(--card); color: var(--fg);
+  font: 700 .9rem var(--body); cursor: pointer; text-align: center;
+}
+.chkVueltoChip[aria-pressed="true"] {
+  background: var(--brand); border-color: var(--brand); color: var(--ink);
+}
+.chkVueltoInfo {
+  font-size: .88rem; font-weight: 700; color: var(--fg);
+  background: var(--card); border-radius: 10px; padding: 8px 10px;
+}
 footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: center; }
 
 /* PC y tablet ancha: menú a la izquierda, pedido fijo a la derecha */
@@ -546,6 +564,20 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
             <span class="chkOptArr" aria-hidden="true">›</span>
           </button>
         </div>
+        <div class="chkVueltoBox" id="pagoUsdVueltoBox" hidden>
+          <div class="chkVueltoTit">¿Necesitas vuelto?</div>
+          <div class="chkVueltoGrid" id="pagoUsdBilletes"></div>
+          <div id="pagoUsdMedioWrap" hidden style="display:grid;gap:8px">
+            <div class="chkVueltoTit">¿En qué prefieres el vuelto?</div>
+            <div class="chkVueltoGrid" id="pagoUsdMedios">
+              <button type="button" class="chkVueltoChip" data-v="Divisas $" aria-pressed="false">Divisas $</button>
+              <button type="button" class="chkVueltoChip" data-v="Efectivo Bs" aria-pressed="false">Efectivo Bs</button>
+              <button type="button" class="chkVueltoChip" data-v="Pago móvil" aria-pressed="false">Pago móvil</button>
+            </div>
+            <div class="chkVueltoInfo" id="pagoUsdInfo" hidden></div>
+          </div>
+          <button type="button" class="payBtn" id="btnPagoUsdCont">Continuar ›</button>
+        </div>
         <button type="button" class="ghost chkVolverRes" data-chk-resumen hidden>Volver al resumen</button>
       </div>
 
@@ -663,6 +695,8 @@ function crearPedidoId() {
 let turno = "dia";
 let entrega = "Delivery";
 let pago = "Pago móvil";
+let pagaConUsd = 0;
+let vueltoMedioCli = "";
 let ubicacion = "";
 let distKm = null;
 
@@ -985,6 +1019,14 @@ function buildMessage() {
     `Forma de entrega: ${entrega}`,
     `Forma de pago: ${pago}`
   ];
+  if (pago === "Efectivo $") {
+    if (pagaConUsd > totalPagar + 0.01) {
+      out.push(`Paga con: ${fmt(pagaConUsd)}`);
+      if (vueltoMedioCli) out.push(`Vuelto en: ${vueltoMedioCli}`);
+    } else if (pagaConUsd === 0) {
+      out.push("Paga con: Exacto");
+    }
+  }
   if (entrega === "Delivery") {
     const dir = $("#direccion").value.trim();
     if (dir) out.push(`Dirección: ${dir}`);
@@ -1036,7 +1078,44 @@ function errPaso(step) {
   if (step === "nombre" && !$("#nombre").value.trim()) return "Escribe tu nombre y apellido.";
   if (step === "telefono" && $("#telefono").value.replace(/\D/g, "").length < 10) return "Escribe tu teléfono completo (ej. 0414 123 4567).";
   if (step === "direccion" && entrega === "Delivery" && !$("#direccion").value.trim() && !ubicacion) return "Escribe tu dirección o usa tu ubicación actual para el delivery.";
+  if (step === "pago" && pago === "Efectivo $") {
+    const totP = cart.reduce((a, l) => a + l.qty * l.unit, 0) + (costoDelivery() || 0);
+    if (pagaConUsd > totP + 0.01 && !vueltoMedioCli) return "Elige en qué prefieres el vuelto (Divisas $, Efectivo Bs o Pago móvil).";
+  }
   return "";
+}
+function renderPagoUsdVuelto() {
+  const box = $("#pagoUsdVueltoBox");
+  if (!box) return;
+  const mostrar = pago === "Efectivo $";
+  box.hidden = !mostrar;
+  if (!mostrar) return;
+  const totP = cart.reduce((a, l) => a + l.qty * l.unit, 0) + (costoDelivery() || 0);
+  if (pagaConUsd > 0 && pagaConUsd <= totP + 0.01) {
+    pagaConUsd = 0;
+    vueltoMedioCli = "";
+  }
+  const billetes = [0, 5, 10, 20, 50, 100].filter(v => v === 0 || v > totP + 0.01);
+  const cont = $("#pagoUsdBilletes");
+  if (cont) {
+    cont.innerHTML = billetes.map(v => `<button type="button" class="chkVueltoChip" data-billete="${v}" aria-pressed="${pagaConUsd === v ? "true" : "false"}">${v === 0 ? "Pago exacto" : `$${v}`}</button>`).join("");
+  }
+  const wrap = $("#pagoUsdMedioWrap");
+  const info = $("#pagoUsdInfo");
+  const hayV = pagaConUsd > totP + 0.01;
+  if (wrap) wrap.hidden = !hayV;
+  document.querySelectorAll("#pagoUsdMedios button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === vueltoMedioCli)));
+  if (info) {
+    if (hayV) {
+      const vUsd = Math.round((pagaConUsd - totP) * 100) / 100;
+      const enBs = (vueltoMedioCli === "Efectivo Bs" || vueltoMedioCli === "Pago móvil") && tasaBcv > 0;
+      info.hidden = false;
+      info.textContent = `Vuelto estimado: ${fmt(vUsd)}${enBs ? ` (≈ ${fbs(vUsd * tasaBcv)})` : ""}${vueltoMedioCli ? ` en ${vueltoMedioCli}` : ""}`;
+    } else {
+      info.hidden = true;
+      info.textContent = "";
+    }
+  }
 }
 function mostrarErrChk(msg) {
   const el = $("#chkErr");
@@ -1064,12 +1143,15 @@ function renderResumen() {
   const dirTxt = entrega === "Delivery"
     ? ($("#direccion").value.trim() || (ubicacion ? "Ubicación GPS adjunta" : "Sin dirección"))
     : "Retiro en el local";
+  const pagoTxt = pago === "Efectivo $"
+    ? (pagaConUsd > totalPagar + 0.01 ? `Efectivo $ (paga con $${pagaConUsd}${vueltoMedioCli ? ` · vuelto en ${vueltoMedioCli}` : ""})` : "Efectivo $ (pago exacto)")
+    : pago;
   $("#chkDatos").innerHTML = [
     ["Nombre", nombre, "nombre"],
     ["Teléfono", tel, "telefono"],
     ["Entrega", entrega, "entrega"],
     ...(entrega === "Delivery" ? [["Dirección", dirTxt + ($("#direccion").value.trim() && ubicacion ? " · + GPS" : ""), "direccion"]] : []),
-    ["Forma de pago", pago, "pago"],
+    ["Forma de pago", pagoTxt, "pago"],
   ].map(([lbl, val, step]) =>
     `<div class="chkDatoRow"><div><small>${esc(lbl)}</small><b>${esc(val)}</b></div><button type="button" class="chkEditBtn" data-edit-step="${step}">Cambiar</button></div>`
   ).join("");
@@ -1097,6 +1179,7 @@ function irPaso(step, { editandoDesdeResumen = false } = {}) {
     if (sug) sug.hidden = true;
     if (ubicacion) gpsSugerido = false;
   }
+  if (step === "pago") renderPagoUsdVuelto();
   if (step === "resumen") renderResumen();
   const body = $(".chkBody");
   if (body) body.scrollTop = 0;
@@ -1324,6 +1407,7 @@ bindSeg("entregaSeg", v => {
   if ($("#pagoPunto")) $("#pagoPunto").hidden = v === "Delivery";
   if (v === "Delivery" && pago === "Punto") {
     pago = "Pago móvil";
+    pagaConUsd = 0; vueltoMedioCli = "";
     document.querySelectorAll("#pagoSeg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === pago)));
   }
   if (v !== "Delivery" && ubicacion) limpiarUbicacion();
@@ -1336,8 +1420,36 @@ bindSeg("entregaSeg", v => {
 });
 bindSeg("pagoSeg", v => {
   pago = v;
+  if (v === "Efectivo $") {
+    mostrarErrChk("");
+    renderPagoUsdVuelto();
+    const box = $("#pagoUsdVueltoBox");
+    if (box) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+  pagaConUsd = 0;
+  vueltoMedioCli = "";
+  renderPagoUsdVuelto();
   if (!$("#chkVelo").hidden) irPaso("resumen");
 });
+$("#pagoUsdBilletes")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-billete]");
+  if (!b) return;
+  pagaConUsd = Number(b.dataset.billete) || 0;
+  if (pagaConUsd === 0) vueltoMedioCli = "";
+  mostrarErrChk("");
+  renderPagoUsdVuelto();
+  updateSend();
+});
+$("#pagoUsdMedios")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  vueltoMedioCli = b.dataset.v || "";
+  mostrarErrChk("");
+  renderPagoUsdVuelto();
+  updateSend();
+});
+$("#btnPagoUsdCont")?.addEventListener("click", () => siguientePaso(false));
 $("#loc").addEventListener("click", () => pedirUbicacion());
 $("#locReintentar")?.addEventListener("click", () => pedirUbicacion());
 $("#locBorrar")?.addEventListener("click", () => { limpiarUbicacion(); renderCart(); updateSend(); });

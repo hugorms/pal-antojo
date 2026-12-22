@@ -872,10 +872,17 @@ const vivos = p => (p && Array.isArray(p.pagos) ? p.pagos : []).filter(x => x &&
 const cubiertoDe = (p, extra = []) => [...vivos(p), ...extra].reduce((a, x) => a + (x.usd || 0), 0);
 const porCobrarDe = p => vivos(p).filter(x => !x.cobrado).reduce((a, x) => a + x.usd, 0);
 function vueltoTextoDe(p) {
-  const ef = vivos(p).find(x => x.forma === "Efectivo $" && !x.cobrado && num(x.pagaCon) > num(x.usd) + 0.01);
+  const ef = vivos(p).find(x => x.forma === "Efectivo $" && !x.cobrado && (num(x.vuelto) > 0.01 || num(x.pagaCon) > num(x.usd) + 0.01));
   if (!ef) return "";
-  const v = Math.round((num(ef.pagaCon) - num(ef.usd)) * 100) / 100;
-  return v > 0.01 ? `Paga con ${fmt(ef.pagaCon)} → llevar ${fmt(v)} de vuelto` : "";
+  const v = num(ef.vuelto) > 0.01 ? Math.round(num(ef.vuelto) * 100) / 100 : Math.round((num(ef.pagaCon) - num(ef.usd)) * 100) / 100;
+  if (!(v > 0.01)) return "";
+  const vReg = vivos(p).find(x => x.forma === "Vuelto" && !x.cobrado);
+  const medioRaw = ef.vueltoMedio || (vReg && vReg.medio) || "";
+  const medioLbl = medioRaw === "Efectivo $" ? "Divisas $" : medioRaw;
+  const t = num(ef.tasa) || tasaHoy();
+  const enBs = (medioRaw === "Efectivo Bs" || medioRaw === "Pago móvil") && t > 0;
+  const vTxt = enBs ? `${fmt(v)} (${fbs(v * t)})` : fmt(v);
+  return `Paga con ${fmt(ef.pagaCon)} → llevar ${vTxt} de vuelto${medioLbl ? ` en ${medioLbl}` : ""}`;
 }
 const tasaHoy = () => num(cfg.tasa);
 function refsUsadas(excluir) {
@@ -918,6 +925,7 @@ function leerPedido(t) {
   return {
     id: g(/ID de venta:\s*(\S+)/i).replace(/[^A-Za-z0-9-]/g, "").slice(0, 40), cliente: g(/Cliente:\s*(.+)/i), telefono: g(/Tel[eé]fono:\s*(.+)/i),
     entrega: /delivery/i.test(entrega) ? "Delivery" : entrega ? "Retiro" : "", pago: g(/Forma de pago:\s*(.+)/i),
+    pagaCon: num(g(/Paga con:\s*\$?\s*([\d.,]+)/i)) || 0, vueltoMedio: g(/Vuelto en:\s*(.+)/i),
     direccion: g(/Direcci[oó]n:\s*(.+)/i), ubicacion: g(/Ubicaci[oó]n:\s*(\S+)/i), nota: g(/^Nota:\s*(.+)/im),
     items, delivery: num(g(/^Delivery:\s*([\d.,]+)\s*\$/im)),
   };
@@ -1436,11 +1444,12 @@ traerMenu(); setInterval(traerMenu, 10 * 60 * 1000);
 
 let venta = (() => {
   const raw = LS.get("pa.venta", null);
-  const v = Object.assign({ items: [], pagos: [], paso: "agregar", cat: null, elegir: null, vueltoForma: "", vueltoUsdParte: "", vueltoRef: "" }, raw && typeof raw === "object" ? raw : {});
+  const v = Object.assign({ items: [], pagos: [], paso: "agregar", cat: null, elegir: null, vueltoForma: "", vueltoUsdParte: "", vueltoMixBsMedio: "Efectivo Bs", vueltoRef: "" }, raw && typeof raw === "object" ? raw : {});
   if (!Array.isArray(v.items)) v.items = [];
   if (!Array.isArray(v.pagos)) v.pagos = [];
   if (typeof v.vueltoForma !== "string") v.vueltoForma = "";
   if (typeof v.vueltoUsdParte !== "string") v.vueltoUsdParte = "";
+  if (v.vueltoMixBsMedio !== "Pago móvil") v.vueltoMixBsMedio = "Efectivo Bs";
   if (typeof v.vueltoRef !== "string") v.vueltoRef = "";
   return v;
 })();
@@ -1530,13 +1539,17 @@ function cuentaVenta() {
       : (t > 0 ? "Efectivo Bs" : "Efectivo $"))
     : (listaPagos.some(x => x.forma === "Efectivo Bs") && !listaPagos.some(x => x.forma === "Efectivo $") ? "Efectivo Bs" : "Efectivo $");
   const formasVueltoValidas = ["Efectivo $", "Efectivo Bs", "Pago móvil", "Mixto"];
-  const vueltoForma = formasVueltoValidas.includes(venta.vueltoForma) ? venta.vueltoForma : vueltoPorDefecto;
+  const requiereElegirVuelto = vueltoUsd > 0.009 && (vueltoDesdePm || (ultimoConVuelto && ultimoConVuelto.forma === "Efectivo $"));
+  const vueltoForma = formasVueltoValidas.includes(venta.vueltoForma) ? venta.vueltoForma : (requiereElegirVuelto ? "" : vueltoPorDefecto);
+  const vueltoMixBsMedio = venta.vueltoMixBsMedio === "Pago móvil" ? "Pago móvil" : "Efectivo Bs";
   const vueltoEnBs = vueltoForma === "Efectivo Bs" || vueltoForma === "Pago móvil";
   const vueltoUsdParte = vueltoForma === "Mixto" ? Math.max(0, num(venta.vueltoUsdParte)) : 0;
   const vueltoBsParteUsd = Math.max(0, vueltoUsd - vueltoUsdParte);
   return {
     tot, pagos, falta: Math.max(0, falta), vueltoUsd, vueltoEnBs,
-    vueltoForma, vueltoPorDefecto, vueltoDesdePm: Boolean(vueltoUsd > 0.009 && vueltoDesdePm),
+    vueltoForma, vueltoPorDefecto, vueltoMixBsMedio,
+    faltaElegirVuelto: Boolean(vueltoUsd > 0.009 && !vueltoForma),
+    vueltoDesdePm: Boolean(vueltoUsd > 0.009 && vueltoDesdePm),
     vueltoUsdParte, vueltoBsParteUsd, ultimoConVuelto,
   };
 }
@@ -1560,11 +1573,14 @@ function erroresCobro() {
   if (c.pagos.some(p => p.x.forma === "Punto" && p.recibidoUsd - p.aplica > 0.02)) e.push("El pago por punto es más que el total: revisa el monto.");
   if (c.pagos.some(p => p.x.forma === "Fiado" && p.recibidoUsd - p.aplica > 0.02)) e.push("El monto fiado es más que el total: revisa el monto.");
   if (c.vueltoUsd > 0.009) {
+    if (!c.vueltoForma) {
+      e.push("Elige en qué entregaste el vuelto: Divisas $, Efectivo Bs, Pago móvil o Mixto.");
+    }
     if ((c.vueltoForma === "Efectivo Bs" || c.vueltoForma === "Pago móvil" || c.vueltoForma === "Mixto") && !tasaHoy()) {
       e.push("Falta la tasa del día arriba para calcular el vuelto en Bs.");
     }
     if (c.vueltoForma === "Mixto" && !(c.vueltoUsdParte > 0.004 && c.vueltoUsdParte < c.vueltoUsd - 0.004)) {
-      e.push("En vuelto mixto escribe cuántos $ diste en divisa (menos que el vuelto total), o elige solo Efectivo $ o Efectivo Bs.");
+      e.push("En vuelto mixto escribe cuántos $ diste en divisa (menos que el vuelto total), o elige solo Divisas $, Efectivo Bs o Pago móvil.");
     }
   }
   if (c.falta > 0.01) e.push("");
@@ -2338,7 +2354,7 @@ function vCobrar() {
   const deudores = typeof deudasDeudoresLista === "function" ? deudasDeudoresLista() : [];
   const pagoHTMLv = (p, k) => {
     const x = p.x, bs = x.forma !== "Efectivo $" && x.forma !== "Fiado";
-    const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20].map(n => [n + " $", n])] : (x.forma === "Efectivo Bs" || x.forma === "Punto" || x.forma === "Fiado") ? [["Exacto", ""]] : [];
+    const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20, 50, 100].map(n => [n + " $", n])] : (x.forma === "Efectivo Bs" || x.forma === "Punto" || x.forma === "Fiado") ? [["Exacto", ""]] : [];
     const qSel = x.forma === "Pago móvil" ? pmQrPorId(x.qrBanco) : null;
     const montoBsTxt = num(x.monto) > 0 ? fbs(num(x.monto)) : "";
     const qrBoxHTML = x.forma !== "Pago móvil" ? "" : `<div class="vqrBox">${qSel
@@ -2430,6 +2446,12 @@ function vCobrar() {
 }
 function vueltoTextoResumen(c, t) {
   if (!c || !(c.vueltoUsd > 0.009)) return { big: "", sub: "" };
+  if (!c.vueltoForma) {
+    return {
+      big: fmt(c.vueltoUsd),
+      sub: t ? fbs(c.vueltoUsd * t) : "",
+    };
+  }
   if (c.vueltoForma === "Mixto") {
     const pUsd = Math.round(c.vueltoUsdParte * 100) / 100;
     const rUsd = Math.max(0, c.vueltoUsd - pUsd);
@@ -2449,22 +2471,29 @@ function vueltoCobroHTML(c) {
   const t = tasaHoy();
   const res = vueltoTextoResumen(c, t);
   const ops = [
-    ["Efectivo $", "Efectivo $"],
+    ["Efectivo $", "Divisas $"],
     ["Efectivo Bs", "Efectivo Bs"],
     ["Pago móvil", "Pago móvil"],
     ["Mixto", "Mixto ($ + Bs)"],
   ];
-  const cruzado = c.vueltoDesdePm
-    || (c.ultimoConVuelto && c.vueltoForma !== c.ultimoConVuelto.forma);
-  const destTxt = c.vueltoForma === "Mixto" ? "Divisas ($) y Efectivo Bs" : c.vueltoForma;
+  const cruzado = Boolean(c.vueltoForma) && (c.vueltoDesdePm
+    || (c.ultimoConVuelto && c.vueltoForma !== c.ultimoConVuelto.forma));
+  const destTxt = c.vueltoForma === "Mixto"
+    ? `Divisas ($) y ${c.vueltoMixBsMedio}`
+    : (c.vueltoForma === "Efectivo $" ? "Divisas $" : c.vueltoForma);
+  const mixMedio = c.vueltoMixBsMedio === "Pago móvil" ? "Pago móvil" : "Efectivo Bs";
   return `<div class="vvueltoCard">
     <p class="vvuelto"><span>VUELTO</span><span style="text-align:right"><b id="vvueltoBig">${esc(res.big)}</b>${res.sub ? `<small id="vvueltoSub">${esc(res.sub)}</small>` : `<small id="vvueltoSub"></small>`}</span></p>
-    ${c.vueltoDesdePm ? `<p class="msg w" style="margin:0">El cliente pasó de más por <b>Pago móvil</b>. Elige abajo cómo le devolviste el vuelto para que cuadren el Banco y la caja.</p>` : ""}
+    ${c.vueltoDesdePm ? `<p class="msg w" style="margin:0">El cliente pasó de más por <b>Pago móvil</b>. Elige abajo cómo le devolviste el vuelto para que cuadren el Banco y la caja.</p>`
+      : !c.vueltoForma ? `<p class="msg w" style="margin:0">Elige cómo entregaste el vuelto para cuadrar la caja y el Banco.</p>` : ""}
     <div class="vvueltoTit">¿Cómo entregaste el vuelto?</div>
     <div class="vvueltoOpts">${ops.map(([val, lbl]) => `<button type="button" class="vvueltoBtn" data-v="vforma" data-f="${esc(val)}" aria-pressed="${c.vueltoForma === val ? "true" : "false"}">${esc(lbl)}</button>`).join("")}</div>
     ${c.vueltoForma === "Mixto" ? `<div class="vvueltoMix">
       <label>¿Cuántos $ diste en divisa?<input data-vuelto="usd" inputmode="decimal" value="${esc(String(venta.vueltoUsdParte || "").replace(".", ","))}" placeholder="Ej. 5"></label>
-      <span class="meta" id="vvueltoMixResto">Resto en Efectivo Bs: <b>${esc(t ? fbs(c.vueltoBsParteUsd * t) : fmt(c.vueltoBsParteUsd))}</b></span>
+      <div class="vvueltoTit" style="margin-top:4px">¿El resto en Bs cómo se entregó?</div>
+      <div class="vvueltoOpts" style="grid-template-columns:repeat(2,minmax(0,1fr))">${["Efectivo Bs", "Pago móvil"].map(m => `<button type="button" class="vvueltoBtn" data-v="vmixbs" data-f="${esc(m)}" aria-pressed="${mixMedio === m ? "true" : "false"}">${esc(m)}</button>`).join("")}</div>
+      <span class="meta" id="vvueltoMixResto">Resto en ${esc(mixMedio)}: <b>${esc(t ? fbs(c.vueltoBsParteUsd * t) : fmt(c.vueltoBsParteUsd))}</b></span>
+      ${mixMedio === "Pago móvil" ? `<label>Ref. del vuelto (opcional)<input data-vuelto="ref" inputmode="numeric" maxlength="6" value="${esc(venta.vueltoRef || "")}" placeholder="Últimos 6 dígitos"></label>` : ""}
     </div>` : ""}
     ${c.vueltoForma === "Pago móvil" ? `<div class="vvueltoMix">
       <label>Ref. del vuelto (opcional)<input data-vuelto="ref" inputmode="numeric" maxlength="6" value="${esc(venta.vueltoRef || "")}" placeholder="Últimos 6 dígitos"></label>
@@ -2493,7 +2522,7 @@ function refrescarCobro() {
       const bEl = $("#vvueltoBig"), sEl = $("#vvueltoSub"), rEl = $("#vvueltoMixResto");
       if (bEl) bEl.textContent = res.big;
       if (sEl) sEl.textContent = res.sub;
-      if (rEl) rEl.innerHTML = `Resto en Efectivo Bs: <b>${esc(t ? fbs(c.vueltoBsParteUsd * t) : fmt(c.vueltoBsParteUsd))}</b>`;
+      if (rEl) rEl.innerHTML = `Resto en ${esc(c.vueltoMixBsMedio)}: <b>${esc(t ? fbs(c.vueltoBsParteUsd * t) : fmt(c.vueltoBsParteUsd))}</b>`;
     } else {
       vb.innerHTML = vueltoCobroHTML(c);
     }
@@ -2612,8 +2641,11 @@ function confirmarVenta() {
       }
       if (rUsd > 0.004) {
         const rBs = t ? red2(rUsd * t) : 0;
+        const mixMedio = c.vueltoMixBsMedio === "Pago móvil" ? "Pago móvil" : "Efectivo Bs";
         p.pagos.push({
-          id: uid(), forma: "Vuelto", medio: "Efectivo Bs", ref: "", telefono: "", banco: "",
+          id: uid(), forma: "Vuelto", medio: mixMedio,
+          ref: mixMedio === "Pago móvil" ? String(venta.vueltoRef || "").trim() : "",
+          telefono: "", banco: "",
           bs: -rBs, tasa: t, usd: -rUsd, cobrado: true, revisado: true, quien, hora: ah.hora, fecha: ah.fecha,
         });
       }
@@ -2640,11 +2672,11 @@ function confirmarVenta() {
   const totalBs = t ? red2(c.tot * t) : 0;
   const sub = soloFiado ? "Fiado anotado en Clientes con fiados" : hayFiado ? "Venta registrada · Fiado en Clientes con fiados" : "Venta registrada";
   const vueltoTxt = !hayVuelto ? ""
-    : c.vueltoForma === "Efectivo $" ? `${fmt(c.vueltoUsd)} · Efectivo $`
+    : c.vueltoForma === "Efectivo $" ? `${fmt(c.vueltoUsd)} · Divisas $`
     : c.vueltoForma === "Efectivo Bs" ? `${t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd)} · Efectivo Bs`
     : c.vueltoForma === "Pago móvil" ? `${t ? fbs(c.vueltoUsd * t) : fmt(c.vueltoUsd)} · Pago móvil`
-    : `${fmt(red2(c.vueltoUsdParte))} + ${t ? fbs(red2(c.vueltoUsd - red2(c.vueltoUsdParte)) * t) : fmt(c.vueltoUsd - red2(c.vueltoUsdParte))}`;
-  const completada = { items: [], pagos: [], paso: "listo", cat: null, elegir: null, vueltoForma: "", vueltoUsdParte: "", vueltoRef: "",
+    : `${fmt(red2(c.vueltoUsdParte))} Divisas $ + ${t ? fbs(red2(c.vueltoUsd - red2(c.vueltoUsdParte)) * t) : fmt(c.vueltoUsd - red2(c.vueltoUsdParte))} ${c.vueltoMixBsMedio}`;
+  const completada = { items: [], pagos: [], paso: "listo", cat: null, elegir: null, vueltoForma: "", vueltoUsdParte: "", vueltoMixBsMedio: "Efectivo Bs", vueltoRef: "",
     ultima: { id: p.id, cliente: fiadoDeudor, sub, total: c.tot, totalBs, formas, vuelto: c.vueltoUsd, vueltoTxt } };
   if (!registrarPedido(p, { "pa.venta": completada })) return;
   if (hayFiado && typeof deudaDesdeVenta === "function") deudaDesdeVenta(p);
@@ -2689,7 +2721,7 @@ $("#main").addEventListener("click", e => {
     if (it) it.q++;
   }
   if (a === "menos") { venta.items[k].q--; if (venta.items[k].q <= 0) venta.items.splice(k, 1); }
-  if (a === "vaciar") { if (!confirm("¿Vaciar la factura?")) return; venta.items = []; venta.pagos = []; venta.vueltoForma = ""; venta.vueltoUsdParte = ""; venta.vueltoRef = ""; }
+  if (a === "vaciar") { if (!confirm("¿Vaciar la factura?")) return; venta.items = []; venta.pagos = []; venta.vueltoForma = ""; venta.vueltoUsdParte = ""; venta.vueltoMixBsMedio = "Efectivo Bs"; venta.vueltoRef = ""; }
   if (a === "cobrar") { venta.paso = "cobrar"; window.scrollTo(0, 0); }
   if (a === "atras") venta.paso = "agregar";
   if (a === "pago") {
@@ -2752,8 +2784,12 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "vforma") {
     venta.vueltoForma = b.dataset.f || "";
-    if (venta.vueltoForma !== "Mixto") venta.vueltoUsdParte = "";
-    if (venta.vueltoForma !== "Pago móvil") venta.vueltoRef = "";
+    if (venta.vueltoForma !== "Mixto") { venta.vueltoUsdParte = ""; venta.vueltoMixBsMedio = "Efectivo Bs"; }
+    if (venta.vueltoForma !== "Pago móvil" && !(venta.vueltoForma === "Mixto" && venta.vueltoMixBsMedio === "Pago móvil")) venta.vueltoRef = "";
+  }
+  if (a === "vmixbs") {
+    venta.vueltoMixBsMedio = b.dataset.f === "Pago móvil" ? "Pago móvil" : "Efectivo Bs";
+    if (venta.vueltoMixBsMedio !== "Pago móvil") venta.vueltoRef = "";
   }
   if (a === "qpago") venta.pagos.splice(k, 1);
   if (a === "rapido") {
@@ -2763,7 +2799,7 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "confirmar") return confirmarVenta();
   if (a === "reimprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
-  if (a === "nueva") { ventaQ = ""; venta = { items: [], pagos: [], paso: "agregar", cat: null, elegir: null, vueltoForma: "", vueltoUsdParte: "", vueltoRef: "" }; }
+  if (a === "nueva") { ventaQ = ""; venta = { items: [], pagos: [], paso: "agregar", cat: null, elegir: null, vueltoForma: "", vueltoUsdParte: "", vueltoMixBsMedio: "Efectivo Bs", vueltoRef: "" }; }
   guardarVenta(); pintar();
 });
 $("#main").addEventListener("input", e => {
@@ -3881,7 +3917,7 @@ function pBanco() {
       : est === "rechazado"
         ? `<span class="pill r">✗ No verificado / Mal</span>`
         : est === "vuelto"
-          ? `<span class="pill w">Vuelto enviado</span>`
+          ? `<span class="pill w">${row.x && row.x.cobrado === false ? "Vuelto por enviar" : "Vuelto enviado"}</span>`
           : `<span class="pill w">⏳ Pendiente</span>`;
     const titId = row.tipo === "deuda" ? esc(row.d.deudor) : esc(row.p.id);
     const extraPill = row.tipo === "deuda"
@@ -5432,7 +5468,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v146";
+const APP_VERSION = "v147";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
