@@ -88,7 +88,7 @@ const MENU_BASE = [
   {"id":"agua-minalba","name":"Agua Minalba 355 ml","desc":"Agua mineral 355 ml bien fría","price":1.2,"fotoUrl":"/fotos/bebidas/agua-minalba.jpg"},
   {"id":"rockstar","name":"Rockstar 355 ml","desc":"Bebida energética en lata","price":1.85,"fotoUrl":"/fotos/bebidas/rockstar.jpg"},
   {"id":"minalba-spark","name":"Minalba Sparkling Naranja 500 ml","desc":"Agua gasificada con naranja","price":2.1,"fotoUrl":"/fotos/bebidas/minalba-spark.jpg"},
-  {"id":"gatorade","name":"Gatorade 500 ml","desc":"500 ml bien frío","flavors":["Frutos Tropicales","Mandarina"],"price":2.6,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
+  {"id":"gatorade","name":"Gatorade 500 ml","desc":"500 ml bien frío","flavors":["Frutos Tropicales","Mandarina"],"price":2.8,"fotoUrl":"/fotos/bebidas/gatorade.jpg"}
  ]},
  {"id":"cafe","cat":"Café caliente","icono":"☕","foto":"cafe","fotoUrl":"/fotos/cafe.jpg","turnos":["dia","noche"], "items": [
   {"id":"c-marron","name":"Marrón","sizes":[["4 oz",1.1],["8 oz",1.6]]},
@@ -102,6 +102,6 @@ const MENU_BASE = [
   {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
  ]},
  {"id":"postres","cat":"Postres","icono":"🍮","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"], "items": [
-  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":2.2}
+  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":2}
  ]}
 ];

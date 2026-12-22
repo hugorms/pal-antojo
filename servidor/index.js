@@ -2078,6 +2078,7 @@ async function arrancar() {
   migrarRefrescosBotellaV140();
   migrarGlupJustyV141();
   migrarQuitarDominoMenuV144();
+  migrarPreciosQuesilloGatoradeV145();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2379,4 +2380,78 @@ function migrarQuitarDominoMenuV144(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144 };
+function migrarPreciosQuesilloGatoradeV145(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v145_quesillo_2_gatorade_28.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cambio = false;
+        const beb = cats.find(c => c && c.id === "bebidas");
+        if (beb && Array.isArray(beb.items)) {
+          const gat = beb.items.find(x => x && x.id === "gatorade");
+          if (gat) {
+            gat.price = 2.8;
+            delete gat.priceBs;
+            cambio = true;
+          }
+        }
+        const pos = cats.find(c => c && c.id === "postres");
+        if (pos && Array.isArray(pos.items)) {
+          const que = pos.items.find(x => x && x.id === "quesillo");
+          if (que) {
+            que.price = 2;
+            delete que.priceBs;
+            cambio = true;
+          }
+        }
+        if (cambio) {
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Quesillo a $2,00 y Gatorade 500 ml a $2,80 v145.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarPreciosQuesilloGatoradeV145 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        let cambio = false;
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach(p => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const q = p.laminas.find(l => l && (l.id === "base-quesillo" || String(l.url || "").endsWith("4c_Quesillo.png")));
+            if (q) {
+              q.titulo = "Quesillo casero ($2,00)";
+              cambio = true;
+            }
+          });
+        }
+        if (cambio) {
+          cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+          cfg.actualizado = Date.now();
+          fs.writeFileSync(panFile, JSON.stringify(cfg));
+          console.log("Pantallas TV (pantalla.json) actualizadas: Quesillo casero ($2,00) v145.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarPreciosQuesilloGatoradeV145 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145 };
