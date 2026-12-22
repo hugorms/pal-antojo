@@ -2079,6 +2079,7 @@ async function arrancar() {
   migrarGlupJustyV141();
   migrarQuitarDominoMenuV144();
   migrarPreciosQuesilloGatoradeV145();
+  migrarRefrescosBotella1UsdV149();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2454,4 +2455,48 @@ function migrarPreciosQuesilloGatoradeV145(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145 };
+function migrarRefrescosBotella1UsdV149(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v149_refrescos_botella_1usd.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const ids = new Set([
+    "pepsi-botella", "7up-botella", "golden-kolita-botella",
+    "golden-naranja-botella", "golden-uva-botella", "golden-manzana-botella",
+    "cocacola-peq", "glup-limon", "glup-kolita",
+  ]);
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const beb = cats.find(c => c && c.id === "bebidas");
+        if (beb && Array.isArray(beb.items)) {
+          let cambio = false;
+          beb.items.forEach(x => {
+            if (!x || !ids.has(x.id)) return;
+            if (x.price !== 1 || x.priceBs !== undefined) {
+              x.price = 1;
+              delete x.priceBs;
+              cambio = true;
+            }
+          });
+          if (cambio) {
+            fs.writeFileSync(menuFile, JSON.stringify(cats));
+            stockCache.ts = 0;
+            console.log("Menú live (menu.json) actualizado: refrescos de botella a $1,00 v149.");
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarRefrescosBotella1UsdV149 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149 };
