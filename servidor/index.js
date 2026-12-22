@@ -1980,6 +1980,71 @@ function migrarEmpanadasSinDominoV135(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
+function migrarEmpanadasUsdTvV136(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v136_emp_usd_tv_sin_bs.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const menu = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(menu)) {
+        const espIds = new Set(["e-cazon", "e-camaron", "e-calamar", "e-pulpo", "e-marinera", "e-gigante"]);
+        const empCat = menu.find(c => c && c.id === "empanadas");
+        if (empCat && Array.isArray(empCat.items)) {
+          empCat.items.forEach(it => {
+            if (!it || typeof it !== "object") return;
+            delete it.priceBs;
+            it.price = espIds.has(it.id) ? 2.6 : 1.6;
+          });
+          fs.writeFileSync(menuFile, JSON.stringify(menu));
+          console.log("Menú live (menu.json) actualizado: Empanadas a $1,60 / $2,60 USD (sin Bs fijo).");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarEmpanadasUsdTvV136 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach((p) => {
+            if (!p) return;
+            p.mostrarBs = false;
+            if (!Array.isArray(p.laminas)) return;
+            p.laminas.forEach(l => {
+              if (!l) return;
+              const u = String(l.url || "");
+              if (l.id === "base-emp" || u.endsWith("1_Empanadas.png")) l.titulo = "Empanadas ($1,60 · 15 sabores)";
+              else if (l.id === "base-emp-real" || u.endsWith("1b_Empanadas_Real.png")) l.titulo = "Empanadas Especiales y del Mar ($2,60)";
+              else if (l.id === "base-jug" || u.endsWith("3_Jugo_o_Frape.png")) l.titulo = "Jugos naturales (12 oz / 16 oz)";
+              else if (l.id === "base-jug-comb" || u.endsWith("3b_Jugos_Combinaciones.png")) l.titulo = "Combinaciones de jugos (12 oz / 16 oz)";
+              else if (l.id === "base-frape" || u.endsWith("3c_Frapes.png")) l.titulo = "Frapés con leche condensada (12 oz / 16 oz)";
+            });
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        cfg.migEmpanadasUsdTvV136 = true;
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log("Pantallas TV (pantalla.json) actualizadas: sin precios en Bs.");
+      }
+    } catch (e) {
+      console.warn("[migrarEmpanadasUsdTvV136 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
 async function arrancar() {
   for (let i = 1; i <= 15; i++) {
     try {
@@ -2007,6 +2072,7 @@ async function arrancar() {
   migrarQuesilloLaminaV134();
   migrarQuesilloLaminaLimpiaV135();
   migrarEmpanadasSinDominoV135();
+  migrarEmpanadasUsdTvV136();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
