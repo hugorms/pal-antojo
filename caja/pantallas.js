@@ -10,7 +10,7 @@ const TV_LAMINAS_BASE = [
   { id: "base-jug", titulo: "Jugos naturales (1.000 / 1.500 Bs)", url: "./laminas/3_Jugo_o_Frape.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-jug-comb", titulo: "Combinaciones de jugos (1.000 / 1.500 Bs)", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-frape", titulo: "Frapés con leche condensada (1.500 / 2.000 Bs)", url: "./laminas/3c_Frapes.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-quesillo", titulo: "Quesillo casero ($2,00)", url: "./laminas/4c_Quesillo.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-quesillo", titulo: "Quesillo casero ($1,60)", url: "./laminas/4c_Quesillo.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-cafe-solo", titulo: "Café de la casa", url: "./laminas/4b_Solo_Cafe.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-pos", titulo: "Postres y café", url: "./laminas/4_Postres_y_Cafe.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-caf", titulo: "Café caliente", url: "./laminas/5_Cafe_Calientes.png", activa: true, mostrarTitulo: false, segundos: 0 },
