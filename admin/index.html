@@ -355,6 +355,7 @@ async function entrar() {
       if (!it || typeof it !== "object") return it;
       const oi = { ...it };
       if (typeof oi.fotoUrl === "string" && oi.fotoUrl.startsWith("/fotos/")) delete oi.fotoUrl;
+      if (oi.flavorFotos && typeof oi.flavorFotos === "object" && Object.values(oi.flavorFotos).every(v => typeof v === "string" && v.startsWith("/fotos/"))) delete oi.flavorFotos;
       return oi;
     });
     return o;

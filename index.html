@@ -651,7 +651,10 @@ function precargarFotos(cats) {
     imgRam.set(s, im);
   };
   (cats || []).forEach(c => { if (c && c.fotoUrl) meter(c.fotoUrl); });
-  setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => { if (it && it.fotoUrl) meter(it.fotoUrl); })), 120);
+  setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => {
+    if (it && it.fotoUrl) meter(it.fotoUrl);
+    if (it && it.flavorFotos && typeof it.flavorFotos === "object") Object.values(it.flavorFotos).forEach(meter);
+  })), 120);
 }
 const tieneHambNoche = () => (MENU.noche || []).some(c => /hamburguesa/i.test(c.cat || c.id || ""));
 function usarMenu(cats) {
@@ -751,7 +754,7 @@ const foto = (src, icono, cls, eager = false) => {
   if (!s || sinFoto.has(s)) return `<span class="ph ${cls}" aria-hidden="true">${esc(icono)}</span>`;
   return `<span class="ph ${cls} con-foto" aria-hidden="true"><img src="${esc(s)}" data-fb="${esc(s)}" data-ico="${esc(icono)}" alt="" ${eager ? 'fetchpriority="high" decoding="sync"' : 'decoding="async"'} onerror="sinFoto.add(this.dataset.fb); const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'';} else this.remove()"></span>`;
 };
-const fotoDe = (g, it) => g.fotoPorProducto && it ? (it.fotoUrl || "") : (g.fotoUrl || "");
+const fotoDe = (g, it, sabor) => g.fotoPorProducto && it ? ((sabor && it.flavorFotos && it.flavorFotos[sabor]) || it.fotoUrl || "") : (g.fotoUrl || "");
 const bloqueada = g => !siempre(g) && !puedePedir(turno);
 // Cada sabor es una fila: los productos con sabores (jugos, pastelitos, café) se abren en una fila por sabor
 function filas(g) {
@@ -788,7 +791,7 @@ function cambiar(g, f, d) {
   if (d > 0) {
     if (!pedidoId) pedidoId = crearPedidoId();
     if (found) found.qty++;
-    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), unitBs: itemBsFijo(f.it, sel), itRef: f.it, selSnap: { size: sel.size, extras: [...(sel.extras || [])] }, qty: 1, turno: siempre(g) ? null : turno });
+    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it, f.fi != null && f.it.flavors ? f.it.flavors[f.fi] : ""), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), unitBs: itemBsFijo(f.it, sel), itRef: f.it, selSnap: { size: sel.size, extras: [...(sel.extras || [])] }, qty: 1, turno: siempre(g) ? null : turno });
   } else if (found) {
     found.qty--;
     if (found.qty <= 0) cart.splice(cart.indexOf(found), 1);
@@ -848,7 +851,7 @@ function renderMenu() {
         : `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
       html += `<div class="row${abre ? " open" : ""}">
         <button type="button" class="rh" data-k="${esc(f.key)}" data-f="r${esc(f.key)}" aria-expanded="${abre}" ${off || agotado ? "disabled" : ""}>
-          ${g.fotoPorProducto ? foto(fotoDe(g, f.it), g.icono, "rt") : ""}
+          ${g.fotoPorProducto ? foto(fotoDe(g, f.it, f.label), g.icono, "rt") : ""}
           <span class="rn"><b>${esc(f.label)}</b>${f.desc ? `<span>${esc(f.desc)}</span>` : ""}</span>
           <span class="re">${precio}${off || agotado ? "" : (n ? `<span class="cnt" aria-label="${n} en tu pedido">${n}</span>` : `<span class="plus" aria-hidden="true">+</span>`)}</span>
         </button>`;

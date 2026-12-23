@@ -2271,6 +2271,7 @@ async function arrancar() {
   migrarRefrescosBotella1UsdV149();
   migrarCocaPeq150V150();
   migrarQuesillo16UsdV151();
+  migrarFotosJugosV157();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -2794,4 +2795,78 @@ function migrarQuesillo16UsdV151(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, manejarMenuVisitas, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151 };
+function migrarFotosJugosV157(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v157_fotos_jugos.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const mapaJugos = {
+    jugoA: {
+      "Parchita": "/fotos/jugos/parchita.jpg",
+      "Patilla": "/fotos/jugos/patilla.jpg",
+      "Melón": "/fotos/jugos/melon.jpg",
+      "Piña": "/fotos/jugos/pina.jpg",
+      "Lechosa": "/fotos/jugos/lechosa.jpg",
+      "Tamarindo": "/fotos/jugos/tamarindo.jpg",
+      "Guayaba": "/fotos/jugos/guayaba.jpg",
+      "Limonada": "/fotos/jugos/limonada.jpg",
+      "Papelón con limón": "/fotos/jugos/papelon-limon.jpg",
+    },
+    jugoB: {
+      "Fresa": "/fotos/jugos/fresa.jpg",
+      "Mora": "/fotos/jugos/mora.jpg",
+      "Guanábana": "/fotos/jugos/guanabana.jpg",
+      "Naranja": "/fotos/jugos/naranja.jpg",
+      "Durazno": "/fotos/jugos/durazno.jpg",
+    },
+    jugoC: {
+      "Tropical Antojo (piña, naranja, parchita)": "/fotos/jugos/tropical-antojo.jpg",
+      "Tres en uno": "/fotos/jugos/tres-en-uno.jpg",
+      "Fresa-naranja": "/fotos/jugos/fresa-naranja.jpg",
+      "Lechosa-naranja": "/fotos/jugos/lechosa-naranja.jpg",
+      "Patilla-limón": "/fotos/jugos/patilla-limon.jpg",
+      "Mora-fresa": "/fotos/jugos/mora-fresa.jpg",
+    },
+  };
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const jug = cats.find(c => c && c.id === "jugos");
+        if (jug && Array.isArray(jug.items)) {
+          let cambio = false;
+          if (!jug.fotoPorProducto) { jug.fotoPorProducto = true; cambio = true; }
+          jug.items.forEach(it => {
+            if (!it || !mapaJugos[it.id]) return;
+            const dest = (it.flavorFotos && typeof it.flavorFotos === "object") ? { ...it.flavorFotos } : {};
+            const base = mapaJugos[it.id];
+            const lista = Array.isArray(it.flavors) && it.flavors.length ? it.flavors : Object.keys(base);
+            for (const s of lista) {
+              if (base[s] && dest[s] !== base[s]) {
+                dest[s] = base[s];
+                cambio = true;
+              }
+            }
+            it.flavorFotos = dest;
+          });
+          if (cambio) {
+            fs.writeFileSync(menuFile, JSON.stringify(cats));
+            stockCache.ts = 0;
+            console.log("Menú live (menu.json) actualizado: fotos individuales por sabor en Jugos v157.");
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarFotosJugosV157 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, manejarMenuVisitas, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157 };

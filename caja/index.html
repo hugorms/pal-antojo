@@ -1472,7 +1472,10 @@ function precargarFotosCaja(cats) {
     imgRamCaja.set(s, im);
   };
   (cats || []).forEach(c => { if (c && c.fotoUrl) meter(c.fotoUrl); });
-  setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => { if (it && it.fotoUrl) meter(it.fotoUrl); })), 120);
+  setTimeout(() => (cats || []).forEach(c => (c && c.items || []).forEach(it => {
+    if (it && it.fotoUrl) meter(it.fotoUrl);
+    if (it && it.flavorFotos && typeof it.flavorFotos === "object") Object.values(it.flavorFotos).forEach(meter);
+  })), 120);
 }
 let ultTraerMenu = 0;
 function traerMenu(forzar) {
@@ -1560,7 +1563,7 @@ function opcionesVenta(it, f) {
 }
 const sinFotoCaja = new Set();
 precargarFotosCaja(menuVenta);
-const foto = (c, it) => fotoUrlVer(c.fotoPorProducto && it ? it.fotoUrl || "" : c.fotoUrl || "");
+const foto = (c, it, sabor) => fotoUrlVer(c.fotoPorProducto && it ? ((sabor && it.flavorFotos && it.flavorFotos[sabor]) || it.fotoUrl || "") : c.fotoUrl || "");
 const fotoHTML = (url, icono, cls) => {
   if (!url || sinFotoCaja.has(url)) return `<span class="vph ${cls || ""}" aria-hidden="true">${esc(icono || "🍽️")}</span>`;
   return `<span class="vph ${cls || ""} con-foto" aria-hidden="true"><img src="${esc(url)}" data-fb="${esc(url)}" data-ico="${esc(icono || "🍽️")}" alt="" decoding="sync" onerror="sinFotoCaja.add(this.dataset.fb); const p=this.parentElement; if(p){p.classList.remove('con-foto'); p.textContent=this.dataset.ico||'🍽️';} else this.remove()"></span>`;
@@ -1673,7 +1676,7 @@ function venCatalogoHTML(cats, c, hayV) {
       ? `<small class="low">${q < 0 ? `Stock ${q}` : q === 0 ? "Stock 0" : `Quedan ${q}`}</small>`
       : "";
     return `<button class="vprod${sinInv ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${sinInv ? " disabled" : ""}>
-      ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it), catObj.icono, "mini") : ""}
+      ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it, f.f), catObj.icono, "mini") : ""}
       ${conCat ? `<small class="vprodCat">${esc(catObj.cat)}</small>` : ""}
       <b>${esc(f.label)}</b>${f.sub ? `<small>${esc(f.sub)}</small>` : ""}${stockAviso}
       <span class="vp">${precioTxt}</span></button>`;
@@ -6273,7 +6276,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v156";
+const APP_VERSION = "v157";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
