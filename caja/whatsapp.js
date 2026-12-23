@@ -22,19 +22,27 @@
       aliases: ["/saludo", "/bienvenida", "/buenas"],
       tipo: "texto",
       etiqueta: "Saludar + Menú",
-      desc: "Saluda con el nombre del cliente y envía el enlace corto del menú",
+      desc: "Saluda con el nombre del cliente y lo guía a pedir desde el menú",
       texto: activo => {
         const nm = waPrimerNombre(activo);
-        return `¡Hola${nm ? ` ${nm}` : ""}! Bienvenido a Pa'l Antojo 🥟\nPide rápido desde nuestro menú:\n${WA_MENU_URL}\n\nDime si necesitas ayuda.`;
+        return `¡Hola${nm ? ` ${nm}` : ""}! Bienvenido a Pa'l Antojo 🥟\nTomamos tu pedido directo desde nuestro menú (ves sabores, precios y delivery al instante) 👇\n${WA_MENU_URL}\n\nSolo elige lo que deseas y toca "Enviar pedido por WhatsApp".`;
       },
+    },
+    {
+      cmd: "/pedir",
+      aliases: ["/orden", "/ordenar", "/web"],
+      tipo: "texto",
+      etiqueta: "Tomar orden por menú",
+      desc: "Invita al cliente a cargar su pedido directo desde el menú web",
+      texto: `Para atenderte más rápido, toma tu orden directo desde nuestro menú 👇\n${WA_MENU_URL}\n\nAhí eliges tus sabores, entrega y pago, y nos llega listo para preparar. 🥟`,
     },
     {
       cmd: "/menu",
       aliases: ["/enlace", "/carta", "/link"],
       tipo: "texto",
-      etiqueta: "Enlace del menú",
+      etiqueta: "Link menú",
       desc: "Envía el enlace corto para pedir directo",
-      texto: `Menú para pedir directo 👇\n${WA_MENU_URL}`,
+      texto: `Haz tu pedido directo en nuestro menú 👇\n${WA_MENU_URL}`,
     },
     {
       cmd: "/venezuela",
@@ -90,7 +98,7 @@
       tipo: "texto",
       etiqueta: "Horario de atención",
       desc: "Envía los horarios de día y noche más el enlace del menú",
-      texto: `Horario Pa'l Antojo 🥟\n• Día (Empanadas): todos los días, 6:00 am – 3:00 pm\n• Noche (Hamburguesas): jue a dom, 3:00 pm – 12:00 am\nMenú: ${WA_MENU_URL}`,
+      texto: `Horario Pa'l Antojo 🥟\n• Día (Empanadas): todos los días, 6:00 am – 3:00 pm\n• Noche (Hamburguesas): jue a dom, 3:00 pm – 12:00 am\nPide directo en nuestro menú 👇\n${WA_MENU_URL}`,
     },
     {
       cmd: "/espera",
@@ -1376,7 +1384,8 @@
         <div class="waCmdMenu" id="waCmdMenu" hidden></div>
         <div class="waRapidos">
           <button type="button" class="waRapSaludo" data-wa="rapidoEnv" data-cmd="/hola"${dis}>${waIco("saludo")}<span>Saludar + Menú</span></button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/menu"${dis}>${waIco("enlace")}<span>Menú</span></button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/pedir"${dis}>${waIco("menu")}<span>Pedir por menú</span></button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/menu"${dis}>${waIco("enlace")}<span>Link menú</span></button>
           <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="venezuela"${dis}>${waEnviandoPago === "venezuela" ? "Enviando QR…" : `${waIco("banco")}<span>Venezuela</span>`}</button>
           <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="bancamiga"${dis}>${waEnviandoPago === "bancamiga" ? "Enviando QR…" : `${waIco("banco")}<span>Bancamiga</span>`}</button>
           <button type="button" data-wa="rapidoEnv" data-cmd="/verificado"${dis}>${waIco("check")}<span>Pago OK</span></button>
