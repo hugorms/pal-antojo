@@ -22,11 +22,8 @@
       aliases: ["/saludo", "/bienvenida", "/buenas"],
       tipo: "texto",
       etiqueta: "Saludar + Menú",
-      desc: "Saluda con el nombre del cliente y lo guía a pedir desde el menú",
-      texto: activo => {
-        const nm = waPrimerNombre(activo);
-        return `¡Hola${nm ? ` ${nm}` : ""}! Bienvenido a Pa'l Antojo 🥟\nTomamos tu pedido directo desde nuestro menú (ves sabores, precios y delivery al instante) 👇\n${WA_MENU_URL}\n\nSolo elige lo que deseas y toca "Enviar pedido por WhatsApp".`;
-      },
+      desc: "Saludo limpio con el enlace del menú para que llene sus datos",
+      texto: `¡Hola! Bienvenido a Pa'l Antojo 🥟\nPara hacer tu pedido rápido, entra a nuestro menú y llena tus datos aquí 👇\n${WA_MENU_URL}\n\nAl tocar "Enviar pedido por WhatsApp" nos llega completo para atenderte al instante.`,
     },
     {
       cmd: "/pedir",
@@ -111,7 +108,7 @@
   ];
 
   // ---------- 2. Estado ----------
-  let waCfg = { estado: "close", numero: "", avisos_auto: false, instancia: "palantojo", habilitado: false };
+  let waCfg = { estado: "close", numero: "", avisos_auto: false, bienvenida_auto: true, instancia: "palantojo", habilitado: false };
   let waChats = [];
   let waMsgs = new Map();
   let waActivoJid = (() => {
@@ -1570,7 +1567,8 @@
         ${waCfg.estado !== "open" ? `<button class="btn brand" data-wa="conectar">${waQrCargando ? "Generando QR…" : waQrUrl ? "Actualizar QR" : "Conectar / Ver código QR"}</button>` : `<button class="btn link" data-wa="desconectar">Desconectar WhatsApp</button>`}
         <button class="btn ghost" data-wa="estado">Comprobar estado</button>
       </div>
-      <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando un pedido pasa a Listo o En camino</label>`}
+      <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando un pedido pasa a Listo o En camino</label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" data-wa-bienvenida="1"${waCfg.bienvenida_auto !== false ? " checked" : ""}> Responder automáticamente con el saludo y link del menú cuando escriba un cliente nuevo (1 vez cada 6 h)</label>`}
       <div class="acts" style="margin-top:8px">
         <button type="button" class="btn ${waPushActivo ? "ghost" : "brand"}" data-wa="activarPush">${waIco("campana")} ${waPushActivo ? "Avisos de mensajes activos en este equipo" : "Activar avisos cuando llegue un mensaje"}</button>
       </div>
@@ -1977,6 +1975,14 @@
         const d = await waFetch("/api/wa/instancia", { method: "POST", body: JSON.stringify({ accion: "avisos_auto", valor: e.target.checked }) });
         waCfg.avisos_auto = Boolean(d.avisos_auto);
         toast(waCfg.avisos_auto ? "Avisos automáticos por WhatsApp activados." : "Avisos automáticos desactivados.");
+      } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+      return;
+    }
+    if (e.target.dataset && e.target.dataset.waBienvenida) {
+      try {
+        const d = await waFetch("/api/wa/instancia", { method: "POST", body: JSON.stringify({ accion: "bienvenida_auto", valor: e.target.checked }) });
+        waCfg.bienvenida_auto = Boolean(d.bienvenida_auto);
+        toast(waCfg.bienvenida_auto ? "Bienvenida automática con el menú activada." : "Bienvenida automática desactivada.");
       } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
       return;
     }

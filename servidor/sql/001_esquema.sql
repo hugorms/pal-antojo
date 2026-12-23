@@ -864,8 +864,10 @@ create table if not exists public.wa_config (
   qr_base64 text,
   numero text,
   avisos_auto boolean not null default false,
+  bienvenida_auto boolean not null default true,
   actualizado timestamptz not null default now()
 );
+alter table public.wa_config add column if not exists bienvenida_auto boolean not null default true;
 insert into public.wa_config (id) values (1) on conflict (id) do nothing;
 
 create table if not exists public.wa_chats (

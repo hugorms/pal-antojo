@@ -12,6 +12,8 @@ const EVO_URL = (process.env.EVOLUTION_API_URL || "http://evolution-api:8080").r
 const EVO_KEY = (process.env.EVOLUTION_API_KEY || "").trim();
 const EVO_INSTANCE = (process.env.EVOLUTION_INSTANCE || "palantojo").trim();
 const MAX_WA_MEDIA = 5 * 1024 * 1024;
+const WA_MENU_URL = "https://palantojo.piramide.com.ve";
+const WA_TEXTO_BIENVENIDA = `¡Hola! Bienvenido a Pa'l Antojo 🥟\nPara hacer tu pedido rápido, entra a nuestro menú y llena tus datos aquí 👇\n${WA_MENU_URL}\n\nAl tocar "Enviar pedido por WhatsApp" nos llega completo para atenderte al instante.`;
 
 function obtenerWebhookSecret(dataDir) {
   const env = (process.env.EVOLUTION_WEBHOOK_SECRET || "").trim();
@@ -102,6 +104,38 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
   const leidoEnCurso = new Set();
   let tablaPushLista = false;
   let colRemoteJidLista = false;
+  let colBienvenidaLista = false;
+  const autoBienvenidaLock = new Map();
+
+  async function asegurarColumnaBienvenidaAuto() {
+    if (colBienvenidaLista) return;
+    await pool.query("alter table public.wa_config add column if not exists bienvenida_auto boolean not null default true");
+    colBienvenidaLista = true;
+  }
+
+  async function enviarBienvenidaSiAuto({ jid, tel, texto, tipo }) {
+    try {
+      if (tipo !== "text" || !jid || !EVO_KEY) return false;
+      const raw = String(texto || "").trim();
+      if (!raw || /ID de venta:\s*\S+/i.test(raw)) return false;
+      const ahora = Date.now();
+      const ult = autoBienvenidaLock.get(jid) || 0;
+      if (ahora - ult < 60000) return false;
+      autoBienvenidaLock.set(jid, ahora);
+      await asegurarColumnaBienvenidaAuto();
+      const { rows: cfg } = await pool.query("select estado, bienvenida_auto from public.wa_config where id = 1");
+      if (cfg[0]?.estado !== "open" || cfg[0]?.bienvenida_auto === false) return false;
+      const { rows: salientes } = await pool.query(
+        "select 1 from public.wa_mensajes where chat_jid = $1 and direccion = 'out' and creado > now() - interval '6 hours' limit 1",
+        [jid]
+      );
+      if (salientes.length) return false;
+      await enviarTextoAChat({ jid, telefono: tel, nombre: "", texto: WA_TEXTO_BIENVENIDA, creadoPor: "sistema" });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   async function asegurarTablaPush() {
     if (tablaPushLista) return;
@@ -529,6 +563,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
                 nombreChat = chRows[0]?.nombre || "";
               }
               void notificarPushWa({ jid, nombre: nombreChat, telefono: tel, tipo: parsed.tipo, texto: parsed.texto || preview });
+              void enviarBienvenidaSiAuto({ jid, tel, texto: parsed.texto || "", tipo: parsed.tipo });
             }
           }
           void actualizarFotoPerfil(jid, tel);
@@ -745,16 +780,17 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
     }
 
     if (req.method === "GET" && url.pathname === "/api/wa/chats") {
+      await asegurarColumnaBienvenidaAuto();
       const [{ rows: chats }, { rows: cfg }] = await Promise.all([
         pool.query("select jid, telefono, nombre, foto_path, ultimo_mensaje, ultimo_at, no_leidos, ultimo_pedido_id from public.wa_chats order by ultimo_at desc limit 150"),
-        pool.query("select estado, numero, avisos_auto, instancia from public.wa_config where id = 1"),
+        pool.query("select estado, numero, avisos_auto, bienvenida_auto, instancia from public.wa_config where id = 1"),
       ]);
-      const c = cfg[0] || { estado: "close", numero: null, avisos_auto: false, instancia: EVO_INSTANCE };
+      const c = cfg[0] || { estado: "close", numero: null, avisos_auto: false, bienvenida_auto: true, instancia: EVO_INSTANCE };
       if (EVO_KEY && c.estado === "open") {
         chats.slice(0, 15).forEach(ch => { void actualizarFotoPerfil(ch.jid, ch.telefono); });
       }
       return sendJson(res, 200, {
-        config: { estado: c.estado, numero: c.numero, avisos_auto: Boolean(c.avisos_auto), instancia: c.instancia, habilitado: Boolean(EVO_KEY) },
+        config: { estado: c.estado, numero: c.numero, avisos_auto: Boolean(c.avisos_auto), bienvenida_auto: c.bienvenida_auto !== false, instancia: c.instancia, habilitado: Boolean(EVO_KEY) },
         chats,
       }, { "Cache-Control": "no-store" });
     }
@@ -1037,6 +1073,7 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
     if (url.pathname === "/api/wa/instancia") {
       if (!esAdmin) return sendJson(res, 403, { message: "Solo Administración puede configurar la conexión WhatsApp." });
+      await asegurarColumnaBienvenidaAuto();
       if (req.method === "GET") {
         let evoInfo = null;
         if (EVO_KEY) {
@@ -1044,8 +1081,8 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           const st = evoInfo?.instance?.state;
           if (st) await pool.query("update public.wa_config set estado = $1, qr_base64 = case when $1 = 'open' then null else qr_base64 end, actualizado = now() where id = 1", [st]);
         }
-        const { rows } = await pool.query("select instancia, estado, qr_base64, numero, avisos_auto from public.wa_config where id = 1");
-        return sendJson(res, 200, { ...rows[0], habilitado: Boolean(EVO_KEY) }, { "Cache-Control": "no-store" });
+        const { rows } = await pool.query("select instancia, estado, qr_base64, numero, avisos_auto, bienvenida_auto from public.wa_config where id = 1");
+        return sendJson(res, 200, { ...rows[0], bienvenida_auto: rows[0]?.bienvenida_auto !== false, habilitado: Boolean(EVO_KEY) }, { "Cache-Control": "no-store" });
       }
       if (req.method === "POST") {
         const body = await readJsonBody(req, 32 * 1024);
@@ -1053,6 +1090,11 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
           const on = Boolean(body.valor);
           await pool.query("update public.wa_config set avisos_auto = $1, actualizado = now() where id = 1", [on]);
           return sendJson(res, 200, { ok: true, avisos_auto: on });
+        }
+        if (body.accion === "bienvenida_auto") {
+          const on = Boolean(body.valor);
+          await pool.query("update public.wa_config set bienvenida_auto = $1, actualizado = now() where id = 1", [on]);
+          return sendJson(res, 200, { ok: true, bienvenida_auto: on });
         }
         if (body.accion === "desconectar") {
           await evoFetch(`/instance/logout/${encodeURIComponent(EVO_INSTANCE)}`, { method: "DELETE" }).catch(() => {});
@@ -1071,8 +1113,8 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
         }
         if (qr && !qr.startsWith("data:")) qr = qr.length > 200 ? "data:image/png;base64," + qr : qr;
         await pool.query("update public.wa_config set estado = $1, qr_base64 = nullif($2, ''), actualizado = now() where id = 1", [estado, qr]);
-        const { rows } = await pool.query("select instancia, estado, qr_base64, numero, avisos_auto from public.wa_config where id = 1");
-        return sendJson(res, 200, { ...rows[0], habilitado: true });
+        const { rows } = await pool.query("select instancia, estado, qr_base64, numero, avisos_auto, bienvenida_auto from public.wa_config where id = 1");
+        return sendJson(res, 200, { ...rows[0], bienvenida_auto: rows[0]?.bienvenida_auto !== false, habilitado: true });
       }
     }
 
