@@ -3758,7 +3758,44 @@ function pCocina() {
 // ---------- Reportes: 3 sub-pestañas claras con metas dinámicas de Gastos y Nómina ----------
 const RANGOS = [["hoy", "Hoy"], ["ayer", "Ayer"], ["semana", "Esta semana"], ["pasada", "Semana pasada"], ["mes", "Este mes"], ["mesp", "Mes pasado"], ["30", "Últimos 30 días"]];
 let repRango = (() => { const r = LS.get("pa.repRango", "semana"); return RANGOS.some(x => x[0] === r) ? r : "semana"; })();
-let repVista = (() => { const v = LS.get("pa.repVista", "resumen"); return ["resumen", "dinero", "productos"].includes(v) ? v : "resumen"; })();
+let repVista = (() => { const v = LS.get("pa.repVista", "resumen"); return ["resumen", "dinero", "productos", "visitas"].includes(v) ? v : "resumen"; })();
+let repVisitasEst = { cargando: false, clave: "", ts: 0, data: null, err: "" };
+const puedeVerVisitasMenu = () => !esSoloInventario() && esEncargadoOAdmin();
+async function cargarRepVisitas(fechas, forzar) {
+  if (!puedeVerVisitasMenu() || !Array.isArray(fechas) || !fechas.length) return;
+  const desde = fechas[0], hasta = fechas[fechas.length - 1];
+  const clave = `${desde}|${hasta}`;
+  if (repVisitasEst.cargando && repVisitasEst.clave === clave) return;
+  if (!forzar && repVisitasEst.clave === clave && repVisitasEst.ts && Date.now() - repVisitasEst.ts < 30000) return;
+  repVisitasEst.cargando = true;
+  repVisitasEst.clave = clave;
+  repVisitasEst.err = "";
+  try {
+    const s = await sesionViva();
+    if (!s || !s.access_token) throw new Error("Vuelve a iniciar sesión.");
+    const r = await fetch(`${SB_URL}/api/menu/visitas?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`, {
+      headers: { authorization: "Bearer " + s.access_token },
+      cache: "no-store",
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || !d.ok) throw new Error((d && d.message) || "No se pudieron cargar las visitas.");
+    repVisitasEst.data = d;
+    repVisitasEst.ts = Date.now();
+  } catch (e) {
+    repVisitasEst.err = e && e.message ? e.message : "Error de conexión.";
+    repVisitasEst.ts = Date.now();
+  } finally {
+    repVisitasEst.cargando = false;
+    if (tab === "reportes") pintar();
+  }
+}
+const fmtHora12 = h => {
+  const n = Number(h) || 0;
+  if (n === 0) return "12 am";
+  if (n < 12) return `${n} am`;
+  if (n === 12) return "12 pm";
+  return `${n - 12} pm`;
+};
 let repProdQ = "";
 let repVerMargen = false;
 let repVerEfSal = null, repUltReclasEf = null;
@@ -4129,7 +4166,9 @@ function pReportes() {
     ["resumen", "Resumen"],
     ["dinero", "Dinero y Bancos"],
     ["productos", "Productos"],
+    ...(puedeVerVisitasMenu() ? [["visitas", "Visitas menú"]] : []),
   ].map(([k, n]) => `<button type="button" data-rep-vista="${k}"${repVista === k ? ` aria-current="page"` : ""}>${n}</button>`).join("")}</nav>`;
+  if (puedeVerVisitasMenu()) cargarRepVisitas(fechas, false);
 
   const difMargenAct = metas.margenActualPct ? Math.round((metas.margenActualPct - metas.margenPct) * 100) / 100 : 0;
   const margenActHTML = metas.margenActualPct
@@ -4271,7 +4310,51 @@ function pReportes() {
       <p class="hint">Todos los productos vendidos en el período (sin delivery).</p></section>`;
   }
 
+  if (repVista === "visitas" && puedeVerVisitasMenu()) {
+    const d = repVisitasEst.data;
+    const claveAct = `${fechas[0]}|${fechas[fechas.length - 1]}`;
+    const cargando = repVisitasEst.cargando && (!d || repVisitasEst.clave !== claveAct);
+    const errHTML = repVisitasEst.err ? `<p class="msg bad">${esc(repVisitasEst.err)}</p>` : "";
+    const hoyD = (d && d.hoy) || { visitas: 0, unicos: 0, pedidos_wa: 0 };
+    const res = (d && d.resumen) || { visitas: 0, unicos: 0, pedidos_wa: 0, unicos_pedido: 0, movil: 0, pc: 0, otro: 0 };
+    const conv = res.unicos > 0 ? Math.round((res.unicos_pedido / res.unicos) * 100) : 0;
+    const porDiaMap = Object.fromEntries(((d && d.porDia) || []).map(x => [x.fecha, x]));
+    const diasVis = fechas.slice().reverse().map(f => ({ f, ...(porDiaMap[f] || { visitas: 0, unicos: 0, pedidos_wa: 0 }) }));
+    const maxDia = Math.max(1, ...diasVis.map(x => num(x.visitas)));
+    const horasVis = ((d && d.porHora) || []).filter(x => num(x.visitas) > 0 || num(x.pedidos_wa) > 0);
+    const maxHora = Math.max(1, ...horasVis.map(x => num(x.visitas)));
+    const sinDatos = d && !res.visitas && !res.pedidos_wa;
+    return menuRep + cab + `
+      <div class="oh" style="margin:6px 0 10px">
+        <span class="meta">${d ? `Mostrando ${esc(d.desde)} → ${esc(d.hasta)}` : "Tráfico del menú público"}</span>
+        <button type="button" class="btn ghost" data-rep-vis-ref="1"${repVisitasEst.cargando ? " disabled" : ""}>${icono("recargar")} ${repVisitasEst.cargando ? "Cargando…" : "Actualizar"}</button>
+      </div>
+      ${errHTML}
+      ${cargando ? `<p class="empty">Cargando estadísticas de visitas del menú…</p>` : `
+      <div class="kpis k4">
+        <div class="kpi main"><small>Personas únicas</small><b>${res.unicos}</b><span class="meta">Hoy: ${hoyD.unicos} únicas</span></div>
+        <div class="kpi"><small>Visitas al menú</small><b>${res.visitas}</b><span class="meta">Hoy: ${hoyD.visitas} visitas</span></div>
+        <div class="kpi"><small>Pedidos enviados a WA</small><b>${res.pedidos_wa}</b><span class="meta">Hoy: ${hoyD.pedidos_wa} pedidos</span></div>
+        <div class="kpi"><small>Conversión</small><b${conv > 0 ? ` class="okTxt"` : ""}>${conv}%</b><span class="meta">📱 ${res.movil} móvil · 💻 ${res.pc} PC</span></div>
+      </div>
+      ${sinDatos ? `<p class="empty">Todavía no hay visitas registradas en este período. El conteo automático empezó con <b>v156</b>: cada vez que un cliente abra el enlace del menú o envíe un pedido por WhatsApp, aparecerá aquí.</p>` : `
+      <div class="gfCols">
+        <section class="card"><div class="oh"><h3>Visitas por día</h3><span class="meta">Personas · Visitas · WA</span></div>
+          <div class="rbarras">${diasVis.map(x => `<div class="rfila"><span class="rf">${esc(diaCorto(x.f))}</span>
+            <span class="rbar"><i class="rd" style="width:${((num(x.visitas) / maxDia) * 100).toFixed(1)}%"></i></span>
+            <b class="rv">${x.visitas || x.pedidos_wa ? `${x.unicos}p · ${x.visitas}v · ${x.pedidos_wa} WA` : "—"}</b></div>`).join("")}</div>
+        </section>
+        <section class="card"><div class="oh"><h3>Horas pico</h3><span class="meta">Hora Venezuela</span></div>
+          ${horasVis.length ? `<div class="rbarras">${horasVis.map(x => `<div class="rfila"><span class="rf">${esc(fmtHora12(x.hora))}</span>
+            <span class="rbar"><i class="rn" style="width:${((num(x.visitas) / maxHora) * 100).toFixed(1)}%"></i></span>
+            <b class="rv">${x.visitas} vis.${x.pedidos_wa ? ` (${x.pedidos_wa} WA)` : ""}</b></div>`).join("")}</div>` : `<p class="hint">Sin horas pico registradas aún.</p>`}
+        </section>
+      </div>`}`}`;
+  }
+
   // Vista principal: Resumen y Ganancia
+  const hoyVis = (repVisitasEst.data && repVisitasEst.data.hoy) ? repVisitasEst.data.hoy.unicos : null;
+  const hoyVisTxt = hoyVis !== null ? ` (hoy ${hoyVis})` : "";
   const ganNeta = pnl ? pnl.gananciaNeta : (venta - gastosCierre);
   return menuRep + cab + termHTML + `<div class="kpis k4">
       <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
@@ -4291,6 +4374,7 @@ function pReportes() {
     <div class="acts">
       <button type="button" class="btn ghost" data-rep-vista="dinero">${icono("dinero")} Ver Dinero y Bancos ›</button>
       <button type="button" class="btn ghost" data-rep-vista="productos">${icono("recibo")} Ver Productos (${top.length}) ›</button>
+      ${puedeVerVisitasMenu() ? `<button type="button" class="btn ghost" data-rep-vista="visitas">Ver Visitas menú${hoyVisTxt} ›</button>` : ""}
     </div>`;
 }
 $("#main").addEventListener("click", async e => {
@@ -4313,6 +4397,7 @@ $("#main").addEventListener("click", async e => {
     return;
   }
   if (e.target.closest("[data-rep-hist]")) { await traerHistorialCompleto(e.target.closest("[data-rep-hist]")); return; }
+  if (e.target.closest("[data-rep-vis-ref]")) { cargarRepVisitas(fechasRango(repRango), true); return; }
   if (e.target.closest("[data-rep-usdt-clear]")) {
     repTasaUsdt = "";
     LS.set("pa.tasaUsdt", "");
@@ -6188,7 +6273,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v155";
+const APP_VERSION = "v156";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

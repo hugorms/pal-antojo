@@ -1292,6 +1292,7 @@ $("#send").addEventListener("click", e => {
   if (!validarYEnfocar()) { e.preventDefault(); return; }
   guardarClienteLocal();
   updateSend();
+  registrarEventoMenu("pedido_wa");
 });
 $("#copy").addEventListener("click", () => {
   if (!validarYEnfocar()) return;
@@ -1461,6 +1462,31 @@ $("#volver").addEventListener("click", cerrarCat);
   if (id !== "nota") guardarClienteLocal();
   updateSend();
 }));
+function registrarEventoMenu(tipo) {
+  if (!ES_LOCAL || borrador || window.top !== window.self) return;
+  let sid = "";
+  try {
+    sid = localStorage.getItem("pa.vid") || "";
+    if (!/^[A-Za-z0-9_-]{6,40}$/.test(sid)) {
+      sid = (Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16);
+      localStorage.setItem("pa.vid", sid);
+    }
+  } catch (_) {}
+  const body = JSON.stringify({ tipo, sid });
+  try {
+    if (tipo === "pedido_wa" && navigator.sendBeacon && typeof Blob !== "undefined") {
+      if (navigator.sendBeacon("/api/menu/visita", new Blob([body], { type: "application/json" }))) return;
+    }
+  } catch (_) {}
+  try {
+    fetch("/api/menu/visita", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch (_) {}
+}
 cargarClienteLocal();
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
   if (turno === t.dataset.turno && vista === null) return;
@@ -1480,6 +1506,7 @@ renderCart();
 // Trae el menú publicado desde el panel y, si cambió, lo muestra
 if (borrador) $("#status").textContent = "Vista previa del panel: así queda el menú sin publicar.";
 else {
+  registrarEventoMenu("visita");
   fetch(MENU_URL + (ES_LOCAL ? "?publico=1&v=" : "?v=") + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
     if (!menuValido(m) || JSON.stringify(m) === JSON.stringify(menuGuardado)) return;
     menuGuardado = m;

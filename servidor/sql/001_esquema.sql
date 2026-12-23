@@ -931,3 +931,16 @@ create table if not exists public.banco_correos (
 create index if not exists banco_correos_ref6_idx on public.banco_correos (ref6, recibido_en desc);
 create index if not exists banco_correos_sin_cruzar_idx on public.banco_correos (recibido_en desc) where estado = 'sin_cruzar';
 
+-- Conteo ligero de visitas y envíos del menú público (sin datos personales)
+create table if not exists public.menu_visitas (
+  id bigint generated always as identity primary key,
+  fecha date not null,
+  hora smallint not null check (hora between 0 and 23),
+  tipo text not null check (tipo in ('visita', 'pedido_wa')),
+  visitante_hash text not null,
+  dispositivo text not null default 'otro' check (dispositivo in ('movil', 'pc', 'otro')),
+  creado timestamptz not null default now()
+);
+create index if not exists menu_visitas_fecha_tipo_idx on public.menu_visitas (fecha desc, tipo);
+create index if not exists menu_visitas_creado_idx on public.menu_visitas (creado desc);
+

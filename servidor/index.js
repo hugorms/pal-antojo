@@ -470,6 +470,166 @@ function fechaCaracasHoy() {
   return new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+function ahoraCaracasPartes() {
+  const d = new Date(Date.now() - 4 * 3600 * 1000);
+  return { fecha: d.toISOString().slice(0, 10), hora: d.getUTCHours() };
+}
+
+const BOT_MENU_RE = /bot|crawler|spider|curl|wget|python|go-http|scanner|zgrab|censys|shodan|nuclei|nmap|masscan|uptime|monitor|headless|facebookexternalhit|whatsapp|telegrambot/i;
+let menuVisitasListo = false;
+const menuVisitasDedup = new Map();
+
+async function asegurarTablaMenuVisitas() {
+  if (menuVisitasListo) return;
+  await pool.query(`
+    create table if not exists public.menu_visitas (
+      id bigint generated always as identity primary key,
+      fecha date not null,
+      hora smallint not null check (hora between 0 and 23),
+      tipo text not null check (tipo in ('visita', 'pedido_wa')),
+      visitante_hash text not null,
+      dispositivo text not null default 'otro' check (dispositivo in ('movil', 'pc', 'otro')),
+      creado timestamptz not null default now()
+    );
+    create index if not exists menu_visitas_fecha_tipo_idx on public.menu_visitas (fecha desc, tipo);
+    create index if not exists menu_visitas_creado_idx on public.menu_visitas (creado desc);
+  `);
+  menuVisitasListo = true;
+}
+
+async function manejarMenuVisitas(req, res, url) {
+  if (url.pathname === "/api/menu/visita" && req.method === "POST") {
+    const ip = obtenerIpCliente(req);
+    const rateKey = "menu_vis:" + ip;
+    if (!verificarRate(rateKey, 40, 10 * 60e3)) {
+      return sendJson(res, 200, { ok: true, ignorado: true }, { "Cache-Control": "no-store" });
+    }
+    registrarRate(rateKey, 10 * 60e3);
+
+    const ua = String(req.headers["user-agent"] || "").trim();
+    if (!ua || BOT_MENU_RE.test(ua)) {
+      return sendJson(res, 200, { ok: true, ignorado: true }, { "Cache-Control": "no-store" });
+    }
+
+    const body = await readJsonBody(req, 4096);
+    const tipo = String(body.tipo || "").trim();
+    if (tipo !== "visita" && tipo !== "pedido_wa") {
+      return sendJson(res, 400, { ok: false, message: "Tipo inválido." }, { "Cache-Control": "no-store" });
+    }
+    const sidRaw = String(body.sid || "").trim();
+    const sid = /^[A-Za-z0-9_-]{6,40}$/.test(sidRaw) ? sidRaw : "";
+    const visitanteHash = crypto
+      .createHash("sha256")
+      .update(JWT_SECRET + "|" + (sid ? "s:" + sid : "i:" + ip + "|" + ua.slice(0, 80)))
+      .digest("hex")
+      .slice(0, 16);
+
+    const dedupKey = tipo + "|" + visitanteHash;
+    const ventanaMs = tipo === "visita" ? 30 * 60e3 : 60e3;
+    const ahoraMs = Date.now();
+    const prevMs = menuVisitasDedup.get(dedupKey) || 0;
+    if (ahoraMs - prevMs < ventanaMs) {
+      return sendJson(res, 200, { ok: true, dedup: true }, { "Cache-Control": "no-store" });
+    }
+    menuVisitasDedup.set(dedupKey, ahoraMs);
+
+    const dispositivo = /android|iphone|ipad|ipod|mobile/i.test(ua)
+      ? "movil"
+      : /windows|macintosh|linux|cros/i.test(ua)
+        ? "pc"
+        : "otro";
+    const { fecha, hora } = ahoraCaracasPartes();
+
+    await asegurarTablaMenuVisitas();
+    await pool.query(
+      "insert into public.menu_visitas (fecha, hora, tipo, visitante_hash, dispositivo) values ($1::date, $2, $3, $4, $5)",
+      [fecha, hora, tipo, visitanteHash, dispositivo]
+    );
+    return sendJson(res, 200, { ok: true }, { "Cache-Control": "no-store" });
+  }
+
+  if (url.pathname === "/api/menu/visitas" && req.method === "GET") {
+    const user = extraerBearer(req);
+    if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
+    const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+    if (rol !== "admin" && rol !== "encargado") {
+      return sendJson(res, 403, { message: "Solo Administración o Encargado puede ver visitas del menú." });
+    }
+
+    const hoyFecha = fechaCaracasHoy();
+    const hastaRaw = String(url.searchParams.get("hasta") || "").trim();
+    const hasta = /^\d{4}-\d{2}-\d{2}$/.test(hastaRaw) ? hastaRaw : hoyFecha;
+    const hastaMs = Date.parse(hasta + "T12:00:00Z");
+    const desdeDefecto = new Date(hastaMs - 6 * 864e5).toISOString().slice(0, 10);
+    const desdeRaw = String(url.searchParams.get("desde") || "").trim();
+    let desde = /^\d{4}-\d{2}-\d{2}$/.test(desdeRaw) ? desdeRaw : desdeDefecto;
+    if (desde > hasta) desde = hasta;
+    const minDesde = new Date(hastaMs - 89 * 864e5).toISOString().slice(0, 10);
+    if (desde < minDesde) desde = minDesde;
+
+    await asegurarTablaMenuVisitas();
+    const [resQ, diaQ, horaQ, hoyQ] = await Promise.all([
+      pool.query(
+        `select
+           count(*) filter (where tipo = 'visita')::int as visitas,
+           count(distinct visitante_hash) filter (where tipo = 'visita')::int as unicos,
+           count(*) filter (where tipo = 'pedido_wa')::int as pedidos_wa,
+           count(distinct visitante_hash) filter (where tipo = 'pedido_wa')::int as unicos_pedido,
+           count(distinct visitante_hash) filter (where tipo = 'visita' and dispositivo = 'movil')::int as movil,
+           count(distinct visitante_hash) filter (where tipo = 'visita' and dispositivo = 'pc')::int as pc,
+           count(distinct visitante_hash) filter (where tipo = 'visita' and dispositivo = 'otro')::int as otro
+         from public.menu_visitas
+         where fecha between $1::date and $2::date`,
+        [desde, hasta]
+      ),
+      pool.query(
+        `select
+           to_char(fecha, 'YYYY-MM-DD') as fecha,
+           count(*) filter (where tipo = 'visita')::int as visitas,
+           count(distinct visitante_hash) filter (where tipo = 'visita')::int as unicos,
+           count(*) filter (where tipo = 'pedido_wa')::int as pedidos_wa
+         from public.menu_visitas
+         where fecha between $1::date and $2::date
+         group by fecha
+         order by fecha asc`,
+        [desde, hasta]
+      ),
+      pool.query(
+        `select
+           hora::int as hora,
+           count(*) filter (where tipo = 'visita')::int as visitas,
+           count(*) filter (where tipo = 'pedido_wa')::int as pedidos_wa
+         from public.menu_visitas
+         where fecha between $1::date and $2::date
+         group by hora
+         order by hora asc`,
+        [desde, hasta]
+      ),
+      pool.query(
+        `select
+           count(*) filter (where tipo = 'visita')::int as visitas,
+           count(distinct visitante_hash) filter (where tipo = 'visita')::int as unicos,
+           count(*) filter (where tipo = 'pedido_wa')::int as pedidos_wa
+         from public.menu_visitas
+         where fecha = $1::date`,
+        [hoyFecha]
+      ),
+    ]);
+
+    return sendJson(res, 200, {
+      ok: true,
+      desde,
+      hasta,
+      hoy: hoyQ.rows[0] || { visitas: 0, unicos: 0, pedidos_wa: 0 },
+      resumen: resQ.rows[0] || { visitas: 0, unicos: 0, pedidos_wa: 0, unicos_pedido: 0, movil: 0, pc: 0, otro: 0 },
+      porDia: diaQ.rows,
+      porHora: horaQ.rows,
+    }, { "Cache-Control": "no-store" });
+  }
+
+  return false;
+}
+
 async function manejarEstadoCaja(req, res, url) {
   if (req.method !== "GET" || url.pathname !== "/api/caja/estado") return false;
   const user = extraerBearer(req);
@@ -1121,6 +1281,7 @@ const server = http.createServer(async (req, res) => {
     if (await moduloWa.manejarWa(req, res, url)) return;
     if (await moduloBancoAuto.manejarBancoAuto(req, res, url)) return;
     if (await manejarEstadoCaja(req, res, url)) return;
+    if (await manejarMenuVisitas(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
     if (await manejarStorage(req, res, url)) return;
     if (url.pathname === "/caja/pal-antojo-ios.mobileconfig" && (req.method === "GET" || req.method === "HEAD")) {
@@ -2135,6 +2296,10 @@ async function arrancar() {
       if (activos.length) rateBuckets.set(k, activos);
       else rateBuckets.delete(k);
     }
+    for (const [k, ts] of menuVisitasDedup.entries()) {
+      if (ahora - ts >= 60 * 60e3) menuVisitasDedup.delete(k);
+    }
+    try { await pool.query("delete from public.menu_visitas where creado < now() - interval '180 days'"); } catch (_) {}
   }, 15 * 60000);
 
   server.listen(PORT, () => console.log(`Pa'l Antojo escuchando en puerto ${PORT}`));
@@ -2629,4 +2794,4 @@ function migrarQuesillo16UsdV151(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, manejarMenuVisitas, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151 };
