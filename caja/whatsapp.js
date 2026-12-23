@@ -7,7 +7,35 @@
   const WA_LOCAL = { lat: 10.0148284, lng: -68.1568891 };
   const WA_DELIV = { base: 1, kmBase: 3, porKm: 0.25, kmMax: 10, calles: 1.3 };
 
+  const WA_MENU_URL = "https://palantojo.piramide.com.ve";
+  function waPrimerNombre(c) {
+    const raw = String((c && c.nombre) || "").trim();
+    if (!raw || /^\+?\d[\d\s\-()]+$/.test(raw)) return "";
+    const first = raw.split(/\s+/)[0].replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ'-]/g, "");
+    if (first.length < 2) return "";
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  }
+
   const WA_COMANDOS = [
+    {
+      cmd: "/hola",
+      aliases: ["/saludo", "/bienvenida", "/buenas"],
+      tipo: "texto",
+      etiqueta: "Saludar + Menú",
+      desc: "Saluda con el nombre del cliente y envía el enlace corto del menú",
+      texto: activo => {
+        const nm = waPrimerNombre(activo);
+        return `¡Hola${nm ? ` ${nm}` : ""}! Bienvenido a Pa'l Antojo 🥟\nPide rápido desde nuestro menú:\n${WA_MENU_URL}\n\nDime si necesitas ayuda.`;
+      },
+    },
+    {
+      cmd: "/menu",
+      aliases: ["/enlace", "/carta", "/link"],
+      tipo: "texto",
+      etiqueta: "Enlace del menú",
+      desc: "Envía el enlace corto para pedir directo",
+      texto: `Menú para pedir directo 👇\n${WA_MENU_URL}`,
+    },
     {
       cmd: "/venezuela",
       aliases: ["/bdv", "/0102", "/vzla"],
@@ -30,7 +58,15 @@
       tipo: "texto",
       etiqueta: "Pago verificado",
       desc: "Confirma el pago y avisa que pasó a preparación",
-      texto: "¡Recibido! Ya verificamos tu pago y tu pedido pasó a preparación. 🥟",
+      texto: "¡Pago verificado! Tu pedido ya pasó a preparación. 🥟",
+    },
+    {
+      cmd: "/listo",
+      aliases: ["/retiro"],
+      tipo: "texto",
+      etiqueta: "Pedido listo",
+      desc: "Avisa que el pedido está listo para retirar o salir",
+      texto: "¡Tu pedido ya está listo! 🥟 Puedes pasar a retirarlo o en breve sale con el delivery.",
     },
     {
       cmd: "/camino",
@@ -38,7 +74,7 @@
       tipo: "texto",
       etiqueta: "Va en camino",
       desc: "Avisa que el pedido salió con el repartidor",
-      texto: "¡Tu pedido ya salió del local con el repartidor! En minutos llega. 🛵",
+      texto: "¡Tu pedido va en camino con el repartidor! 🛵",
     },
     {
       cmd: "/ubicacion",
@@ -46,15 +82,23 @@
       tipo: "texto",
       etiqueta: "Pedir ubicación",
       desc: "Solicita la ubicación actual o punto de referencia",
-      texto: "¿Nos compartes tu ubicación actual de WhatsApp o punto de referencia para el delivery? 📍",
+      texto: "Por favor envíanos tu ubicación actual de WhatsApp o punto de referencia. 📍",
     },
     {
-      cmd: "/menu",
-      aliases: ["/enlace", "/carta"],
+      cmd: "/horario",
+      aliases: ["/hora", "/abierto"],
       tipo: "texto",
-      etiqueta: "Enlace del menú",
-      desc: "Envía el enlace para pedir directo",
-      texto: "Aquí tienes nuestro menú para pedir directo: https://palantojo.piramide.com.ve 🥟",
+      etiqueta: "Horario de atención",
+      desc: "Envía los horarios de día y noche más el enlace del menú",
+      texto: `Horario Pa'l Antojo 🥟\n• Día (Empanadas): todos los días, 6:00 am – 3:00 pm\n• Noche (Hamburguesas): jue a dom, 3:00 pm – 12:00 am\nMenú: ${WA_MENU_URL}`,
+    },
+    {
+      cmd: "/espera",
+      aliases: ["/momento", "/ya"],
+      tipo: "texto",
+      etiqueta: "Un momento",
+      desc: "Avisa rápido que ya lo vas a atender",
+      texto: "¡Un momento por favor! Ya te atendemos.",
     },
   ];
 
@@ -90,7 +134,9 @@
   let waCmdIdx = 0;
   let waCmdForzado = false;
   let waPushActivo = false;
-  let waPushAvisoOculto = false;
+  let waPushAvisoOculto = (() => {
+    try { return localStorage.getItem("pa.wa.pushOff") === "1"; } catch (_) { return false; }
+  })();
   let waBannerTimer = 0;
 
   const waActivo = () => typeof ES_LOCAL !== "undefined" && !!ES_LOCAL;
@@ -124,6 +170,32 @@
     const hoy = ahoraCaracas().fecha;
     const fecha = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(f);
     if (fecha === hoy) return f.toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "numeric", minute: "2-digit" }).toLowerCase();
+    return f.toLocaleDateString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short" });
+  }
+
+  function waHoraCorta(iso) {
+    if (!iso) return "";
+    const f = new Date(iso);
+    if (isNaN(f)) return "";
+    return f.toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "numeric", minute: "2-digit" }).toLowerCase();
+  }
+
+  function waFechaClave(iso) {
+    if (!iso) return "";
+    const f = new Date(iso);
+    if (isNaN(f)) return "";
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(f);
+  }
+
+  function waFechaEtiqueta(iso) {
+    const fk = waFechaClave(iso);
+    if (!fk) return "";
+    const hoy = ahoraCaracas().fecha;
+    if (fk === hoy) return "Hoy";
+    const ayerF = new Date(Date.now() - 86400000);
+    const ayer = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(ayerF);
+    if (fk === ayer) return "Ayer";
+    const f = new Date(iso);
     return f.toLocaleDateString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short" });
   }
 
@@ -648,7 +720,9 @@
     if (cmd.tipo === "banco") {
       waEnviarPagoBanco(cmd.banco);
     } else {
-      waEnviar(cmd.texto);
+      const activo = waChats.find(x => x.jid === waActivoJid) || null;
+      const body = typeof cmd.texto === "function" ? cmd.texto(activo) : cmd.texto;
+      waEnviar(body);
     }
   }
 
@@ -732,9 +806,12 @@
     document.querySelectorAll("[data-wa='enviarBanco']").forEach(btn => {
       const bid = btn.dataset.banco;
       btn.disabled = waEnviando;
-      btn.textContent = waEnviandoPago === bid
+      btn.innerHTML = waEnviandoPago === bid
         ? "Enviando QR…"
-        : (bid === "venezuela" ? "🏦 Venezuela + QR" : "🏦 Bancamiga + QR");
+        : `${waIco("banco")}<span>${bid === "venezuela" ? "Venezuela" : "Bancamiga"}</span>`;
+    });
+    document.querySelectorAll("[data-wa='rapidoEnv']").forEach(btn => {
+      btn.disabled = waEnviando;
     });
     const sendBtn = $("#waBtnEnviar");
     if (sendBtn) sendBtn.disabled = waEnviando;
@@ -1057,19 +1134,27 @@
     return `<span class="waAv">${esc(ini)}${fp ? `<img data-wa-img="${esc(fp)}" src="${esc(src)}"${src ? "" : " hidden"} alt="" onerror="this.hidden=true">` : ""}</span>`;
   }
 
+  function waEsPorCobrarChat(c) {
+    const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
+    if (p && !waEsCancelado(p)) return false;
+    const est = waMsgs.has(c.jid) ? waEstadoPedidoChat(c.jid, waMsgs.get(c.jid)) : null;
+    if (est && (est.estado === "en_caja" || est.estado === "cancelado")) return false;
+    if (p && waEsCancelado(p) && !est) return false;
+    return !!est || /ID de venta/i.test(c.ultimo_mensaje || "");
+  }
+
+  function waConteosFiltros() {
+    return {
+      noleidos: waChats.filter(c => +c.no_leidos > 0).length,
+      porcobrar: waChats.filter(waEsPorCobrarChat).length,
+    };
+  }
+
   function waListaFiltrada() {
     const q = norm(waBuscar);
     return waChats.filter(c => {
       if (waFiltro === "noleidos" && !(+c.no_leidos > 0)) return false;
-      if (waFiltro === "porcobrar") {
-        const p = c.ultimo_pedido_id ? pedidos[c.ultimo_pedido_id] : null;
-        if (p && !waEsCancelado(p)) return false;
-        const est = waMsgs.has(c.jid) ? waEstadoPedidoChat(c.jid, waMsgs.get(c.jid)) : null;
-        if (est && (est.estado === "en_caja" || est.estado === "cancelado")) return false;
-        if (p && waEsCancelado(p) && !est) return false;
-        const tienePed = !!est || /ID de venta/i.test(c.ultimo_mensaje || "");
-        if (!tienePed) return false;
-      }
+      if (waFiltro === "porcobrar" && !waEsPorCobrarChat(c)) return false;
       if (waFiltro === "pedidos" && !c.ultimo_pedido_id && !/ID de venta/i.test(c.ultimo_mensaje || "")) return false;
       if (!q) return true;
       return norm(`${c.nombre} ${c.telefono} ${waTelCorto(c.telefono)} ${c.ultimo_mensaje} ${c.ultimo_pedido_id || ""}`).includes(q);
@@ -1191,7 +1276,13 @@
     if (!msgs.length) return `<p class="note" style="text-align:center;margin-top:24px">Sin mensajes todavía en este chat.</p>`;
     const estChat = waEstadoPedidoChat(waActivoJid, msgs);
     const hayPendiente = !!(estChat && estChat.estado !== "en_caja" && estChat.estado !== "cancelado");
+    let ultFecha = "";
     return msgs.map(m => {
+      const fClave = waFechaClave(m.creado);
+      const sepHTML = fClave && fClave !== ultFecha
+        ? `<div class="waDateSep"><span>${esc(waFechaEtiqueta(m.creado))}</span></div>`
+        : "";
+      if (fClave) ultFecha = fClave;
       const esPed = m.direccion === "in" && /ID de venta:\s*\S+/i.test(m.texto || "");
       const parsed = esPed ? leerPedido(m.texto) : null;
       const mUrl = m.media_path ? waMediaCache.get(m.media_path) : "";
@@ -1200,11 +1291,11 @@
       if (m.tipo === "image" && m.media_path) {
         const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
         const waitEl = src ? "" : mUrl === "err"
-          ? `<button class="btn ghost" data-wa-wait="${esc(m.media_path)}" data-wa="reintentarImg" data-img="${esc(m.media_path)}">⚠️ No cargó · Toca para reintentar</button>`
-          : `<span class="note" data-wa-wait="${esc(m.media_path)}">⏳ Cargando imagen…</span>`;
+          ? `<button class="btn ghost" data-wa-wait="${esc(m.media_path)}" data-wa="reintentarImg" data-img="${esc(m.media_path)}">No cargó · Reintentar</button>`
+          : `<span class="note" data-wa-wait="${esc(m.media_path)}">Cargando imagen…</span>`;
         const btnTxt = hayPendiente
-          ? (estChat.estado === "cobrar_entrega" ? "📎 Usar como capture (Pago móvil)" : "✅ Validar pago con este capture")
-          : "📎 Usar como capture";
+          ? (estChat.estado === "cobrar_entrega" ? "Usar como capture (Pago móvil)" : "Validar pago con este capture")
+          : "Usar como capture";
         mediaHTML = `<div class="waImgWrap">${waitEl}<img data-wa-img="${esc(m.media_path)}" src="${esc(src)}" alt="Imagen"${src ? "" : " hidden"} data-wa="zoom" data-dir="${esc(m.direccion)}" data-img="${esc(m.media_path)}">${m.direccion === "in" ? `<button class="waUseBtn" data-wa="usarCap" data-img="${esc(m.media_path)}">${btnTxt}</button>` : ""}</div>`;
       } else if (m.tipo === "audio" && m.media_path) {
         const src = mUrl && mUrl !== "loading" && mUrl !== "err" ? mUrl : "";
@@ -1215,11 +1306,11 @@
         const { lat, lng } = m.ubicacion;
         const km = waKmLocal(lat, lng), env = waDeliveryDeKm(km);
         const maps = `https://maps.google.com/?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
-        locHTML = `<div class="waLoc"><a href="${esc(maps)}" target="_blank" rel="noopener">📍 Ver ubicación en mapa ↗</a>${km != null ? `<small>A ~${km.toFixed(1).replace(".", ",")} km · envío sugerido ${fmt(env)}</small>` : ""}</div>`;
+        locHTML = `<div class="waLoc"><a href="${esc(maps)}" target="_blank" rel="noopener">Ver ubicación en mapa ↗</a>${km != null ? `<small>A ~${km.toFixed(1).replace(".", ",")} km · envío sugerido ${fmt(env)}</small>` : ""}</div>`;
       }
       const ack = m.direccion === "out" ? `<i class="waAck${m.estado === "read" ? " leido" : ""}">${m.estado === "delivered" || m.estado === "read" ? "✓✓" : "✓"}</i>` : "";
       const delMsgBtn = typeof esAdmin === "function" && esAdmin() && m.id
-        ? `<button type="button" class="waDelMsgBtn" data-wa="borrarMsg" data-mid="${m.id}" data-dir="${esc(m.direccion)}" title="${m.direccion === "out" ? "Borrar para todos en WhatsApp" : "Borrar mensaje de Caja"}" aria-label="Borrar mensaje">🗑️</button>`
+        ? `<button type="button" class="waDelMsgBtn" data-wa="borrarMsg" data-mid="${m.id}" data-dir="${esc(m.direccion)}" title="${m.direccion === "out" ? "Borrar para todos en WhatsApp" : "Borrar mensaje de Caja"}" aria-label="Borrar mensaje">${waIco("basura")}</button>`
         : "";
       const pedCard = parsed && parsed.items.length ? waPedCardHTML(m, parsed, estChat) : "";
       let refBtn = "";
@@ -1227,22 +1318,22 @@
         if (window.PA_RECIBIR?.extraerDatosPagoTexto) {
           const dRef = PA_RECIBIR.extraerDatosPagoTexto(m.texto);
           if (dRef && dRef.ref) {
-            refBtn = `<button class="waUseBtn ok" data-wa="usarRef" data-mid="${m.id}">✅ Confirmar pago con Ref. ${esc(dRef.ref)}${dRef.montoBs ? ` (${fbs(dRef.montoBs)})` : ""}</button>`;
+            refBtn = `<button class="waUseBtn ok" data-wa="usarRef" data-mid="${m.id}">Confirmar pago · Ref. ${esc(dRef.ref)}${dRef.montoBs ? ` (${fbs(dRef.montoBs)})` : ""}</button>`;
           }
         }
         if (!refBtn) {
           const dEf = waDetectarEfectivoTexto(m.texto);
           if (dEf) {
-            refBtn = `<button class="waUseBtn" data-wa="usarEfectivo" data-mid="${estChat.orderMsg ? estChat.orderMsg.id : m.id}" data-forma="${esc(dEf.forma)}">💵 Cargar pedido en ${esc(dEf.etiqueta)}</button>`;
+            refBtn = `<button class="waUseBtn" data-wa="usarEfectivo" data-mid="${estChat.orderMsg ? estChat.orderMsg.id : m.id}" data-forma="${esc(dEf.forma)}">Cargar pedido en ${esc(dEf.etiqueta)}</button>`;
           }
         }
       }
-      return `<div class="waRow ${m.direccion}">
+      return `${sepHTML}<div class="waRow ${m.direccion}">
         <div class="waBubble">
           ${mediaHTML}${locHTML}
           ${m.texto ? `<div class="waMsgTxt">${esc(m.texto)}</div>` : ""}
           ${pedCard}${refBtn}
-          <div class="waMeta">${delMsgBtn}${esc(waHora(m.creado))}${ack}</div>
+          <div class="waMeta">${delMsgBtn}<span>${esc(waHoraCorta(m.creado))}</span>${ack}</div>
         </div>
       </div>`;
     }).join("");
@@ -1257,24 +1348,24 @@
     const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
     return `
       <div class="waChatWho">
-        ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">←</button>` : ""}
+        ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">‹</button>` : ""}
         ${waAvatarHTML(activo)}
         <div class="waWhoTxt"><b>${esc(nom)}</b><small><a href="tel:${esc(tel)}">${esc(tel)}</a>${pedActivo ? ` · #${esc(pedActivo.id)} (${esc(pedActivo.estado)})` : pedCancelado ? ` · #${esc(pedCancelado.id)} (cancelado)` : ""}</small></div>
       </div>
       <div class="waChatBtns">
         ${pedActivo ? `<button class="btn ghost waPillBtn" data-wa="verPed" data-id="${esc(pedActivo.id)}">Ver</button>` : ""}
         <button class="btn brand waPillBtn" data-wa="armarPed">+ Pedido</button>
-        ${typeof esAdmin === "function" && esAdmin() ? `<button class="btn ghost waPillBtn waDelBtn" data-wa="borrarChat" data-jid="${esc(activo.jid)}" title="Borrar chat (solo Administración)" aria-label="Borrar chat">🗑️</button>` : ""}
+        ${typeof esAdmin === "function" && esAdmin() ? `<button type="button" class="waDelBtn" data-wa="borrarChat" data-jid="${esc(activo.jid)}" title="Borrar chat (solo Administración)" aria-label="Borrar chat">${waIco("basura")}</button>` : ""}
       </div>`;
   }
 
   function waChatPaneHTML(activo) {
     if (!activo) {
-      return `<div><h3>WhatsApp Web · Pa'l Antojo</h3><p class="note">Selecciona un chat a la izquierda para responder directo, enviar Pago Móvil con QR o cargar pedidos en 1 toque.</p></div>`;
+      return `<div class="waEmptyCard"><div class="waEmptyIco">${waIco("chat")}</div><h3>WhatsApp · Pa'l Antojo</h3><p class="note">Elige un chat para responder en 1 toque, enviar el menú, datos de Pago Móvil con QR o pasar pedidos a Caja.</p></div>`;
     }
-    const nom = activo.nombre || waTelCorto(activo.telefono);
     const msgs = waMsgs.has(activo.jid) ? (waMsgs.get(activo.jid) || []) : null;
     const draft = waDrafts.get(activo.jid) || "";
+    const dis = waEnviando ? " disabled" : "";
     return `
       <header class="waChatHdr" id="waChatHdr">${waChatHeaderHTML(activo)}</header>
       <div class="waMsgsWrap">
@@ -1284,16 +1375,19 @@
       <footer class="waCompose">
         <div class="waCmdMenu" id="waCmdMenu" hidden></div>
         <div class="waRapidos">
-          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="venezuela"${waEnviando ? " disabled" : ""}>${waEnviandoPago === "venezuela" ? "Enviando QR…" : "🏦 Venezuela + QR"}</button>
-          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="bancamiga"${waEnviando ? " disabled" : ""}>${waEnviandoPago === "bancamiga" ? "Enviando QR…" : "🏦 Bancamiga + QR"}</button>
-          <button type="button" data-wa="abrirCmds">⚡ Comandos (/)</button>
-          <button type="button" data-wa="rapidoCmd" data-cmd="/verificado">✓ Pago verificado</button>
-          <button type="button" data-wa="rapidoCmd" data-cmd="/camino">🛵 Va en camino</button>
-          <button type="button" data-wa="rapidoCmd" data-cmd="/ubicacion">📍 Pedir ubicación</button>
+          <button type="button" class="waRapSaludo" data-wa="rapidoEnv" data-cmd="/hola"${dis}>${waIco("saludo")}<span>Saludar + Menú</span></button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/menu"${dis}>${waIco("enlace")}<span>Menú</span></button>
+          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="venezuela"${dis}>${waEnviandoPago === "venezuela" ? "Enviando QR…" : `${waIco("banco")}<span>Venezuela</span>`}</button>
+          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="bancamiga"${dis}>${waEnviandoPago === "bancamiga" ? "Enviando QR…" : `${waIco("banco")}<span>Bancamiga</span>`}</button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/verificado"${dis}>${waIco("check")}<span>Pago OK</span></button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/listo"${dis}>${waIco("cocina")}<span>Listo</span></button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/camino"${dis}>${waIco("delivery")}<span>En camino</span></button>
+          <button type="button" data-wa="rapidoEnv" data-cmd="/ubicacion"${dis}>${waIco("pin")}<span>Ubicación</span></button>
+          <button type="button" class="waRapMas" data-wa="abrirCmds">${waIco("rayo")}<span>Más (/)</span></button>
         </div>
         <div class="waInputRow">
-          <textarea id="waTxt" rows="1" placeholder="Escribe un mensaje o /venezuela, /bancamiga…">${esc(draft)}</textarea>
-          <button class="btn brand waSendBtn" data-wa="enviar" id="waBtnEnviar" aria-label="Enviar"${waEnviando ? " disabled" : ""}>➤</button>
+          <textarea id="waTxt" rows="1" placeholder="Escribe un mensaje o /hola, /menu, /bdv…">${esc(draft)}</textarea>
+          <button type="button" class="btn brand waSendBtn" data-wa="enviar" id="waBtnEnviar" aria-label="Enviar"${dis}>${waIco("enviar")}</button>
         </div>
       </footer>`;
   }
@@ -1301,8 +1395,17 @@
   function waActualizarLista() {
     const slotEstado = $("#waEstadoSlot");
     if (slotEstado) slotEstado.innerHTML = waEstadoChip();
+    const cnt = waConteosFiltros();
+    const lbls = {
+      todos: "Todos",
+      noleidos: cnt.noleidos ? `Sin leer (${cnt.noleidos})` : "Sin leer",
+      porcobrar: cnt.porcobrar ? `Por cobrar (${cnt.porcobrar})` : "Por cobrar",
+      pedidos: "Con pedido",
+    };
     document.querySelectorAll("[data-wa='filtro']").forEach(btn => {
-      btn.setAttribute("aria-pressed", btn.dataset.k === waFiltro ? "true" : "false");
+      const k = btn.dataset.k;
+      btn.setAttribute("aria-pressed", k === waFiltro ? "true" : "false");
+      if (lbls[k]) btn.textContent = lbls[k];
     });
     const scroll = $("#waChatsScroll");
     if (!scroll) return;
@@ -1383,6 +1486,13 @@
 
     const activo = waChats.find(c => c.jid === waActivoJid) || null;
     const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
+    const cnt = waConteosFiltros();
+    const fLbls = [
+      ["todos", "Todos"],
+      ["noleidos", cnt.noleidos ? `Sin leer (${cnt.noleidos})` : "Sin leer"],
+      ["porcobrar", cnt.porcobrar ? `Por cobrar (${cnt.porcobrar})` : "Por cobrar"],
+      ["pedidos", "Con pedido"],
+    ];
 
     const listaHTML = `
       <aside class="waLista${mov && activo ? " oculta" : ""}" id="waLista">
@@ -1390,16 +1500,20 @@
           <div class="waTopTit">
             <div style="display:flex;align-items:center;gap:8px"><b>WhatsApp</b><span id="waEstadoSlot">${waEstadoChip()}</span></div>
             <div style="display:flex;align-items:center;gap:6px">
-              <button class="btn ghost waIcoBtn" data-wa="refrescar" title="Actualizar chats" aria-label="Actualizar chats">↻</button>
-              <button class="btn ghost waPillBtn" data-wa="modo" data-k="manual" title="Pegar pedido manual">Manual</button>
+              <button type="button" class="btn ghost waIcoBtn" data-wa="refrescar" title="Actualizar chats" aria-label="Actualizar chats">${waIco("recargar")}</button>
+              <button type="button" class="btn ghost waPillBtn" data-wa="modo" data-k="manual" title="Pegar pedido manual">Manual</button>
             </div>
           </div>
-          ${!tasaHoy() ? `<div class="waWarnStrip">⚠️ Falta la tasa del día arriba para revisar Bs.</div>` : ""}
-          ${typeof Notification !== "undefined" && !waPushActivo && !waPushAvisoOculto && Notification.permission !== "denied" ? `<div class="waPushStrip" id="waPushStrip"><span>🔔 Activa avisos para enterarte al instante cuando escriban</span><div style="display:flex;gap:4px;align-items:center"><button type="button" class="btn brand waPillBtn" data-wa="activarPush">Activar</button><button type="button" class="x" data-wa="ocultarPushAviso" aria-label="Ocultar">×</button></div></div>` : ""}
-          <input type="search" id="waBuscar" value="${esc(waBuscar)}" placeholder="🔍 Buscar cliente o teléfono…">
+          ${!tasaHoy() ? `<div class="waWarnStrip">Falta la tasa del día arriba para revisar Bs.</div>` : ""}
+          ${typeof Notification !== "undefined" && !waPushActivo && !waPushAvisoOculto && Notification.permission !== "denied" ? `<div class="waPushStrip" id="waPushStrip"><span>Activa avisos para enterarte al instante cuando escriban</span><div style="display:flex;gap:4px;align-items:center"><button type="button" class="btn brand waPillBtn" data-wa="activarPush">Activar</button><button type="button" class="x" data-wa="ocultarPushAviso" aria-label="Ocultar">×</button></div></div>` : ""}
+          <div class="waBuscarWrap">
+            <span class="waBuscarIco">${waIco("lupa")}</span>
+            <input type="search" id="waBuscar" value="${esc(waBuscar)}" placeholder="Buscar cliente o teléfono…" autocomplete="off">
+            <button type="button" class="waBuscarClr" id="waBuscarClr" data-wa="limpiarBuscar" aria-label="Limpiar búsqueda"${waBuscar ? "" : " hidden"}>×</button>
+          </div>
           <div class="waFiltros">
-            ${[["todos", "Todos"], ["noleidos", "Sin leer"], ["porcobrar", "Por cobrar"], ["pedidos", "Con pedido"]].map(([k, l]) =>
-              `<button data-wa="filtro" data-k="${k}" aria-pressed="${waFiltro === k}">${l}</button>`).join("")}
+            ${fLbls.map(([k, l]) =>
+              `<button type="button" data-wa="filtro" data-k="${k}" aria-pressed="${waFiltro === k}">${l}</button>`).join("")}
           </div>
         </div>
         <div class="waChatsScroll" id="waChatsScroll">${waListaItemsHTML()}</div>
@@ -1526,7 +1640,21 @@
 
     if (a === "modo") { waModoManual = b.dataset.k === "manual"; pintar(); return; }
     if (a === "activarPush") { await waActivarPush(false); return; }
-    if (a === "ocultarPushAviso") { waPushAvisoOculto = true; const s = $("#waPushStrip"); if (s) s.hidden = true; return; }
+    if (a === "ocultarPushAviso") {
+      waPushAvisoOculto = true;
+      try { localStorage.setItem("pa.wa.pushOff", "1"); } catch (_) {}
+      const s = $("#waPushStrip"); if (s) s.hidden = true;
+      return;
+    }
+    if (a === "limpiarBuscar") {
+      waBuscar = "";
+      const inp = $("#waBuscar");
+      if (inp) { inp.value = ""; inp.focus(); }
+      const clr = $("#waBuscarClr");
+      if (clr) clr.hidden = true;
+      waActualizarLista();
+      return;
+    }
     if (a === "abrirBanner") { waAbrirChatDesdeAviso($("#waMsgBanner")?.dataset.jid || ""); return; }
     if (a === "cerrarBanner") { const bn = $("#waMsgBanner"); if (bn) bn.hidden = true; return; }
     if (a === "refrescar") { waCargarChats(false); if (waActivoJid) waSeleccionarChat(waActivoJid, false); return; }
@@ -1578,12 +1706,19 @@
       if (cmd) waEjecutarComando(cmd);
       return;
     }
+    if (a === "rapidoEnv") {
+      const cmd = waBuscarComandoExacto(b.dataset.cmd);
+      if (cmd) waEjecutarComando(cmd);
+      return;
+    }
     if (a === "rapidoCmd") {
       const cmd = waBuscarComandoExacto(b.dataset.cmd);
       if (cmd && cmd.texto) {
+        const activo = waChats.find(x => x.jid === waActivoJid) || null;
+        const body = typeof cmd.texto === "function" ? cmd.texto(activo) : cmd.texto;
         const t = $("#waTxt");
         if (t) {
-          t.value = cmd.texto;
+          t.value = body;
           if (waActivoJid) waDrafts.set(waActivoJid, t.value);
           t.focus();
           waCmdForzado = false;
@@ -1697,12 +1832,12 @@
       if (b.dataset.armado !== "1") {
         b.dataset.armado = "1";
         b.classList.add("confirmar");
-        b.textContent = "Confirmar";
+        b.textContent = "¿Borrar chat?";
         setTimeout(() => {
           if (!b.isConnected || b.dataset.armado !== "1") return;
           delete b.dataset.armado;
           b.classList.remove("confirmar");
-          b.textContent = "🗑️";
+          b.innerHTML = waIco("basura");
         }, 4000);
         return;
       }
@@ -1716,7 +1851,7 @@
         if (b.isConnected) {
           b.disabled = false;
           b.classList.remove("confirmar");
-          b.textContent = "🗑️";
+          b.innerHTML = waIco("basura");
         }
         toast(err.message);
       }
@@ -1738,7 +1873,7 @@
           if (!b.isConnected || b.dataset.armado !== "1") return;
           delete b.dataset.armado;
           b.classList.remove("confirmar");
-          b.textContent = "🗑️";
+          b.innerHTML = waIco("basura");
         }, 4000);
         return;
       }
@@ -1756,7 +1891,7 @@
         if (b.isConnected) {
           b.disabled = false;
           b.classList.remove("confirmar");
-          b.textContent = "🗑️";
+          b.innerHTML = waIco("basura");
         }
         toast(err.message);
       }
@@ -1802,6 +1937,8 @@
   document.addEventListener("input", e => {
     if (e.target.id === "waBuscar") {
       waBuscar = e.target.value;
+      const clr = $("#waBuscarClr");
+      if (clr) clr.hidden = !waBuscar;
       waActualizarLista();
       return;
     }
@@ -1951,83 +2088,105 @@
     .waBorradorBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:12px; background:var(--warnbg); border:1.5px solid #F2B705; font-size:.86rem; flex:none; }
     .waBorradorActs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
     .waBarDescartar.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border-color:var(--bad) !important; font-weight:800; }
-    .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f0f2f5; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e2ded3; --wa-fg:#111b21; --wa-muted:#54656f; --wa-sel:#f0f2f5;
-      display:grid; grid-template-columns:minmax(270px,340px) minmax(0,1fr); flex:1; height:100%; min-height:0; min-width:0; max-width:100%;
-      border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); }
-    @media (prefers-color-scheme:dark) { .waWrap { --wa-bg:#0b141a; --wa-panel:#111b21; --wa-hdr:#202c33; --wa-in:#202c33; --wa-out:#005c4b; --wa-line:#2a3942; --wa-fg:#e9edef; --wa-muted:#8696a0; --wa-sel:#2a3942; } }
-    @media (max-width:899px) { .waWrap { grid-template-columns:minmax(0,1fr); border:0; border-radius:0; } .waWrap .oculta { display:none !important; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
+    .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f6f7f9; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e6e2d8; --wa-fg:#111b21; --wa-muted:#5c6b75; --wa-sel:#eef4f2;
+      display:grid; grid-template-columns:minmax(280px,348px) minmax(0,1fr); flex:1; height:100%; min-height:0; min-width:0; max-width:100%;
+      border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); box-shadow:0 8px 28px -14px rgba(0,0,0,.22); }
+    @media (prefers-color-scheme:dark) { .waWrap { --wa-bg:#0d1419; --wa-panel:#141d24; --wa-hdr:#1d2830; --wa-in:#1f2c34; --wa-out:#0c5243; --wa-line:#283640; --wa-fg:#ecf0f2; --wa-muted:#8fa0ab; --wa-sel:#1f3038; } }
+    @media (max-width:899px) { .waWrap { grid-template-columns:minmax(0,1fr); border:0; border-radius:0; box-shadow:none; } .waWrap .oculta { display:none !important; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
     .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; }
-    .waTopBar { padding:10px 12px; background:var(--wa-hdr); display:grid; gap:8px; border-bottom:1px solid var(--wa-line); flex:none; }
+    .waTopBar { padding:11px 12px 10px; background:var(--wa-hdr); display:grid; gap:9px; border-bottom:1px solid var(--wa-line); flex:none; }
     .waTopTit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-    .waTopTit b { font:700 1.08rem var(--display); }
-    .waIcoBtn { padding:5px 9px !important; font-size:.9rem !important; min-height:32px; border-radius:999px !important; }
-    .waPillBtn { padding:6px 11px !important; font-size:.8rem !important; min-height:32px; border-radius:999px !important; white-space:nowrap; }
-    .waDelBtn.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border:1.5px solid var(--bad) !important; font-weight:800; }
-    .waDelMsgBtn { border:0; background:transparent; color:inherit; opacity:.55; cursor:pointer; font-size:.78rem; padding:1px 4px; border-radius:6px; line-height:1.2; }
-    .waDelMsgBtn:hover { opacity:1; }
-    .waDelMsgBtn.confirmar { opacity:1; background:var(--badbg); color:var(--bad); border:1px solid var(--bad); font-weight:800; padding:2px 7px; font-size:.72rem; }
-    .waWarnStrip { background:var(--warnbg); color:var(--fg); border-radius:8px; padding:5px 10px; font-size:.78rem; font-weight:700; }
-    .waPushStrip { display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(0,168,132,.14); border:1px solid #00a884; color:var(--wa-fg); border-radius:10px; padding:6px 9px; font-size:.78rem; font-weight:700; }
+    .waTopTit b { font:700 1.1rem var(--display); letter-spacing:.01em; }
+    .waIcoBtn { width:34px; height:34px; padding:0 !important; display:grid; place-items:center; border-radius:999px !important; }
+    .waIcoBtn .ico { width:17px; height:17px; }
+    .waPillBtn { padding:6px 12px !important; font-size:.8rem !important; min-height:34px; border-radius:999px !important; white-space:nowrap; }
+    .waDelBtn { width:34px; height:34px; padding:0; border:1px solid var(--wa-line); border-radius:999px; background:var(--wa-panel); color:var(--wa-muted); display:inline-grid; place-items:center; cursor:pointer; transition:background .15s, color .15s, border-color .15s; flex:none; }
+    .waDelBtn .ico { width:16px; height:16px; }
+    .waDelBtn:hover { background:var(--badbg); color:var(--bad); border-color:var(--bad); }
+    .waDelBtn.confirmar { width:auto; padding:0 11px; background:var(--badbg) !important; color:var(--bad) !important; border:1.5px solid var(--bad) !important; font:800 .78rem var(--body); white-space:nowrap; }
+    .waDelMsgBtn { border:0; background:transparent; color:var(--wa-muted); opacity:0; cursor:pointer; padding:2px 4px; border-radius:6px; line-height:1; display:inline-flex; align-items:center; transition:opacity .15s, color .15s, background .15s; }
+    .waDelMsgBtn .ico { width:13px; height:13px; }
+    .waRow:hover .waDelMsgBtn, .waDelMsgBtn:focus-visible, .waDelMsgBtn.confirmar { opacity:.9; }
+    @media (hover:none) { .waDelMsgBtn { opacity:.42; } }
+    .waDelMsgBtn:hover { opacity:1; color:var(--bad); background:var(--badbg); }
+    .waDelMsgBtn.confirmar { opacity:1; background:var(--badbg); color:var(--bad); border:1px solid var(--bad); font:800 .7rem var(--body); padding:2px 7px; }
+    .waWarnStrip { background:var(--warnbg); color:var(--fg); border-radius:10px; padding:6px 10px; font-size:.78rem; font-weight:700; }
+    .waPushStrip { display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(0,168,132,.12); border:1px solid rgba(0,168,132,.55); color:var(--wa-fg); border-radius:10px; padding:6px 9px; font-size:.78rem; font-weight:700; }
     .waPushStrip[hidden] { display:none !important; }
     .waMsgBanner { position:fixed; top:calc(var(--topH, 52px) + 8px); left:50%; transform:translateX(-50%); width:min(460px, calc(100vw - 20px)); z-index:90; background:var(--surface); color:var(--fg); border:2px solid #00a884; border-radius:14px; padding:9px 11px; box-shadow:0 12px 30px rgba(0,0,0,.28); display:flex; align-items:center; gap:9px; animation:pop .35s ease; }
     .waMsgBanner[hidden] { display:none !important; }
     .waMsgBannerBody { flex:1; min-width:0; display:grid; gap:2px; cursor:pointer; }
     .waMsgBannerBody b { font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .waMsgBannerBody span { font-size:.8rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .waTopBar input { background:var(--wa-panel); color:var(--wa-fg); border:1px solid var(--wa-line); border-radius:999px; padding:8px 14px; font-size:.9rem; width:100%; }
+    .waBuscarWrap { position:relative; display:flex; align-items:center; }
+    .waBuscarIco { position:absolute; left:11px; pointer-events:none; color:var(--wa-muted); display:inline-flex; }
+    .waBuscarIco .ico { width:16px; height:16px; }
+    .waTopBar input { background:var(--wa-panel); color:var(--wa-fg); border:1px solid var(--wa-line); border-radius:999px; padding:8px 34px 8px 34px; font-size:.9rem; width:100%; transition:border-color .15s; }
+    .waTopBar input:focus { outline:none; border-color:#00a884; }
+    .waTopBar input::-webkit-search-cancel-button { -webkit-appearance:none; appearance:none; }
+    .waBuscarClr { position:absolute; right:6px; width:26px; height:26px; border:0; border-radius:999px; background:var(--wa-line); color:var(--wa-fg); font:800 .95rem/1 var(--body); cursor:pointer; display:grid; place-items:center; }
+    .waBuscarClr[hidden] { display:none !important; }
     .waFiltros { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
     .waFiltros::-webkit-scrollbar, .waRapidos::-webkit-scrollbar { display:none; }
-    .waFiltros button { border:0; border-radius:999px; padding:5px 12px; font:700 .8rem var(--body); background:var(--wa-panel); color:var(--wa-muted); cursor:pointer; flex:none; }
-    .waFiltros button[aria-pressed="true"] { background:#00a884; color:#fff; }
+    .waFiltros button { border:1px solid transparent; border-radius:999px; padding:5px 12px; font:700 .78rem var(--body); background:var(--wa-panel); color:var(--wa-muted); cursor:pointer; flex:none; transition:background .15s, color .15s, border-color .15s; }
+    .waFiltros button:hover { border-color:#00a884; color:var(--wa-fg); }
+    .waFiltros button[aria-pressed="true"] { background:#00a884; color:#fff; border-color:#00a884; }
     .waChatsScroll { flex:1; overflow-y:auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
-    .waChatItem { width:100%; border:0; border-bottom:1px solid var(--wa-line); background:transparent; color:inherit; padding:11px 14px; display:flex; align-items:center; gap:12px; text-align:left; cursor:pointer; }
-    .waChatItem:hover, .waChatItem.on { background:var(--wa-sel); }
-    .waChatItem.unread .waChatMid b small { color:#25d366; font-weight:800; }
+    .waChatItem { width:100%; border:0; border-bottom:1px solid var(--wa-line); background:transparent; color:inherit; padding:12px 14px; display:flex; align-items:center; gap:12px; text-align:left; cursor:pointer; transition:background .14s; }
+    .waChatItem:hover { background:var(--wa-sel); }
+    .waChatItem.on { background:var(--wa-sel); box-shadow:inset 3px 0 0 #00a884; }
+    .waChatItem.unread .waChatMid b small { color:#00a884; font-weight:800; }
     .waAv { position:relative; overflow:hidden; width:44px; height:44px; border-radius:50%; background:linear-gradient(135deg,#00a884,#075e54); color:#fff; display:grid; place-items:center; font:800 1.05rem var(--display); flex:none; }
     .waAv img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:50%; }
     .waChatMid { flex:1; min-width:0; display:grid; gap:3px; }
-    .waChatMid b { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:.96rem; }
+    .waChatMid b { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:.95rem; }
     .waChatMid b span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .waChatMid b small { color:var(--wa-muted); font-weight:600; font-size:.74rem; flex:none; }
-    .waPrev { color:var(--wa-muted); font-size:.83rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .waTag { font-style:normal; background:#F2B705; color:#1A1A1A; border-radius:6px; padding:1px 6px; font-size:.72rem; font-weight:800; }
+    .waChatMid b small { color:var(--wa-muted); font-weight:600; font-size:.73rem; flex:none; }
+    .waPrev { color:var(--wa-muted); font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waTag { font-style:normal; background:#F2B705; color:#1A1A1A; border-radius:6px; padding:1px 6px; font-size:.71rem; font-weight:800; }
     .waTag.ok { background:var(--okbg); color:var(--ok); }
     .waTag.info { background:#dbeafe; color:#1e40af; }
     .waTag.warn { background:var(--warnbg); color:var(--fg); border:1px solid #F2B705; }
     .waTag.bad { background:var(--badbg); color:var(--bad); }
     @media (prefers-color-scheme:dark) { .waTag.info { background:#1e3a8a; color:#bfdbfe; } }
-    .waBadge { background:#25d366; color:#111b21; border-radius:999px; min-width:22px; height:22px; display:grid; place-items:center; padding:0 6px; font:800 .76rem var(--body); flex:none; }
-    .waVacioLista { padding:24px 16px; text-align:center; display:grid; gap:12px; justify-items:center; }
-    .waPanelVacio { display:grid; place-items:center; padding:24px; text-align:center; background:var(--wa-bg); }
-    .waChat { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; background:var(--wa-bg); background-image:radial-gradient(rgba(128,128,128,.08) 1px,transparent 0); background-size:18px 18px; }
-    .waChatHdr { padding:8px 10px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:8px; flex:none; }
-    .waChatWho { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
-    .waChatWho .waAv { width:36px; height:36px; font-size:.92rem; }
+    .waBadge { background:#00a884; color:#ffffff; border-radius:999px; min-width:22px; height:22px; display:grid; place-items:center; padding:0 6px; font:800 .74rem var(--body); flex:none; }
+    .waVacioLista { padding:26px 18px; text-align:center; display:grid; gap:12px; justify-items:center; }
+    .waPanelVacio { display:grid; place-items:center; padding:28px; text-align:center; background:var(--wa-bg); }
+    .waEmptyCard { max-width:340px; display:grid; gap:10px; justify-items:center; padding:24px 20px; border-radius:18px; background:var(--wa-panel); border:1px solid var(--wa-line); box-shadow:0 6px 20px -14px rgba(0,0,0,.22); }
+    .waEmptyIco { width:54px; height:54px; border-radius:50%; background:rgba(0,168,132,.14); color:#00a884; display:grid; place-items:center; }
+    .waEmptyIco .ico { width:28px; height:28px; }
+    .waChat { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; background:var(--wa-bg); background-image:radial-gradient(rgba(128,128,128,.075) 1px,transparent 0); background-size:18px 18px; }
+    .waChatHdr { padding:9px 12px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; }
+    .waChatWho { display:flex; align-items:center; gap:9px; min-width:0; flex:1; }
+    .waChatWho .waAv { width:38px; height:38px; font-size:.94rem; }
     .waWhoTxt { min-width:0; }
-    .waWhoTxt b { display:block; font-size:.94rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .waWhoTxt small, .waWhoTxt small a { display:block; color:var(--wa-muted); text-decoration:none; font-size:.77rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .waBack { padding:6px 10px !important; font-size:1.15rem !important; min-width:36px; border-radius:50% !important; line-height:1; }
-    .waChatBtns { display:flex; gap:6px; flex:none; }
+    .waWhoTxt b { display:block; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waWhoTxt small, .waWhoTxt small a { display:block; color:var(--wa-muted); text-decoration:none; font-size:.76rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .waBack { padding:0 !important; width:36px; height:36px; font-size:1.45rem !important; min-width:36px; border-radius:50% !important; line-height:1; display:grid; place-items:center; }
+    .waChatBtns { display:flex; align-items:center; gap:6px; flex:none; }
     .waMsgsWrap { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
-    .waMsgsScroll { flex:1; overflow-y:auto; padding:12px 10px; display:flex; flex-direction:column; gap:8px; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
-    .waNuevosBtn { position:absolute; bottom:10px; right:14px; border:0; border-radius:999px; padding:7px 13px; background:#00a884; color:#fff; font:800 .8rem var(--body); box-shadow:0 3px 10px rgba(0,0,0,.22); cursor:pointer; z-index:4; }
+    .waMsgsScroll { flex:1; overflow-y:auto; padding:14px 12px; display:flex; flex-direction:column; gap:7px; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+    .waDateSep { display:flex; justify-content:center; margin:6px 0 4px; }
+    .waDateSep span { background:var(--wa-panel); color:var(--wa-muted); border:1px solid var(--wa-line); border-radius:999px; padding:3px 11px; font:700 .72rem var(--body); box-shadow:0 1px 2px rgba(0,0,0,.05); }
+    .waNuevosBtn { position:absolute; bottom:10px; right:14px; border:0; border-radius:999px; padding:7px 14px; background:#00a884; color:#fff; font:800 .8rem var(--body); box-shadow:0 4px 12px rgba(0,0,0,.22); cursor:pointer; z-index:4; }
     .waRow { display:flex; }
     .waRow.in { justify-content:flex-start; }
     .waRow.out { justify-content:flex-end; }
-    .waBubble { max-width:min(86%, 520px); padding:8px 11px; border-radius:14px 14px 14px 4px; background:var(--wa-in); box-shadow:0 1px 2px rgba(0,0,0,.1); display:grid; gap:5px; }
-    .waRow.out .waBubble { background:var(--wa-out); border-radius:14px 14px 4px 14px; }
-    .waMsgTxt { white-space:pre-wrap; word-break:break-word; font-size:.93rem; line-height:1.35; }
-    .waMeta { display:flex; justify-content:flex-end; align-items:center; gap:4px; font-size:.7rem; color:var(--wa-muted); }
+    .waBubble { max-width:min(84%, 520px); padding:9px 12px 6px; border-radius:16px 16px 16px 4px; background:var(--wa-in); box-shadow:0 1px 2.5px rgba(0,0,0,.09); display:grid; gap:5px; }
+    .waRow.out .waBubble { background:var(--wa-out); border-radius:16px 16px 4px 16px; }
+    .waMsgTxt { white-space:pre-wrap; word-break:break-word; font-size:.93rem; line-height:1.42; }
+    .waMeta { display:flex; justify-content:flex-end; align-items:center; gap:5px; font-size:.7rem; color:var(--wa-muted); margin-top:1px; }
     .waAck.leido { color:#0284c7; font-weight:800; }
     @media (prefers-color-scheme:dark) { .waAck.leido { color:#53bdeb; } }
     .waImgWrap { display:grid; gap:6px; }
-    .waImgWrap img { max-width:230px; max-height:230px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
-    .waUseBtn { border:0; border-radius:10px; padding:7px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
+    .waImgWrap img { max-width:236px; max-height:236px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
+    .waUseBtn { border:0; border-radius:10px; padding:8px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
     .waUseBtn.ok { background:var(--okbg); color:var(--ok); border:1px solid var(--ok); }
-    .waLoc { background:rgba(0,0,0,.08); border-radius:10px; padding:8px; display:grid; gap:3px; font-size:.84rem; }
-    .waPedCard { background:rgba(242,183,5,.14); border:1.5px solid #F2B705; border-radius:12px; padding:10px; display:grid; gap:7px; font-size:.84rem; }
+    .waLoc { background:rgba(0,0,0,.06); border-radius:10px; padding:8px 10px; display:grid; gap:3px; font-size:.84rem; }
+    .waLoc a { font-weight:800; }
+    .waPedCard { background:rgba(242,183,5,.13); border:1.5px solid #F2B705; border-radius:12px; padding:10px; display:grid; gap:7px; font-size:.84rem; }
     .waPedCard.ok { background:var(--okbg); border-color:var(--ok); }
-    .waPedCard.info { background:rgba(37,99,235,.1); border-color:#3b82f6; }
+    .waPedCard.info { background:rgba(37,99,235,.09); border-color:#3b82f6; }
     .waPedCard.bad { background:var(--badbg); border-color:var(--bad); }
     .waPedTop { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
     .waPedSub { font-size:.79rem; font-weight:700; color:var(--wa-muted); }
@@ -2040,8 +2199,8 @@
     .waPedGrid .waMini { padding:7px 8px; font-size:.78rem; }
     .waPedLinks { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
     .waPedLink { justify-self:start; padding:2px 0 !important; font-size:.79rem !important; color:var(--wa-muted) !important; }
-    .waCompose { position:relative; background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px)); display:grid; gap:6px; flex:none; }
-    .waCmdMenu { position:absolute; left:8px; right:8px; bottom:100%; margin-bottom:6px; background:var(--wa-panel); border:1.5px solid var(--wa-line); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.18); padding:6px; display:grid; gap:4px; max-height:240px; overflow-y:auto; z-index:20; }
+    .waCompose { position:relative; background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:8px 10px calc(9px + env(safe-area-inset-bottom,0px)); display:grid; gap:7px; flex:none; }
+    .waCmdMenu { position:absolute; left:10px; right:10px; bottom:100%; margin-bottom:6px; background:var(--wa-panel); border:1.5px solid var(--wa-line); border-radius:14px; box-shadow:0 10px 28px rgba(0,0,0,.18); padding:6px; display:grid; gap:4px; max-height:260px; overflow-y:auto; z-index:20; }
     .waCmdMenu[hidden] { display:none !important; }
     .waCmdItem { width:100%; border:0; background:transparent; color:var(--wa-fg); text-align:left; padding:8px 10px; border-radius:10px; cursor:pointer; display:grid; gap:2px; }
     .waCmdItem:hover, .waCmdItem.on { background:var(--wa-sel); }
@@ -2049,13 +2208,20 @@
     .waCmdTop b { color:#00a884; font-size:.88rem; }
     .waCmdTop small { color:var(--wa-muted); font-weight:700; font-size:.76rem; }
     .waCmdDesc { color:var(--wa-muted); font-size:.78rem; }
-    .waRapidos { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
-    .waRapidos button { flex:none; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); border-radius:999px; padding:6px 11px; font:700 .78rem var(--body); cursor:pointer; }
-    .waRapidos button.waRapBanco { border-color:#F2B705; background:rgba(242,183,5,.16); }
+    .waRapidos { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; padding-bottom:1px; }
+    .waRapidos button { flex:none; display:inline-flex; align-items:center; gap:5px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); border-radius:999px; padding:6px 11px; font:700 .78rem/1 var(--body); cursor:pointer; transition:border-color .14s, background .14s, transform .1s; min-height:32px; }
+    .waRapidos button .ico { width:14px; height:14px; flex:none; }
+    .waRapidos button:hover:not(:disabled) { border-color:#00a884; }
+    .waRapidos button:active:not(:disabled) { transform:scale(.97); }
+    .waRapidos button.waRapSaludo { border-color:rgba(0,168,132,.6); background:rgba(0,168,132,.13); color:var(--wa-fg); }
+    .waRapidos button.waRapBanco { border-color:#F2B705; background:rgba(242,183,5,.15); }
+    .waRapidos button.waRapMas { border-style:dashed; color:var(--wa-muted); }
     .waRapidos button:disabled { opacity:.5; cursor:not-allowed; }
-    .waInputRow { display:flex; gap:7px; align-items:flex-end; }
-    .waInputRow textarea { flex:1; min-height:40px; max-height:92px; resize:none; border-radius:20px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:9px 14px; font:600 .95rem/1.3 var(--body); }
-    .waSendBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; font-size:1.05rem; }
+    .waInputRow { display:flex; gap:8px; align-items:flex-end; }
+    .waInputRow textarea { flex:1; min-height:42px; max-height:96px; resize:none; border-radius:21px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:10px 15px; font:600 .95rem/1.3 var(--body); transition:border-color .15s; }
+    .waInputRow textarea:focus { outline:none; border-color:#00a884; }
+    .waSendBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; }
+    .waSendBtn .ico { width:19px; height:19px; }
     .waQrBox { margin:10px 0; display:grid; gap:8px; justify-items:center; background:#fff; color:#1a1a1a; padding:14px; border-radius:12px; max-width:280px; }
     .waQrBox img { width:220px; height:220px; object-fit:contain; }
     .waBancosGrid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
