@@ -80,6 +80,14 @@ main.ancho { max-width: 1200px; }
 .ajdatos span { color: var(--muted, #6B6B6B); } .ajdatos b { overflow-wrap: anywhere; }
 .barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; } .barra i { display: block; height: 100%; background: #2E9E5B; } .barra.llena i { background: #B3261E; }
 .vender { display: grid; gap: 14px; align-items: start; }
+.cajaBloqCard { max-width: 520px; margin: 18px auto 12px; padding: 26px 20px; border-radius: 20px; border: 2px solid var(--brand); background: var(--surface); display: grid; gap: 12px; justify-items: center; text-align: center; box-shadow: 0 12px 28px -12px rgb(0 0 0 / .22); }
+.cajaBloqCard.cerrada { border-color: var(--bad); }
+.cajaBloqIco { width: 64px; height: 64px; border-radius: 50%; background: var(--brand); color: #1A1A1A; display: grid; place-items: center; }
+.cajaBloqCard.cerrada .cajaBloqIco { background: var(--bad); color: #FFFFFF; }
+.cajaBloqIco .ico { width: 32px; height: 32px; }
+.cajaBloqCard h2 { margin: 0; font: 700 1.45rem/1.15 var(--display); color: var(--fg); }
+.cajaBloqCard p { margin: 0; color: var(--muted); font-size: .95rem; line-height: 1.4; max-width: 420px; }
+.cajaBloqActs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; margin-top: 4px; }
 @media (min-width: 760px) { .vender { grid-template-columns: minmax(0, 1fr) 340px; } .vfac { position: sticky; top: calc(var(--topH, 48px) + 12px); max-height: calc(100dvh - var(--topH, 48px) - 24px); overflow-y: auto; } .vpie { display: none !important; } }
 .vbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .venBusqBox { position: relative; display: flex; align-items: center; margin-bottom: 10px; }
@@ -1258,6 +1266,8 @@ $("#lado").addEventListener("click", e => {
   if (b.dataset.t === "ajustes") usrIntentado = false;
   if (b.dataset.t === "personal" && typeof perTurnosIntentado !== "undefined") perTurnosIntentado = false;
   tab = b.dataset.t; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
+  if (tab === "vender") notificarEntradaVender();
+  if (tab === "nuevo") traerEstadoCajaHoy(true);
   if (tab === "delivery") dlvTraer(true);
   if (tab === "reportes" || tab === "personal" || tab === "vender" || prevTab === "menu") traerMenu(true);
 });
@@ -1270,6 +1280,8 @@ $("#navMovil")?.addEventListener("click", e => {
   }
   if (next !== tab) $("#main").innerHTML = "";
   tab = next; LS.set("pa.tab", tab); abrirLado(false); pintar(); window.scrollTo(0, 0);
+  if (tab === "vender") notificarEntradaVender();
+  if (tab === "nuevo") traerEstadoCajaHoy(true);
   if (tab === "delivery") dlvTraer(true);
   if (tab === "reportes" || tab === "personal" || tab === "vender" || prevTab === "menu") traerMenu(true);
 });
@@ -1753,19 +1765,125 @@ function pasarCajaModalHTML() {
     </div>
   </div>`;
 }
+let estadoCajaHoy = LS.get("pa.estadoCajaHoy", null);
+let estadoCajaCargando = false, estadoCajaUltT = 0;
+function sincronizarEstadoCajaLocal(f, d) {
+  if (!d || typeof d !== "object") return;
+  if (f !== ahoraCaracas().fecha) return;
+  estadoCajaHoy = {
+    fecha: f,
+    estado: d.estado === "abierto" ? "abierto" : d.estado === "cerrado" ? "cerrado" : "sin_abrir",
+    abiertaPor: String((d.abrir && d.abrir.por) || ""),
+    abiertaHora: String((d.abrir && d.abrir.hora) || ""),
+    cerradaPor: String((d.cierre && d.cierre.por) || ""),
+    cerradaHora: String((d.cierre && d.cierre.hora) || ""),
+    ts: Date.now(),
+  };
+  LS.set("pa.estadoCajaHoy", estadoCajaHoy);
+}
+function estadoDiaHoyInfo() {
+  const hoy = ahoraCaracas().fecha;
+  if (typeof esEncargadoOAdmin === "function" && esEncargadoOAdmin() && typeof dias !== "undefined" && dias && dias[hoy] && (dias[hoy].estado === "abierto" || dias[hoy].estado === "cerrado")) {
+    const d = dias[hoy];
+    return {
+      fecha: hoy,
+      estado: d.estado,
+      abiertaPor: String((d.abrir && d.abrir.por) || ""),
+      abiertaHora: String((d.abrir && d.abrir.hora) || ""),
+      cerradaPor: String((d.cierre && d.cierre.por) || ""),
+      cerradaHora: String((d.cierre && d.cierre.hora) || ""),
+      cargando: false,
+    };
+  }
+  if (estadoCajaHoy && estadoCajaHoy.fecha === hoy && ["abierto", "cerrado", "sin_abrir"].includes(estadoCajaHoy.estado)) {
+    return { ...estadoCajaHoy, cargando: estadoCajaCargando };
+  }
+  return { fecha: hoy, estado: "sin_abrir", abiertaPor: "", abiertaHora: "", cerradaPor: "", cerradaHora: "", cargando: estadoCajaCargando };
+}
+const cajaAbiertaHoy = () => estadoDiaHoyInfo().estado === "abierto";
+const msgCajaCerrada = () => estadoDiaHoyInfo().estado === "cerrado"
+  ? "La caja de hoy está cerrada. Administración o Encargado debe reabrirla para poder vender."
+  : "La caja no está abierta. Administración o Encargado debe abrirla para poder vender.";
+async function traerEstadoCajaHoy(forzar = false) {
+  const hoy = ahoraCaracas().fecha;
+  if (!navigator.onLine) return estadoDiaHoyInfo();
+  if (!forzar && estadoCajaCargando) return estadoDiaHoyInfo();
+  if (!forzar && estadoCajaHoy && estadoCajaHoy.fecha === hoy && Date.now() - estadoCajaUltT < 8000) return estadoDiaHoyInfo();
+  estadoCajaCargando = true;
+  estadoCajaUltT = Date.now();
+  const prevEst = estadoDiaHoyInfo().estado;
+  try {
+    const ses = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
+    if (!ses || !ses.access_token) return estadoDiaHoyInfo();
+    const r = await fetch(`${SB_URL}/api/caja/estado?fecha=${encodeURIComponent(hoy)}`, {
+      headers: { apikey: SB_KEY, authorization: "Bearer " + ses.access_token },
+      cache: "no-store",
+    });
+    if (!r.ok) return estadoDiaHoyInfo();
+    const j = await r.json().catch(() => null);
+    if (j && j.ok && j.fecha === hoy) {
+      estadoCajaHoy = {
+        fecha: j.fecha,
+        estado: j.estado === "abierto" ? "abierto" : j.estado === "cerrado" ? "cerrado" : "sin_abrir",
+        abiertaPor: String(j.abiertaPor || ""),
+        abiertaHora: String(j.abiertaHora || ""),
+        cerradaPor: String(j.cerradaPor || ""),
+        cerradaHora: String(j.cerradaHora || ""),
+        ts: Date.now(),
+      };
+      LS.set("pa.estadoCajaHoy", estadoCajaHoy);
+      if (estadoCajaHoy.estado !== prevEst && (tab === "vender" || tab === "nuevo" || tab === "cierre")) pintar();
+    }
+  } catch (_) {} finally {
+    estadoCajaCargando = false;
+  }
+  return estadoDiaHoyInfo();
+}
+function notificarEntradaVender() {
+  if (!cajaAbiertaHoy()) toast(msgCajaCerrada());
+  traerEstadoCajaHoy(true);
+}
+function cajaCerradaBloqHTML(info) {
+  const cerrada = info.estado === "cerrado";
+  const puedeAbrir = esEncargadoOAdmin();
+  const detHora = cerrada && (info.cerradaHora || info.cerradaPor)
+    ? `Cerrada hoy${info.cerradaHora ? ` a las <b>${esc(h12(info.cerradaHora))}</b>` : ""}${info.cerradaPor ? ` por <b>${esc(info.cerradaPor)}</b>` : ""}. `
+    : "";
+  const desc = cerrada
+    ? `${detHora}Para volver a vender, Administración o Encargado debe reabrir la caja.`
+    : `En la mañana, Administración o Encargado debe abrir la caja antes de empezar a vender.`;
+  return `<section class="cajaBloqCard${cerrada ? " cerrada" : ""}" role="alert" aria-live="polite">
+    <div class="cajaBloqIco" aria-hidden="true">${icono("candado")}</div>
+    <h2>${cerrada ? "Caja cerrada hoy" : "Caja sin abrir"}</h2>
+    <p>${desc}</p>
+    ${puedeAbrir
+      ? `<div class="cajaBloqActs">
+           <button type="button" class="btn brand big" data-v="abrirCajaRapido">${icono("candadoAbierto")} ${cerrada ? "Reabrir caja ahora" : "Abrir caja ahora"}</button>
+           <button type="button" class="btn ghost" data-v="irCierre">Ir a Cierre (poner fondo)</button>
+         </div>`
+      : `<p class="msg w" style="width:100%">Pídele a Administración o al Encargado que abra la caja desde su equipo.</p>
+         <div class="cajaBloqActs">
+           <button type="button" class="btn brand" data-v="revisarCaja">${icono("recargar")} Verificar si ya abrieron</button>
+         </div>`}
+  </section>`;
+}
 function pVender() {
   if (venta.paso === "listo") return vListo();
-  if (venta.paso === "cobrar") return vCobrar();
+  const hoyF = ahoraCaracas().fecha;
+  const infoCaja = estadoDiaHoyInfo();
   const hayV = existencias();
   const cats = catsVenta(hayV), c = venta.cat !== null ? cats.find(x => x.cat === venta.cat) : null;
-  const hoyF = ahoraCaracas().fecha;
-  const ventasHoy = !c ? pedidosDe(hoyF).filter(p => p.origen === "mostrador" && p.estado !== "por_cobrar") : [];
-  const abonosHoy = !c && typeof deudasAbonosDe === "function" ? deudasAbonosDe(hoyF) : [];
+  const ventasHoy = !c || infoCaja.estado !== "abierto" ? pedidosDe(hoyF).filter(p => p.origen === "mostrador" && p.estado !== "por_cobrar") : [];
+  const abonosHoy = (!c || infoCaja.estado !== "abierto") && typeof deudasAbonosDe === "function" ? deudasAbonosDe(hoyF) : [];
   const movsHoy = [
     ...ventasHoy.map(p => ({ t: p.creado || 0, html: ventaMostradorCard(p) })),
     ...abonosHoy.map(r => ({ t: r.a.t || 0, html: abonoDeudaMostradorCard(r) })),
   ].sort((a, b) => b.t - a.t);
   const ventasRefHTML = movsHoy.length ? `<details class="vrefDet" id="venRefHoy" style="margin-top:6px"${ventaQ.trim() ? " hidden" : ""}><summary class="icoTxt">${icono("recibo")} <span>Ventas y cobros de hoy (${ventasHoy.length}${abonosHoy.length ? ` · ${abonosHoy.length} cobro${abonosHoy.length === 1 ? "" : "s"} de fiado` : ""})</span></summary><div class="pedidos" style="margin-top:10px">${movsHoy.map(m => m.html).join("")}</div></details>` : "";
+  if (infoCaja.estado !== "abierto") {
+    return `${cajaCerradaBloqHTML(infoCaja)}${ventasRefHTML}`;
+  }
+  if (venta.paso === "cobrar") return vCobrar();
   return `${cuentasPorCobrarHTML()}<div class="vender">
     <section class="vizq">
       <div class="venBusqBox">
@@ -2706,6 +2824,7 @@ function vListo() {
   return `<section class="vlisto okPantalla" role="status" aria-live="polite">${compraExitosaInnerHTML(u, { esVender: true })}</section>`;
 }
 function enviarCuentaACaja() {
+  if (!cajaAbiertaHoy()) { toast(msgCajaCerrada()); venta.pasarCaja = false; pintar(); return false; }
   if (!venta.items.length) { toast("Agrega al menos un producto."); return false; }
   const cliente = String(venta.cliente || "").trim();
   const nota = String(venta.nota || "").trim();
@@ -2764,6 +2883,7 @@ function enviarCuentaACaja() {
   return true;
 }
 function confirmarVenta() {
+  if (!cajaAbiertaHoy()) { toast(msgCajaCerrada()); venta.paso = "agregar"; pintar(); return; }
   if (erroresCobro().length) return refrescarCobro();
   const c = cuentaVenta(), ah = ahoraCaracas(), quien = operadorActual(), t = tasaHoy();
   const prevCuenta = venta.cuentaId ? pedidos[venta.cuentaId] : null;
@@ -2886,6 +3006,43 @@ function agregarVenta(n, d, precio, bsFijo = 0) {
 $("#main").addEventListener("click", e => {
   const b = e.target.closest("button[data-v]"); if (!b || tab !== "vender") return;
   const a = b.dataset.v, k = +b.dataset.k;
+  if (a === "abrirCajaRapido") {
+    if (!esEncargadoOAdmin()) { toast("Solo Administración o Encargado puede abrir la caja."); return; }
+    const hoy = ahoraCaracas().fecha, d = diaDe(hoy), ah = ahoraCaracas();
+    if (d.estado === "cerrado") {
+      d.estado = "abierto";
+      d.reabierto = { por: operadorActual(), hora: ah.hora, t: Date.now() };
+    } else {
+      d.estado = "abierto";
+      d.abrir = { ...(d.abrir || {}), fondoUsd: num(d.fondo), fondoBs: num(d.abrir?.fondoBs), por: operadorActual(), hora: ah.hora, t: Date.now() };
+    }
+    sincronizarEstadoCajaLocal(hoy, d);
+    tocarDia(hoy);
+    pintar();
+    toast("✓ Caja abierta. Ya puedes vender.");
+    return;
+  }
+  if (a === "irCierre") {
+    if (!tabPermitida("cierre")) return;
+    diaSel = ahoraCaracas().fecha; tab = "cierre"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0);
+    return;
+  }
+  if (a === "revisarCaja") {
+    b.disabled = true;
+    traerEstadoCajaHoy(true).then(info => {
+      b.disabled = false;
+      if (info.estado === "abierto") { pintar(); toast("✓ Caja abierta. Ya puedes vender."); }
+      else toast(msgCajaCerrada());
+    });
+    return;
+  }
+  const actsVenta = ["cat", "prod", "addop", "mas", "cobrar", "abrirPasarCaja", "enviarCaja", "cobrarCuenta", "editarCuenta", "confirmar"];
+  if (actsVenta.includes(a) && !cajaAbiertaHoy()) {
+    venta.paso = "agregar"; venta.pasarCaja = false;
+    toast(msgCajaCerrada());
+    pintar();
+    return;
+  }
   const cats = catsVenta();
   const c = cats.find(x => x.cat === (b.dataset.c || venta.cat)) || null;
   if (a === "limpiarBusq") {
@@ -3116,7 +3273,7 @@ const listoWaTimers = new Map();
 $("#main").addEventListener("click", e => {
   const b = e.target.closest("button[data-a], img[data-a]"); if (!b) return;
   const a = b.dataset.a;
-  if (a === "mostrador") { tab = "vender"; LS.set("pa.tab", tab); pintar(); return; }
+  if (a === "mostrador") { tab = "vender"; LS.set("pa.tab", tab); pintar(); notificarEntradaVender(); return; }
   if (a === "listo") {
     const id = b.dataset.id;
     cambiarEstado(id, p => p.estado = "listo");
@@ -3302,7 +3459,7 @@ $("#main").addEventListener("click", e => {
     return;
   }
   if (a === "irDeudas") { if (!tabPermitida("deudas")) return; tab = "deudas"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
-  if (a === "irVender") { if (!tabPermitida("vender")) return; tab = "vender"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "irVender") { if (!tabPermitida("vender")) return; tab = "vender"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); notificarEntradaVender(); return; }
   if (a === "irGastos") { if (!tabPermitida("personal")) return; tab = "personal"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); traerMenu(true); return; }
   if (a === "irReportes") { if (!tabPermitida("reportes")) return; tab = "reportes"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); traerMenu(true); return; }
   if (a === "repMargenToggle") { repVerMargen = !repVerMargen; pintar(); return; }
@@ -3362,24 +3519,26 @@ $("#main").addEventListener("click", e => {
     tocarDia(diaSel); pintar(); return;
   }
   if (a === "abrirDia") {
-    if (!tabPermitida("cierre")) return;
+    if (!tabPermitida("cierre") || !esEncargadoOAdmin()) { toast("Solo Administración o Encargado puede abrir la caja."); return; }
     const d = diaDe(diaSel), ah = ahoraCaracas();
     cierreGastoEd = -1;
     d.estado = "abierto";
     d.abrir = { ...(d.abrir || {}), fondoUsd: num(d.fondo), fondoBs: num(d.abrir?.fondoBs), por: operadorActual(), hora: ah.hora, t: Date.now() };
+    sincronizarEstadoCajaLocal(diaSel, d);
     tocarDia(diaSel); pintar(); toast("Caja abierta para el día."); return;
   }
   if (a === "verDiaCierre" && b.dataset.f) { if (!tabPermitida("cierre")) return; cierreGastoEd = -1; diaSel = b.dataset.f; pintar(); window.scrollTo(0, 0); return; }
   if (a === "reabrirDia") {
-    if (!tabPermitida("cierre")) return;
+    if (!tabPermitida("cierre") || !esEncargadoOAdmin()) { toast("Solo Administración o Encargado puede reabrir la caja."); return; }
     const d = diaDe(diaSel), ah = ahoraCaracas();
     cierreGastoEd = -1;
     d.estado = "abierto";
     d.reabierto = { por: operadorActual(), hora: ah.hora, t: Date.now() };
+    sincronizarEstadoCajaLocal(diaSel, d);
     tocarDia(diaSel); pintar(); toast("Día abierto nuevamente."); return;
   }
   if (a === "cerrarDia") {
-    if (!tabPermitida("cierre")) return;
+    if (!tabPermitida("cierre") || !esEncargadoOAdmin()) { toast("Solo Administración o Encargado puede cerrar la caja."); return; }
     const falt = cierreFotosFaltantes(diaSel);
     if (falt.length) {
       toast("Falta foto de: " + falt.map(x => x.corto).join(", ") + ".");
@@ -3410,6 +3569,7 @@ $("#main").addEventListener("click", e => {
     const d = diaDe(diaSel), ah = ahoraCaracas(), calc = cierreCuadreCalculo(diaSel);
     cierreGastoEd = -1;
     d.estado = "cerrado";
+    sincronizarEstadoCajaLocal(diaSel, d);
     d.cierre = {
       por: operadorActual(), hora: ah.hora, t: Date.now(), tasa: calc.tasa,
       venta: Math.round(calc.c.venta * 100) / 100, pm: Math.round(calc.c.pm * 100) / 100, pmBs: Math.round(calc.c.pmBs * 100) / 100,
@@ -4767,8 +4927,7 @@ function pCierre() {
     : abierto
       ? `<button type="button" class="btn brand" data-a="cerrarDia">${icono("candado")} Cerrar día</button>
          <button type="button" class="btn ghost" data-a="copiarCierre">${icono("copiar")} Copiar resumen</button>`
-      : `<button type="button" class="btn brand" data-a="abrirDia">${icono("candadoAbierto")} Abrir día</button>
-         <button type="button" class="btn ghost" data-a="cerrarDia">${icono("candado")} Cerrar día</button>`;
+      : `<button type="button" class="btn brand" data-a="abrirDia">${icono("candadoAbierto")} Abrir día</button>`;
 
   const cfgEv = {
     punto: {
@@ -6023,7 +6182,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v151";
+const APP_VERSION = "v152";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -6623,7 +6782,10 @@ function ponerLocal(id, d) {
     if (corte && (+(d && d.t) || 0) <= corte) return;
     movs[id.slice(4)] = d; LS.set("pa.movs", movs);
   }
-  else if (id.startsWith("dia:")) dias[id.slice(4)] = Object.assign({ abrir: {}, contado: {}, fotos: {}, gastos: [], fondo: "" }, d);
+  else if (id.startsWith("dia:")) {
+    dias[id.slice(4)] = Object.assign({ abrir: {}, contado: {}, fotos: {}, gastos: [], fondo: "" }, d);
+    sincronizarEstadoCajaLocal(id.slice(4), dias[id.slice(4)]);
+  }
   else if (!id.includes(":") && d && typeof d === "object") {
     pedidos[id] = Object.assign({ items: [], pagos: [] }, d, {
       items: Array.isArray(d.items) ? d.items : [],
@@ -6774,6 +6936,7 @@ async function sincronizar(manual) {
     // Primero se trae lo de los otros equipos (y se une con lo pendiente de aquí); después se envía
     await traer(H);
     if (modoSync === "v2") await enviarV2(H); else await enviarConClave(H);
+    traerEstadoCajaHoy(false);
     pintarSync(); msg("Conectado" + (modoSync === "v2" ? " con tu usuario." : "."));
   } catch (err) {
     if (err.sesion) { avisoSesion = "Vuelve a entrar para sincronizar"; pintarSync(); msg("La sesión venció o este usuario no tiene permiso. Vuelve a entrar."); }
@@ -7112,7 +7275,7 @@ window.addEventListener("pa-sesion", e => {
     if (nuevoEmail) { estadoSync.ultimo = ""; LS.set("pa.sync", estadoSync); }
     pintar();
   }
-  cargarRol(cambioUsuario); dlvTraer(true); sincronizar();
+  cargarRol(cambioUsuario); dlvTraer(true); traerEstadoCajaHoy(true); sincronizar();
 });
 
 // ---------- arranque ----------
@@ -7153,7 +7316,8 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 pintar(); pintarSync();
 if (new URLSearchParams(location.search).has("compartido") || new URLSearchParams(location.search).has("_act")) { history.replaceState(null, "", location.pathname); }
 leerCompartidos();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { leerCompartidos(); sincronizar(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { leerCompartidos(); traerEstadoCajaHoy(false); sincronizar(); } });
+traerEstadoCajaHoy(true);
 sincronizar();
 // ---------- Ayuda de cada botón: en PC al pasar el ratón, en el teléfono al dejar el dedo presionado ----------
 const AYUDA = {

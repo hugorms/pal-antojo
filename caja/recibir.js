@@ -427,6 +427,7 @@ function editorHTML() {
         <div id="recOcrSlot">${usaPm ? recOcrBoxHTML() : ""}</div>
         <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
         <div class="chips">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
+        ${b.modo === "nuevo" && typeof cajaAbiertaHoy === "function" && !cajaAbiertaHoy() ? `<p class="msg bad">🔒 La caja de hoy está cerrada. Administración o Encargado debe abrirla antes de registrar pedidos nuevos.</p>` : ""}
         <div id="revision"></div>
         ${puedeAvisar ? `<label class="recAvisoCard${b.avisarPago ? " on" : ""}"><input type="checkbox" id="e-avisarPago"${b.avisarPago ? " checked" : ""}><span>${avisoTexto}</span></label>` : ""}
         ${b.modo === "nuevo" && p.entrega === "Delivery" && typeof dlvPedir === "function" ? `<label class="recAvisoCard${b.pedirDelivery ? " on" : ""}"><input type="checkbox" id="e-pedirDelivery"${b.pedirDelivery ? " checked" : ""}><span>🛵 Buscar repartidor automáticamente al confirmar</span></label>` : ""}
@@ -891,9 +892,13 @@ function leerTexto(t) {
 }
 
 function guardarPedido() {
+  const b = borrador, ah = ahoraCaracas(), quien = cfg.equipo || "Sin nombre";
+  if (b && b.modo === "nuevo" && typeof cajaAbiertaHoy === "function" && !cajaAbiertaHoy()) {
+    toast(typeof msgCajaCerrada === "function" ? msgCajaCerrada() : "La caja está cerrada. Administración o Encargado debe abrirla para vender.");
+    return;
+  }
   const r = revisar();
   if (!r.ok) { refrescarRevision(); return; }
-  const b = borrador, ah = ahoraCaracas(), quien = cfg.equipo || "Sin nombre";
   const anterior = pedidos[b.pedido.id];
   if ((b.modo === "editar" || b.modo === "devolver") && anterior && anterior.devuelto) {
     recibirPausado = false;

@@ -466,6 +466,33 @@ function parseRegistrosOr(rawOr) {
   return conds.length ? { sql: `(${conds.join(" or ")})`, params } : null;
 }
 
+function fechaCaracasHoy() {
+  return new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+async function manejarEstadoCaja(req, res, url) {
+  if (req.method !== "GET" || url.pathname !== "/api/caja/estado") return false;
+  const user = extraerBearer(req);
+  if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." });
+  const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+  if (!rol) return sendJson(res, 403, { message: "Sin permiso." });
+  const fParam = String(url.searchParams.get("fecha") || "").trim();
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(fParam) ? fParam : fechaCaracasHoy();
+  const { rows } = await pool.query("select datos from public.registros where id = $1", ["dia:" + fecha]);
+  const d = (rows[0] && rows[0].datos && typeof rows[0].datos === "object") ? rows[0].datos : {};
+  const estado = d.estado === "abierto" ? "abierto" : d.estado === "cerrado" ? "cerrado" : "sin_abrir";
+  return sendJson(res, 200, {
+    ok: true,
+    fecha,
+    estado,
+    abierta: estado === "abierto",
+    abiertaPor: String((d.abrir && d.abrir.por) || ""),
+    abiertaHora: String((d.abrir && d.abrir.hora) || ""),
+    cerradaPor: String((d.cierre && d.cierre.por) || ""),
+    cerradaHora: String((d.cierre && d.cierre.hora) || ""),
+  }, { "Cache-Control": "no-store" });
+}
+
 async function manejarRest(req, res, url) {
   if (!url.pathname.startsWith("/rest/v1/")) return false;
   const user = extraerBearer(req);
@@ -1093,6 +1120,7 @@ const server = http.createServer(async (req, res) => {
     if (await manejarAuth(req, res, url)) return;
     if (await moduloWa.manejarWa(req, res, url)) return;
     if (await moduloBancoAuto.manejarBancoAuto(req, res, url)) return;
+    if (await manejarEstadoCaja(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
     if (await manejarStorage(req, res, url)) return;
     if (url.pathname === "/caja/pal-antojo-ios.mobileconfig" && (req.method === "GET" || req.method === "HEAD")) {
