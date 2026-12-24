@@ -1549,9 +1549,11 @@ document.addEventListener("drop", e => {
 // Estilos del flujo móvil-primero de Recibir
 document.head.insertAdjacentHTML("beforeend", `<style>
   .recTopBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; min-width:0; max-width:100%; }
-  .recTopIzq { display:flex; align-items:center; gap:10px; min-width:0; }
+  .recTopIzq { display:flex; align-items:center; gap:10px; min-width:0; max-width:100%; }
+  .recTopIzq > div { min-width:0; }
+  .recTopIzq .id { display:block; overflow-wrap:anywhere; }
   .recTit { margin:0; font:800 1.12rem var(--display); line-height:1.1; }
-  .recTotPill { display:flex; align-items:center; gap:8px; background:var(--surface); border:1.5px solid var(--line); border-radius:12px; padding:6px 10px; }
+  .recTotPill { display:flex; align-items:center; gap:8px; background:var(--surface); border:1.5px solid var(--line); border-radius:12px; padding:6px 10px; max-width:100%; flex-wrap:wrap; }
   .recTotNums { display:grid; line-height:1.15; text-align:right; font-variant-numeric:tabular-nums; }
   .recTotNums b { font:800 1.02rem var(--display); }
   .recTotNums small { color:var(--muted); font-size:.76rem; font-weight:700; }
@@ -1566,7 +1568,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     .recCapDock { position:sticky; top:var(--topH, 52px); z-index:12; box-shadow:0 6px 18px rgba(0,0,0,.14); }
   }
   .recCapDock { background:var(--surface); border:1.5px solid var(--brand); border-radius:14px; overflow:hidden; display:grid; min-width:0; max-width:100%; }
-  .recCapBar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--warnbg); border-bottom:1px solid var(--line); }
+  .recCapBar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--warnbg); border-bottom:1px solid var(--line); flex-wrap:wrap; }
   .recCapTit { display:flex; align-items:center; gap:6px; font-size:.86rem; }
   .recCapNav { display:inline-flex; gap:4px; }
   .recCapBtns { display:flex; align-items:center; gap:5px; }
@@ -1579,8 +1581,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   }
   .recCapFrame img { width:100%; height:100%; object-fit:contain; cursor:zoom-in; display:block; }
   .recCol { display:grid; gap:12px; min-width:0; }
-  .recPaso { border-width:2px; }
-  .recPagoMovil { display:grid; gap:10px; }
+  .recPaso { border-width:2px; grid-template-columns:minmax(0, 1fr); min-width:0; max-width:100%; }
+  .recPagoMovil { display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; min-width:0; max-width:100%; }
   .recPmGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap:10px; }
   .recRefInp { font:800 1.28rem ui-monospace, SFMono-Regular, Menlo, monospace !important; letter-spacing:.14em; text-align:center; }
   .recRefInp.ok { border-color:var(--ok) !important; background:var(--okbg); }
@@ -1591,7 +1593,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recBancoChips { display:flex; flex-wrap:wrap; gap:6px; }
   .recBancoChip { border:1px solid var(--line); background:var(--surface); color:var(--fg); border-radius:999px; padding:6px 11px; font:700 .8rem var(--body); cursor:pointer; }
   .recBancoChip[aria-pressed="true"] { background:var(--brand); color:var(--onbrand); border-color:var(--brand); }
-  .recVueltoBloque { display:grid; gap:6px; padding-top:4px; border-top:1px dashed var(--line); }
+  .recVueltoBloque { display:grid; grid-template-columns:minmax(0, 1fr); gap:6px; padding-top:4px; border-top:1px dashed var(--line); min-width:0; max-width:100%; }
   .recVueltoRes { background:var(--warnbg); color:var(--fg); border:1px solid #F2B705; border-radius:8px; padding:6px 9px; font-size:.83rem; }
   .recVistoCard { display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:12px; border:1.5px solid var(--line); background:var(--surface); cursor:pointer; font-weight:800; transition:background .15s, border-color .15s; }
   .recVistoCard input { width:22px; height:22px; accent-color:var(--ok); flex:none; }
@@ -1600,7 +1602,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recAvisoCard input { width:19px; height:19px; accent-color:var(--ok); flex:none; }
   .recAvisoCard.on { border-color:#00a884; background:rgba(0,168,132,.1); }
   .recAcciones { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .recGuardarBtn { flex:1; min-width:min(100%, 220px); }
+  .recGuardarBtn { flex:1 1 200px; min-width:0; }
   .recDescartar.confirmar { background:var(--badbg); color:var(--bad); border:1.5px solid var(--bad); border-radius:10px; padding:8px 12px; font-weight:800; text-decoration:none; }
   .recDescartarAvisar { border-color:var(--bad) !important; color:var(--bad) !important; font-weight:800; }
   .recSec { padding:0; overflow:hidden; }
@@ -1611,8 +1613,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .recSecPrev { padding:0 12px 12px; display:grid; gap:6px; }
   .recMiniItems { display:flex; flex-wrap:wrap; gap:6px; }
   .recItemPill { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:.8rem; }
-  .recSecBody { padding:0 12px 12px; display:grid; gap:10px; border-top:1px dashed var(--line); padding-top:10px; }
-  .recOcrBox { border:1.5px solid var(--line); border-radius:12px; padding:10px; display:grid; gap:7px; background:var(--bg); font-size:.84rem; min-width:0; max-width:100%; }
+  .recSecBody { padding:0 12px 12px; display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; border-top:1px dashed var(--line); padding-top:10px; min-width:0; max-width:100%; }
+  .recOcrBox { border:1.5px solid var(--line); border-radius:12px; padding:10px; display:grid; grid-template-columns:minmax(0, 1fr); gap:7px; background:var(--bg); font-size:.84rem; min-width:0; max-width:100%; }
   .recOcrBox.loading { background:var(--warnbg); border-color:#F2B705; font-weight:700; }
   .recOcrBox.ok { border-color:var(--ok); background:var(--okbg); }
   .recOcrBox.bad { border-color:var(--bad); background:var(--badbg); }

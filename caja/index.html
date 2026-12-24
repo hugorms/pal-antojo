@@ -241,8 +241,9 @@ main.ancho { max-width: 1200px; }
 @media print { .okPantalla, #compraExitosa, #camPagoVelo, #camPagoFallback { display: none !important; } }
 main.modulo { max-width: none; padding: 0; display: block; }
 main.modulo iframe { display: block; width: 100%; height: calc(100vh - var(--topH, 48px)); height: calc(100dvh - var(--topH, 48px)); border: 0; }
-body.waBodyLock { height: var(--appH, 100dvh); overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
-main.waFull { max-width: 1200px; padding: 10px max(10px, env(safe-area-inset-right, 0px)) 10px max(10px, env(safe-area-inset-left, 0px)); height: calc(var(--appH, 100dvh) - var(--topH, 52px)); display: flex; flex-direction: column; overflow: hidden; }
+body.waBodyLock { display: flex; flex-direction: column; height: var(--appH, 100dvh); overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
+body.waBodyLock .top, body.waBodyLock .avisosStack { flex: none; }
+main.waFull { flex: 1 1 0; min-height: 0; height: auto; width: 100%; max-width: 1200px; margin: 0 auto; padding: 10px max(10px, env(safe-area-inset-right, 0px)) 10px max(10px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; overflow: hidden; }
 @media (max-width: 899px) { main.waFull { max-width: none; padding: 0; } }
 .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--fg); color: var(--surface); font: 800 .72rem var(--body); }
 .badge.red { background: var(--bad); color: #fff; }
@@ -575,7 +576,7 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
   .navMovil .nbadge.red { background: var(--bad); color: #fff; }
   .navMovil .nbadge.ok { background: #25d366; color: #111b21; }
   body.conNavMovil main { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
-  body.conNavMovil main.waFull { height: calc(var(--appH, 100dvh) - var(--topH, 52px) - 58px - env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
+  body.waBodyLock.conNavMovil { padding-bottom: var(--navH, calc(58px + env(safe-area-inset-bottom, 0px))); }
   body.conNavMovil .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
   body.conNavMovil .vpie { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: 10px; }
   body.conNavMovil:has(.vpie) main { padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)); }
@@ -1187,6 +1188,7 @@ function actualizarNavMovil(conteos) {
   if (!mostrar) {
     nav.hidden = true;
     document.body.classList.remove("conNavMovil");
+    document.documentElement.style.setProperty("--navH", "0px");
     return;
   }
   nav.innerHTML = items.map(([k, lbl, ico, cls]) => {
@@ -1195,6 +1197,8 @@ function actualizarNavMovil(conteos) {
   }).join("");
   nav.hidden = false;
   document.body.classList.add("conNavMovil");
+  document.documentElement.style.setProperty("--navH", (nav.offsetHeight || 58) + "px");
+  requestAnimationFrame(() => { if (!nav.hidden && nav.offsetHeight) document.documentElement.style.setProperty("--navH", nav.offsetHeight + "px"); });
 }
 function pintarTabs() {
   const vis = tabsVisibles();
@@ -1395,6 +1399,8 @@ function pintarTasa() {
 function medirTop() {
   const topEl = $("#top");
   if (topEl) document.documentElement.style.setProperty("--topH", topEl.offsetHeight + "px");
+  const navEl = $("#navMovil");
+  document.documentElement.style.setProperty("--navH", navEl && !navEl.hidden ? (navEl.offsetHeight || 58) + "px" : "0px");
   const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
   if (vh > 200) document.documentElement.style.setProperty("--appH", vh + "px");
   if (typeof actualizarNavMovil === "function") actualizarNavMovil();
@@ -6335,7 +6341,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v162";
+const APP_VERSION = "v163";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

@@ -19,71 +19,26 @@
   const WA_COMANDOS = [
     {
       cmd: "/hola",
-      aliases: ["/saludo", "/bienvenida", "/buenas"],
+      aliases: ["/saludo", "/bienvenida", "/buenas", "/pedir", "/orden", "/ordenar", "/web"],
+      grupo: "Atención",
       tipo: "texto",
       etiqueta: "Saludar + Menú",
-      desc: "Saludo limpio con el enlace del menú para que llene sus datos",
+      desc: "Saludo con enlace del menú para que el cliente llene sus datos",
       texto: `¡Hola! Bienvenido a Pa'l Antojo 🥟\nPara hacer tu pedido rápido, entra a nuestro menú y llena tus datos aquí 👇\n${WA_MENU_URL}\n\nAl tocar "Enviar pedido por WhatsApp" nos llega completo para atenderte al instante.`,
-    },
-    {
-      cmd: "/pedir",
-      aliases: ["/orden", "/ordenar", "/web"],
-      tipo: "texto",
-      etiqueta: "Tomar orden por menú",
-      desc: "Invita al cliente a cargar su pedido directo desde el menú web",
-      texto: `Para atenderte más rápido, toma tu orden directo desde nuestro menú 👇\n${WA_MENU_URL}\n\nAhí eliges tus sabores, entrega y pago, y nos llega listo para preparar. 🥟`,
     },
     {
       cmd: "/menu",
       aliases: ["/enlace", "/carta", "/link"],
+      grupo: "Atención",
       tipo: "texto",
       etiqueta: "Link menú",
       desc: "Envía el enlace corto para pedir directo",
       texto: `Haz tu pedido directo en nuestro menú 👇\n${WA_MENU_URL}`,
     },
     {
-      cmd: "/venezuela",
-      aliases: ["/bdv", "/0102", "/vzla"],
-      tipo: "banco",
-      banco: "venezuela",
-      etiqueta: "Banco de Venezuela (0102)",
-      desc: "Envía QR + 27853152 0102 04127468217",
-    },
-    {
-      cmd: "/bancamiga",
-      aliases: ["/bancaamiga", "/ba", "/0172"],
-      tipo: "banco",
-      banco: "bancamiga",
-      etiqueta: "Bancamiga (0172)",
-      desc: "Envía QR + 27853152 0172 04127468217",
-    },
-    {
-      cmd: "/verificado",
-      aliases: ["/ok", "/confirmado"],
-      tipo: "texto",
-      etiqueta: "Pago verificado",
-      desc: "Confirma el pago y avisa que pasó a preparación",
-      texto: "¡Pago verificado! Tu pedido ya pasó a preparación. 🥟",
-    },
-    {
-      cmd: "/listo",
-      aliases: ["/retiro"],
-      tipo: "texto",
-      etiqueta: "Pedido listo",
-      desc: "Avisa que el pedido está listo para retirar o salir",
-      texto: "¡Tu pedido ya está listo! 🥟 Puedes pasar a retirarlo o en breve sale con el delivery.",
-    },
-    {
-      cmd: "/camino",
-      aliases: ["/delivery", "/moto"],
-      tipo: "texto",
-      etiqueta: "Va en camino",
-      desc: "Avisa que el pedido salió con el repartidor",
-      texto: "¡Tu pedido va en camino con el repartidor! 🛵",
-    },
-    {
       cmd: "/ubicacion",
       aliases: ["/ubi", "/gps"],
+      grupo: "Atención",
       tipo: "texto",
       etiqueta: "Pedir ubicación",
       desc: "Solicita la ubicación actual o punto de referencia",
@@ -92,6 +47,7 @@
     {
       cmd: "/horario",
       aliases: ["/hora", "/abierto"],
+      grupo: "Atención",
       tipo: "texto",
       etiqueta: "Horario de atención",
       desc: "Envía los horarios de día y noche más el enlace del menú",
@@ -100,10 +56,56 @@
     {
       cmd: "/espera",
       aliases: ["/momento", "/ya"],
+      grupo: "Atención",
       tipo: "texto",
       etiqueta: "Un momento",
       desc: "Avisa rápido que ya lo vas a atender",
       texto: "¡Un momento por favor! Ya te atendemos.",
+    },
+    {
+      cmd: "/venezuela",
+      aliases: ["/bdv", "/0102", "/vzla"],
+      grupo: "Pago Móvil (QR)",
+      tipo: "banco",
+      banco: "venezuela",
+      etiqueta: "Banco de Venezuela (0102)",
+      desc: "Envía QR + 27853152 0102 04127468217",
+    },
+    {
+      cmd: "/bancamiga",
+      aliases: ["/bancaamiga", "/ba", "/0172"],
+      grupo: "Pago Móvil (QR)",
+      tipo: "banco",
+      banco: "bancamiga",
+      etiqueta: "Bancamiga (0172)",
+      desc: "Envía QR + 27853152 0172 04127468217",
+    },
+    {
+      cmd: "/verificado",
+      aliases: ["/ok", "/confirmado"],
+      grupo: "Pedido",
+      tipo: "texto",
+      etiqueta: "Pago verificado",
+      desc: "Confirma el pago y avisa que pasó a preparación",
+      texto: "¡Pago verificado! Tu pedido ya pasó a preparación. 🥟",
+    },
+    {
+      cmd: "/listo",
+      aliases: ["/retiro"],
+      grupo: "Pedido",
+      tipo: "texto",
+      etiqueta: "Pedido listo",
+      desc: "Avisa que el pedido está listo para retirar o salir",
+      texto: "¡Tu pedido ya está listo! 🥟 Puedes pasar a retirarlo o en breve sale con el delivery.",
+    },
+    {
+      cmd: "/camino",
+      aliases: ["/delivery", "/moto"],
+      grupo: "Pedido",
+      tipo: "texto",
+      etiqueta: "Va en camino",
+      desc: "Avisa que el pedido salió con el repartidor",
+      texto: "¡Tu pedido va en camino con el repartidor! 🛵",
     },
   ];
 
@@ -138,7 +140,9 @@
   let waDrafts = new Map();
   let waCmdIdx = 0;
   let waCmdForzado = false;
+  let waPendienteBanco = null;
   let waPushActivo = false;
+  const waEsPantallaAncha = () => matchMedia("(min-width: 1080px)").matches;
   let waPushAvisoOculto = (() => {
     try { return localStorage.getItem("pa.wa.pushOff") === "1"; } catch (_) { return false; }
   })();
@@ -280,7 +284,7 @@
       waCargado = true;
       if (waActivoJid && !waMsgs.has(waActivoJid)) {
         waSeleccionarChat(waActivoJid, false);
-      } else if (!waActivoJid && waChats.length && matchMedia("(min-width: 900px)").matches) {
+      } else if (!waActivoJid && waChats.length && waEsPantallaAncha()) {
         waSeleccionarChat(waChats[0].jid, false);
       }
       pintarTabs();
@@ -303,6 +307,7 @@
     waActivoJid = jid || "";
     waCmdForzado = false;
     waCmdIdx = 0;
+    waPendienteBanco = null;
     try { sessionStorage.setItem("pa.wa.jid", waActivoJid); } catch (_) {}
     if (!jid) {
       if (!sinPintar) {
@@ -691,12 +696,37 @@
     });
   }
 
+  function waRenderPendBanco() {
+    const box = $("#waPendBanco");
+    if (!box) return;
+    if (!waPendienteBanco) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    const dis = waEnviando ? " disabled" : "";
+    const lblEnv = waEnviandoPago === waPendienteBanco.banco ? "Enviando QR…" : "Enviar QR";
+    box.hidden = false;
+    box.innerHTML = `
+      <span class="waPendBancoTxt">🏦 ¿Enviar QR + datos de <b>${esc(waPendienteBanco.etiqueta)}</b>?</span>
+      <div class="waPendBancoActs">
+        <button type="button" class="btn brand waPillBtn" data-wa="confirmarBanco"${dis}>${lblEnv}</button>
+        <button type="button" class="btn ghost waPillBtn" data-wa="cancelarBanco">Cancelar</button>
+      </div>`;
+  }
+
   function waRenderCmdMenu() {
     const menu = $("#waCmdMenu");
     const txt = $("#waTxt");
+    const cmdBtn = $("#waCmdBtn");
     if (!menu || !txt) return;
     const lista = waCoincidirComandos(txt.value);
-    if (!lista.length || (!txt.value.startsWith("/") && !waCmdForzado)) {
+    const abierto = lista.length > 0 && (txt.value.startsWith("/") || waCmdForzado);
+    if (cmdBtn) {
+      cmdBtn.setAttribute("aria-expanded", String(abierto));
+      cmdBtn.classList.toggle("on", abierto);
+    }
+    if (!abierto) {
       menu.hidden = true;
       menu.innerHTML = "";
       return;
@@ -704,31 +734,51 @@
     if (waCmdIdx >= lista.length) waCmdIdx = 0;
     if (waCmdIdx < 0) waCmdIdx = lista.length - 1;
     menu.hidden = false;
-    menu.innerHTML = lista.map((c, idx) => `
-      <button type="button" class="waCmdItem${idx === waCmdIdx ? " on" : ""}" data-wa="ejCmd" data-cmd="${esc(c.cmd)}">
+    const html = [`<div class="waCmdHint">Toca una respuesta para escribirla antes de enviar</div>`];
+    let ultGrupo = "";
+    lista.forEach((c, idx) => {
+      const grp = c.grupo || "";
+      if (grp && grp !== ultGrupo) {
+        html.push(`<div class="waCmdGrp">${esc(grp)}</div>`);
+        ultGrupo = grp;
+      }
+      html.push(`<button type="button" class="waCmdItem${idx === waCmdIdx ? " on" : ""}" data-wa="ejCmd" data-cmd="${esc(c.cmd)}">
         <span class="waCmdTop"><b>${esc(c.cmd)}</b><small>${esc(c.etiqueta)}</small></span>
         <span class="waCmdDesc">${esc(c.desc)}</span>
-      </button>`).join("");
+      </button>`);
+    });
+    menu.innerHTML = html.join("");
   }
 
   function waEjecutarComando(cmd) {
     if (!cmd) return;
     const txt = $("#waTxt");
-    if (txt) {
-      txt.value = "";
-      txt.style.height = "40px";
-    }
-    if (waActivoJid) waDrafts.delete(waActivoJid);
     waCmdForzado = false;
     waCmdIdx = 0;
-    waRenderCmdMenu();
     if (cmd.tipo === "banco") {
-      waEnviarPagoBanco(cmd.banco);
-    } else {
-      const activo = waChats.find(x => x.jid === waActivoJid) || null;
-      const body = typeof cmd.texto === "function" ? cmd.texto(activo) : cmd.texto;
-      waEnviar(body);
+      if (txt && txt.value.trim().startsWith("/")) {
+        txt.value = "";
+        txt.style.height = "42px";
+        if (waActivoJid) waDrafts.delete(waActivoJid);
+      }
+      waPendienteBanco = { banco: cmd.banco, etiqueta: cmd.etiqueta };
+      waRenderCmdMenu();
+      waRenderPendBanco();
+      return;
     }
+    waPendienteBanco = null;
+    waRenderPendBanco();
+    const activo = waChats.find(x => x.jid === waActivoJid) || null;
+    const body = typeof cmd.texto === "function" ? cmd.texto(activo) : cmd.texto;
+    if (txt) {
+      txt.value = body;
+      txt.style.height = "auto";
+      txt.style.height = Math.min(110, Math.max(42, txt.scrollHeight)) + "px";
+      if (waActivoJid) waDrafts.set(waActivoJid, body);
+      txt.focus();
+      try { txt.setSelectionRange(body.length, body.length); } catch (_) {}
+    }
+    waRenderCmdMenu();
   }
 
   async function waEnviarPagoBanco(bancoId, opts = {}) {
@@ -808,18 +858,15 @@
   }
 
   function waActualizarComposerEstado() {
-    document.querySelectorAll("[data-wa='enviarBanco']").forEach(btn => {
-      const bid = btn.dataset.banco;
-      btn.disabled = waEnviando;
-      btn.innerHTML = waEnviandoPago === bid
-        ? "Enviando QR…"
-        : `${waIco("banco")}<span>${bid === "venezuela" ? "Venezuela" : "Bancamiga"}</span>`;
-    });
-    document.querySelectorAll("[data-wa='rapidoEnv']").forEach(btn => {
-      btn.disabled = waEnviando;
-    });
     const sendBtn = $("#waBtnEnviar");
     if (sendBtn) sendBtn.disabled = waEnviando;
+    const confBancoBtn = document.querySelector("#waPendBanco [data-wa='confirmarBanco']");
+    if (confBancoBtn) {
+      confBancoBtn.disabled = waEnviando;
+      if (waPendienteBanco) {
+        confBancoBtn.textContent = waEnviandoPago === waPendienteBanco.banco ? "Enviando QR…" : "Enviar QR";
+      }
+    }
   }
 
   async function waOcrMedia(mediaPath, esperadoBs = 0) {
@@ -1350,7 +1397,7 @@
     const pedReg = activo.ultimo_pedido_id ? pedidos[activo.ultimo_pedido_id] : null;
     const pedActivo = pedReg && !waEsCancelado(pedReg) ? pedReg : null;
     const pedCancelado = pedReg && waEsCancelado(pedReg) ? pedReg : null;
-    const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
+    const mov = waActivoJid && !waEsPantallaAncha();
     return `
       <div class="waChatWho">
         ${mov ? `<button class="btn ghost waBack" data-wa="volverLista" aria-label="Volver a chats">‹</button>` : ""}
@@ -1379,20 +1426,10 @@
       </div>
       <footer class="waCompose">
         <div class="waCmdMenu" id="waCmdMenu" hidden></div>
-        <div class="waRapidos">
-          <button type="button" class="waRapSaludo" data-wa="rapidoEnv" data-cmd="/hola"${dis}>${waIco("saludo")}<span>Saludar + Menú</span></button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/pedir"${dis}>${waIco("menu")}<span>Pedir por menú</span></button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/menu"${dis}>${waIco("enlace")}<span>Link menú</span></button>
-          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="venezuela"${dis}>${waEnviandoPago === "venezuela" ? "Enviando QR…" : `${waIco("banco")}<span>Venezuela</span>`}</button>
-          <button type="button" class="waRapBanco" data-wa="enviarBanco" data-banco="bancamiga"${dis}>${waEnviandoPago === "bancamiga" ? "Enviando QR…" : `${waIco("banco")}<span>Bancamiga</span>`}</button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/verificado"${dis}>${waIco("check")}<span>Pago OK</span></button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/listo"${dis}>${waIco("cocina")}<span>Listo</span></button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/camino"${dis}>${waIco("delivery")}<span>En camino</span></button>
-          <button type="button" data-wa="rapidoEnv" data-cmd="/ubicacion"${dis}>${waIco("pin")}<span>Ubicación</span></button>
-          <button type="button" class="waRapMas" data-wa="abrirCmds">${waIco("rayo")}<span>Más (/)</span></button>
-        </div>
+        <div class="waPendBanco" id="waPendBanco" hidden></div>
         <div class="waInputRow">
-          <textarea id="waTxt" rows="1" placeholder="Escribe un mensaje o /hola, /menu, /bdv…">${esc(draft)}</textarea>
+          <button type="button" class="btn ghost waCmdBtn" data-wa="abrirCmds" id="waCmdBtn" title="Respuestas rápidas y Pago Móvil" aria-label="Respuestas rápidas" aria-expanded="false">${waIco("rayo")}</button>
+          <textarea id="waTxt" rows="1" placeholder="Escribe un mensaje…">${esc(draft)}</textarea>
           <button type="button" class="btn brand waSendBtn" data-wa="enviar" id="waBtnEnviar" aria-label="Enviar"${dis}>${waIco("enviar")}</button>
         </div>
       </footer>`;
@@ -1427,7 +1464,7 @@
     if (!wrap || !pane || !listaEl) return;
 
     const activo = waChats.find(c => c.jid === waActivoJid) || null;
-    const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
+    const mov = waActivoJid && !waEsPantallaAncha();
     listaEl.classList.toggle("oculta", !!(mov && activo));
     pane.className = activo ? `waChat${mov && !activo ? " oculta" : ""}` : `waPanelVacio${mov ? " oculta" : ""}`;
 
@@ -1454,6 +1491,7 @@
     pane.innerHTML = waChatPaneHTML(activo);
     if (activo && (opts.forzarAbajo || opts.cambioChat)) waBajarScroll(true);
     waRenderCmdMenu();
+    waRenderPendBanco();
   }
 
   let waDescartarArmado = false;
@@ -1491,7 +1529,7 @@
     }
 
     const activo = waChats.find(c => c.jid === waActivoJid) || null;
-    const mov = waActivoJid && !matchMedia("(min-width: 900px)").matches;
+    const mov = waActivoJid && !waEsPantallaAncha();
     const cnt = waConteosFiltros();
     const fLbls = [
       ["todos", "Todos"],
@@ -1642,7 +1680,13 @@
   // ---------- 10. Eventos ----------
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-wa]");
-    if (!b) return;
+    if (!b) {
+      if (waCmdForzado && !e.target.closest("#waCmdMenu, #waCmdBtn, #waTxt")) {
+        waCmdForzado = false;
+        waRenderCmdMenu();
+      }
+      return;
+    }
     const a = b.dataset.wa;
 
     if (a === "modo") { waModoManual = b.dataset.k === "manual"; pintar(); return; }
@@ -1695,15 +1739,25 @@
       return;
     }
     if (a === "enviar") { waEnviar(); return; }
-    if (a === "enviarBanco") { waEnviarPagoBanco(b.dataset.banco); return; }
+    if (a === "confirmarBanco") {
+      const pend = waPendienteBanco;
+      if (!pend) return;
+      await waEnviarPagoBanco(pend.banco);
+      waPendienteBanco = null;
+      waRenderPendBanco();
+      return;
+    }
+    if (a === "cancelarBanco") {
+      waPendienteBanco = null;
+      waRenderPendBanco();
+      return;
+    }
     if (a === "abrirCmds") {
       waCmdForzado = !waCmdForzado;
       waCmdIdx = 0;
       const t = $("#waTxt");
       if (t) {
-        if (waCmdForzado && !t.value.startsWith("/")) t.value = "/";
-        else if (!waCmdForzado && t.value === "/") t.value = "";
-        t.focus();
+        if (waCmdForzado && !t.value.trim()) t.focus();
       }
       waRenderCmdMenu();
       return;
@@ -1713,37 +1767,38 @@
       if (cmd) waEjecutarComando(cmd);
       return;
     }
-    if (a === "rapidoEnv") {
+    if (a === "rapidoCmd") {
       const cmd = waBuscarComandoExacto(b.dataset.cmd);
       if (cmd) waEjecutarComando(cmd);
       return;
     }
-    if (a === "rapidoCmd") {
-      const cmd = waBuscarComandoExacto(b.dataset.cmd);
-      if (cmd && cmd.texto) {
-        const activo = waChats.find(x => x.jid === waActivoJid) || null;
-        const body = typeof cmd.texto === "function" ? cmd.texto(activo) : cmd.texto;
-        const t = $("#waTxt");
-        if (t) {
-          t.value = body;
-          if (waActivoJid) waDrafts.set(waActivoJid, t.value);
-          t.focus();
-          waCmdForzado = false;
-          waRenderCmdMenu();
-        }
-      }
-      return;
-    }
     if (a === "cobrarPedido") {
+      const banco = b.dataset.banco;
+      if (b.dataset.armado !== "1") {
+        b.dataset.origHtml = b.innerHTML;
+        b.dataset.armado = "1";
+        b.classList.add("confirmar");
+        b.textContent = banco === "venezuela" ? "¿Enviar Venezuela?" : "¿Enviar Bancamiga?";
+        setTimeout(() => {
+          if (!b.isConnected || b.dataset.armado !== "1") return;
+          delete b.dataset.armado;
+          b.classList.remove("confirmar");
+          if (b.dataset.origHtml) b.innerHTML = b.dataset.origHtml;
+        }, 4000);
+        return;
+      }
+      delete b.dataset.armado;
+      b.classList.remove("confirmar");
+      if (b.dataset.origHtml) b.innerHTML = b.dataset.origHtml;
       const msgs = waMsgs.get(waActivoJid) || [];
       const m = msgs.find(x => String(x.id) === b.dataset.mid);
       const parsed = m ? leerPedido(m.texto) : null;
       if (parsed && parsed.items.length) {
         const totUsd = totalDe(parsed), t = tasaHoy(), totBs = t ? totUsd * t : 0;
         const montoTexto = totBs ? `Total a pagar: ${fbs(totBs)} (${fmt(totUsd)})` : `Total a pagar: ${fmt(totUsd)}`;
-        await waEnviarPagoBanco(b.dataset.banco, { montoTexto, pedidoId: parsed.id || null });
+        await waEnviarPagoBanco(banco, { montoTexto, pedidoId: parsed.id || null });
       } else {
-        await waEnviarPagoBanco(b.dataset.banco);
+        await waEnviarPagoBanco(banco);
       }
       return;
     }
@@ -1938,7 +1993,26 @@
       } catch (err) { toast(err.message); }
       return;
     }
-    if (a === "avisarPed") { await waAvisarPedido(b.dataset.id, b.dataset.est || "listo"); return; }
+    if (a === "avisarPed") {
+      if (b.dataset.armado !== "1") {
+        b.dataset.origHtml = b.innerHTML;
+        b.dataset.armado = "1";
+        b.classList.add("confirmar");
+        b.textContent = "¿Avisar por WA?";
+        setTimeout(() => {
+          if (!b.isConnected || b.dataset.armado !== "1") return;
+          delete b.dataset.armado;
+          b.classList.remove("confirmar");
+          if (b.dataset.origHtml) b.innerHTML = b.dataset.origHtml;
+        }, 4000);
+        return;
+      }
+      delete b.dataset.armado;
+      b.classList.remove("confirmar");
+      if (b.dataset.origHtml) b.innerHTML = b.dataset.origHtml;
+      await waAvisarPedido(b.dataset.id, b.dataset.est || "listo");
+      return;
+    }
   });
 
   document.addEventListener("input", e => {
@@ -2096,20 +2170,25 @@
       waCargarChats(true);
     }
   });
+  const waMqAncha = matchMedia("(min-width: 1080px)");
+  if (waMqAncha && typeof waMqAncha.addEventListener === "function") {
+    waMqAncha.addEventListener("change", () => { if (waEnVistaChat() && waEstaMontado()) waActualizarChat(); });
+  }
 
   // ---------- 11. Estilos ----------
   document.head.insertAdjacentHTML("beforeend", `<style>
-    .waShell { display:flex; flex-direction:column; flex:1; min-height:0; gap:8px; }
-    .waBorradorBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:12px; background:var(--warnbg); border:1.5px solid #F2B705; font-size:.86rem; flex:none; }
+    .waShell { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; width:100%; max-width:100%; gap:8px; }
+    .waBorradorBar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:12px; background:var(--warnbg); border:1.5px solid #F2B705; font-size:.86rem; flex:none; min-width:0; max-width:100%; }
     .waBorradorActs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
     .waBarDescartar.confirmar { background:var(--badbg) !important; color:var(--bad) !important; border-color:var(--bad) !important; font-weight:800; }
     .waWrap { --wa-bg:#efeae2; --wa-panel:#ffffff; --wa-hdr:#f6f7f9; --wa-in:#ffffff; --wa-out:#d9fdd3; --wa-line:#e6e2d8; --wa-fg:#111b21; --wa-muted:#5c6b75; --wa-sel:#eef4f2;
-      display:grid; grid-template-columns:minmax(280px,348px) minmax(0,1fr); flex:1; height:100%; min-height:0; min-width:0; max-width:100%;
+      display:grid; grid-template-columns:minmax(260px,330px) minmax(0,1fr); flex:1; height:100%; width:100%; min-height:0; min-width:0; max-width:100%;
       border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--wa-panel); color:var(--wa-fg); box-shadow:0 8px 28px -14px rgba(0,0,0,.22); }
     @media (prefers-color-scheme:dark) { .waWrap { --wa-bg:#0d1419; --wa-panel:#141d24; --wa-hdr:#1d2830; --wa-in:#1f2c34; --wa-out:#0c5243; --wa-line:#283640; --wa-fg:#ecf0f2; --wa-muted:#8fa0ab; --wa-sel:#1f3038; } }
-    @media (max-width:899px) { .waWrap { grid-template-columns:minmax(0,1fr); border:0; border-radius:0; box-shadow:none; } .waWrap .oculta { display:none !important; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
+    @media (max-width:1079px) { .waWrap { grid-template-columns:minmax(0,1fr); } .waWrap .oculta { display:none !important; } }
+    @media (max-width:899px) { .waWrap { border:0; border-radius:0; box-shadow:none; } .waBorradorBar { border-radius:0; border-left:0; border-right:0; } }
     .waLista { display:flex; flex-direction:column; border-right:1px solid var(--wa-line); background:var(--wa-panel); height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; }
-    .waTopBar { padding:11px 12px 10px; background:var(--wa-hdr); display:grid; gap:9px; border-bottom:1px solid var(--wa-line); flex:none; }
+    .waTopBar { padding:11px 12px 10px; background:var(--wa-hdr); display:grid; grid-template-columns:minmax(0,1fr); gap:9px; border-bottom:1px solid var(--wa-line); flex:none; min-width:0; }
     .waTopTit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
     .waTopTit b { font:700 1.1rem var(--display); letter-spacing:.01em; }
     .waIcoBtn { width:34px; height:34px; padding:0 !important; display:grid; place-items:center; border-radius:999px !important; }
@@ -2141,8 +2220,8 @@
     .waTopBar input::-webkit-search-cancel-button { -webkit-appearance:none; appearance:none; }
     .waBuscarClr { position:absolute; right:6px; width:26px; height:26px; border:0; border-radius:999px; background:var(--wa-line); color:var(--wa-fg); font:800 .95rem/1 var(--body); cursor:pointer; display:grid; place-items:center; }
     .waBuscarClr[hidden] { display:none !important; }
-    .waFiltros { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
-    .waFiltros::-webkit-scrollbar, .waRapidos::-webkit-scrollbar { display:none; }
+    .waFiltros { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; min-width:0; max-width:100%; }
+    .waFiltros::-webkit-scrollbar { display:none; }
     .waFiltros button { border:1px solid transparent; border-radius:999px; padding:5px 12px; font:700 .78rem var(--body); background:var(--wa-panel); color:var(--wa-muted); cursor:pointer; flex:none; transition:background .15s, color .15s, border-color .15s; }
     .waFiltros button:hover { border-color:#00a884; color:var(--wa-fg); }
     .waFiltros button[aria-pressed="true"] { background:#00a884; color:#fff; border-color:#00a884; }
@@ -2171,10 +2250,10 @@
     .waEmptyIco { width:54px; height:54px; border-radius:50%; background:rgba(0,168,132,.14); color:#00a884; display:grid; place-items:center; }
     .waEmptyIco .ico { width:28px; height:28px; }
     .waChat { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; max-width:100%; overflow:hidden; background:var(--wa-bg); background-image:radial-gradient(rgba(128,128,128,.075) 1px,transparent 0); background-size:18px 18px; }
-    .waChatHdr { padding:9px 12px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; }
+    .waChatHdr { padding:9px 12px; background:var(--wa-hdr); border-bottom:1px solid var(--wa-line); display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; min-width:0; max-width:100%; }
     .waChatWho { display:flex; align-items:center; gap:9px; min-width:0; flex:1; }
     .waChatWho .waAv { width:38px; height:38px; font-size:.94rem; }
-    .waWhoTxt { min-width:0; }
+    .waWhoTxt { min-width:0; overflow:hidden; }
     .waWhoTxt b { display:block; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .waWhoTxt small, .waWhoTxt small a { display:block; color:var(--wa-muted); text-decoration:none; font-size:.76rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .waBack { padding:0 !important; width:36px; height:36px; font-size:1.45rem !important; min-width:36px; border-radius:50% !important; line-height:1; display:grid; place-items:center; }
@@ -2187,14 +2266,14 @@
     .waRow { display:flex; }
     .waRow.in { justify-content:flex-start; }
     .waRow.out { justify-content:flex-end; }
-    .waBubble { max-width:min(84%, 520px); padding:9px 12px 6px; border-radius:16px 16px 16px 4px; background:var(--wa-in); box-shadow:0 1px 2.5px rgba(0,0,0,.09); display:grid; gap:5px; }
+    .waBubble { max-width:min(88%, 520px); padding:9px 12px 6px; border-radius:16px 16px 16px 4px; background:var(--wa-in); box-shadow:0 1px 2.5px rgba(0,0,0,.09); display:grid; grid-template-columns:minmax(0,1fr); gap:5px; min-width:0; overflow-wrap:anywhere; }
     .waRow.out .waBubble { background:var(--wa-out); border-radius:16px 16px 4px 16px; }
     .waMsgTxt { white-space:pre-wrap; word-break:break-word; font-size:.93rem; line-height:1.42; }
     .waMeta { display:flex; justify-content:flex-end; align-items:center; gap:5px; font-size:.7rem; color:var(--wa-muted); margin-top:1px; }
     .waAck.leido { color:#0284c7; font-weight:800; }
     @media (prefers-color-scheme:dark) { .waAck.leido { color:#53bdeb; } }
-    .waImgWrap { display:grid; gap:6px; }
-    .waImgWrap img { max-width:236px; max-height:236px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
+    .waImgWrap { display:grid; gap:6px; min-width:0; }
+    .waImgWrap img { width:100%; max-width:min(236px, 100%); max-height:236px; border-radius:10px; object-fit:cover; cursor:zoom-in; }
     .waUseBtn { border:0; border-radius:10px; padding:8px 11px; font:700 .8rem var(--body); background:#F2B705; color:#1A1A1A; cursor:pointer; }
     .waUseBtn.ok { background:var(--okbg); color:var(--ok); border:1px solid var(--ok); }
     .waLoc { background:rgba(0,0,0,.06); border-radius:10px; padding:8px 10px; display:grid; gap:3px; font-size:.84rem; }
@@ -2209,31 +2288,33 @@
     .waPedSub.info { color:#2563eb; }
     .waPedSub.bad { color:var(--bad); }
     @media (prefers-color-scheme:dark) { .waPedSub.info { color:#93c5fd; } }
-    .waPedGrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .waPedGrid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+    @media (max-width:380px) { .waPedGrid { grid-template-columns:minmax(0, 1fr); } }
     .waPedGrid .btn { padding:9px 8px; font-size:.82rem; }
     .waPedGrid .waMini { padding:7px 8px; font-size:.78rem; }
+    .waPedGrid .btn.confirmar, .btn.confirmar { background:var(--warnbg) !important; color:var(--fg) !important; border:1.5px solid #F2B705 !important; font-weight:800; }
     .waPedLinks { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
     .waPedLink { justify-self:start; padding:2px 0 !important; font-size:.79rem !important; color:var(--wa-muted) !important; }
-    .waCompose { position:relative; background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:8px 10px calc(9px + env(safe-area-inset-bottom,0px)); display:grid; gap:7px; flex:none; }
-    .waCmdMenu { position:absolute; left:10px; right:10px; bottom:100%; margin-bottom:6px; background:var(--wa-panel); border:1.5px solid var(--wa-line); border-radius:14px; box-shadow:0 10px 28px rgba(0,0,0,.18); padding:6px; display:grid; gap:4px; max-height:260px; overflow-y:auto; z-index:20; }
+    .waCompose { position:relative; background:var(--wa-hdr); border-top:1px solid var(--wa-line); padding:8px 10px calc(9px + env(safe-area-inset-bottom,0px)); display:grid; grid-template-columns:minmax(0,1fr); gap:7px; flex:none; min-width:0; max-width:100%; }
+    .waCmdMenu { position:absolute; left:10px; right:10px; bottom:100%; margin-bottom:6px; background:var(--wa-panel); border:1.5px solid var(--wa-line); border-radius:14px; box-shadow:0 10px 28px rgba(0,0,0,.18); padding:6px; display:grid; gap:3px; max-height:min(320px, 52dvh); overflow-y:auto; z-index:20; }
     .waCmdMenu[hidden] { display:none !important; }
+    .waCmdHint { font-size:.74rem; font-weight:700; color:var(--wa-muted); padding:4px 10px 6px; border-bottom:1px solid var(--wa-line); margin-bottom:2px; }
+    .waCmdGrp { font-size:.7rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--wa-muted); padding:7px 10px 2px; }
     .waCmdItem { width:100%; border:0; background:transparent; color:var(--wa-fg); text-align:left; padding:8px 10px; border-radius:10px; cursor:pointer; display:grid; gap:2px; }
     .waCmdItem:hover, .waCmdItem.on { background:var(--wa-sel); }
     .waCmdTop { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .waCmdTop b { color:#00a884; font-size:.88rem; }
     .waCmdTop small { color:var(--wa-muted); font-weight:700; font-size:.76rem; }
     .waCmdDesc { color:var(--wa-muted); font-size:.78rem; }
-    .waRapidos { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; padding-bottom:1px; }
-    .waRapidos button { flex:none; display:inline-flex; align-items:center; gap:5px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); border-radius:999px; padding:6px 11px; font:700 .78rem/1 var(--body); cursor:pointer; transition:border-color .14s, background .14s, transform .1s; min-height:32px; }
-    .waRapidos button .ico { width:14px; height:14px; flex:none; }
-    .waRapidos button:hover:not(:disabled) { border-color:#00a884; }
-    .waRapidos button:active:not(:disabled) { transform:scale(.97); }
-    .waRapidos button.waRapSaludo { border-color:rgba(0,168,132,.6); background:rgba(0,168,132,.13); color:var(--wa-fg); }
-    .waRapidos button.waRapBanco { border-color:#F2B705; background:rgba(242,183,5,.15); }
-    .waRapidos button.waRapMas { border-style:dashed; color:var(--wa-muted); }
-    .waRapidos button:disabled { opacity:.5; cursor:not-allowed; }
-    .waInputRow { display:flex; gap:8px; align-items:flex-end; }
-    .waInputRow textarea { flex:1; min-height:42px; max-height:96px; resize:none; border-radius:21px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:10px 15px; font:600 .95rem/1.3 var(--body); transition:border-color .15s; }
+    .waPendBanco { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(242,183,5,.15); border:1.5px solid #F2B705; border-radius:12px; padding:8px 10px; font-size:.84rem; min-width:0; }
+    .waPendBanco[hidden] { display:none !important; }
+    .waPendBancoTxt { min-width:0; flex:1 1 180px; }
+    .waPendBancoActs { display:flex; align-items:center; gap:6px; flex:none; }
+    .waInputRow { display:flex; gap:8px; align-items:flex-end; min-width:0; max-width:100%; }
+    .waCmdBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; border:1px solid var(--wa-line) !important; background:var(--wa-panel) !important; color:var(--wa-fg) !important; }
+    .waCmdBtn .ico { width:19px; height:19px; }
+    .waCmdBtn.on { border-color:#00a884 !important; background:rgba(0,168,132,.14) !important; color:#00a884 !important; }
+    .waInputRow textarea { flex:1 1 auto; min-width:0; min-height:42px; max-height:110px; resize:none; border-radius:21px; border:1px solid var(--wa-line); background:var(--wa-panel); color:var(--wa-fg); padding:10px 15px; font:600 .95rem/1.3 var(--body); transition:border-color .15s; }
     .waInputRow textarea:focus { outline:none; border-color:#00a884; }
     .waSendBtn { width:42px; height:42px; padding:0 !important; border-radius:50% !important; display:grid; place-items:center; flex:none; }
     .waSendBtn .ico { width:19px; height:19px; }
