@@ -552,8 +552,8 @@ function pagoHTML(x) {
   }
   return `<div class="pago"><div class="oh"><b>↩️ Devolución al cliente</b>${quitar}</div><div class="fields">
       <label>Monto ($)<input data-p="${k}" data-f="usdIn" inputmode="decimal" value="${esc(String(x.usdIn).replace(".", ","))}"></label>
-      <label>Cómo<select data-p="${k}" data-f="medio">${["Pago móvil", "Efectivo $", "Efectivo Bs"].map(m => `<option${m === x.medio ? " selected" : ""}>${m}</option>`).join("")}</select></label>
-      <label>Ref. (si fue pago móvil)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}"></label></div></div>`;
+      <label>Cómo<select data-p="${k}" data-f="medio">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs"].map(m => `<option${m === x.medio ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      ${x.medio === "Pago móvil" ? `<label>Ref. (6 dígitos)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}"></label>` : ""}</div></div>`;
 }
 
 function revisar() {
@@ -817,6 +817,21 @@ async function recEjecutarOcr(idx = capIdx, forzar = false) {
   }
 }
 
+const REC_MEDIOS_DEV = ["Pago móvil", "Punto", "Efectivo Bs", "Efectivo $"];
+function recMediosCobrado(pedido) {
+  const mapa = new Map(REC_MEDIOS_DEV.map(m => [m, 0]));
+  vivos(pedido).filter(x => x.cobrado).forEach(x => {
+    const m = (x.forma === "Vuelto" || x.forma === "Devolución") ? (x.medio || "") : x.forma;
+    if (mapa.has(m)) mapa.set(m, mapa.get(m) + num(x.usd));
+  });
+  return REC_MEDIOS_DEV.map(medio => ({ medio, usd: Math.round(mapa.get(medio) * 100) / 100 }));
+}
+function recMedioPrincipal(pedido) {
+  const lista = recMediosCobrado(pedido).filter(o => o.usd > 0.01);
+  if (!lista.length) return "Efectivo $";
+  return lista.sort((a, b) => b.usd - a.usd)[0].medio;
+}
+
 function abrirBorrador(pedido, modo, opts = {}) {
   limpiarDescarte();
   recibirPausado = false;
@@ -845,11 +860,22 @@ function abrirBorrador(pedido, modo, opts = {}) {
     }
   }
   if (modo === "devolver") {
-    const cobrado = vivos(pedido).filter(x => x.cobrado).reduce((a, x) => a + x.usd, 0);
+    const cobrado = Math.round(vivos(pedido).filter(x => x.cobrado).reduce((a, x) => a + x.usd, 0) * 100) / 100;
     if (cobrado > 0.01) {
-      const d = pagoNuevo("Devolución", cobrado);
-      d.medio = vivos(pedido).some(x => x.forma === "Pago móvil") ? "Pago móvil" : "Efectivo $";
-      b.pagos = [d];
+      const porMedio = recMediosCobrado(pedido);
+      const devs = porMedio.filter(o => o.usd > 0.01).map(o => {
+        const d = pagoNuevo("Devolución", Math.round(o.usd * 100) / 100);
+        d.medio = o.medio;
+        return d;
+      });
+      const sumDevs = devs.reduce((a, d) => a + num(d.usdIn), 0);
+      if (devs.length && Math.abs(sumDevs - cobrado) <= 0.02) {
+        b.pagos = devs;
+      } else {
+        const d = pagoNuevo("Devolución", cobrado);
+        d.medio = recMedioPrincipal(pedido);
+        b.pagos = [d];
+      }
     }
   }
   borrador = b;
@@ -1331,7 +1357,9 @@ function iniciarEventosRecibir() {
         const cobradoPrev = vivos(p).filter(x => x.cobrado).reduce((sum, x) => sum + x.usd, 0);
         const yaDev = borrador.pagos.reduce((sum, x) => sum + Math.abs(usdDe(x)), 0);
         const faltaDev = Math.max(0, cobradoPrev - yaDev);
-        borrador.pagos.push(pagoNuevo("Devolución", faltaDev));
+        const d = pagoNuevo("Devolución", faltaDev);
+        d.medio = recMedioPrincipal(p);
+        borrador.pagos.push(d);
       } else {
         const cub = cubiertoDe(p, borrador.pagos.map(x => ({ usd: usdDe(x) })));
         const falta = Math.max(0, totalDe(p) - cub);
@@ -1392,6 +1420,12 @@ function iniciarEventosRecibir() {
         el.closest(".recVistoCard")?.classList.toggle("on", x.visto);
       } else if (f === "cobrado") {
         x.cobrado = el.value === "1";
+        guardarBorrador();
+        pintar();
+        return;
+      } else if (f === "medio") {
+        x.medio = el.value;
+        if (x.medio !== "Pago móvil") x.ref = "";
         guardarBorrador();
         pintar();
         return;
@@ -1499,7 +1533,7 @@ function iniciarEventosRecibir() {
       if (f && agregarImagen(f)) pintar();
       return;
     }
-    if (e.target.id === "e-entrega" || e.target.dataset.f === "cobrado") {
+    if (e.target.id === "e-entrega" || e.target.dataset.f === "cobrado" || e.target.dataset.f === "medio") {
       e.target.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
