@@ -643,28 +643,46 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .cierreCheckRow .btn { padding:5px 10px; min-height:34px; font-size:.8rem; }
 .cierreCerrarBox { margin-top:4px; display:grid; gap:8px; }
 .cierreCerrarBox .btn.big { width:100%; min-height:52px; font-size:1.06rem; }
-.pmBancoCell { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.pmBancoThumb { width:96px; height:128px; object-fit:cover; border-radius:10px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; flex:none; }
-.pmCardList { display:grid; gap:10px; }
-.pmCard { display:grid; gap:8px; padding:12px 14px; border-radius:14px; border:1.5px solid var(--line); border-left-width:6px; background:var(--surface); }
+.pmBancoFotoBtn { position:relative; width:108px; height:146px; padding:0; border-radius:12px; border:1.5px solid var(--line); background:#111; overflow:hidden; cursor:zoom-in; display:grid; place-items:center; color:#fff; flex:none; }
+.pmBancoFotoBtn .pmBancoThumb { width:100%; height:100%; object-fit:cover; display:block; }
+.pmBancoFotoBtn .pmBancoPh { display:grid; place-items:center; width:100%; height:100%; color:rgba(255,255,255,.72); font-size:1.4rem; }
+.pmBancoFotoBtn .pmBancoZoom { position:absolute; left:6px; right:6px; bottom:6px; display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:3px 7px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font:700 .72rem var(--body); font-style:normal; backdrop-filter:blur(4px); pointer-events:none; }
+.pmBancoFotoBtn .pmBancoZoom svg { width:13px; height:13px; }
+.pmCardList { display:grid; grid-template-columns:1fr; gap:12px; align-items:start; }
+@media (min-width: 720px) { .pmCardList { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .pmCardList { grid-template-columns:repeat(auto-fill, minmax(min(100%, 440px), 1fr)); } }
+.pmCard { display:grid; gap:10px; padding:14px; border-radius:16px; border:1.5px solid var(--line); border-left-width:6px; background:var(--surface); box-shadow:0 1px 3px rgb(0 0 0 / .05); }
 .pmCard.ok { border-color:var(--ok); background:var(--okbg); }
 .pmCard.bad { border-color:var(--bad); background:var(--badbg); }
 .pmCard.pend { border-color:var(--brand); }
 .pmCard.vuelto { border-color:var(--muted); opacity:.92; }
-.pmCardHead { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-.pmCardId { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font:700 1rem var(--display); }
-.pmCardCli { font-size:.86rem; color:var(--muted); margin-top:2px; }
-.pmCardMonto { text-align:right; font-variant-numeric:tabular-nums; }
-.pmCardMonto b { display:block; font:700 1.18rem var(--display); color:var(--fg); }
-.pmCardMonto small { font-size:.82rem; color:var(--muted); font-weight:700; }
-.pmCardMeta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; font-size:.86rem; color:var(--fg); }
-.pmCardDatos { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; min-width:0; }
-.pmCardMotivo { padding:8px 10px; border-radius:10px; background:rgba(220,38,38,.12); color:var(--bad); font-size:.88rem; font-weight:700; }
-.pmCardActs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-top:4px; border-top:1px solid rgba(0,0,0,.08); }
-.pmCardActs .btn { min-height:40px; padding:7px 12px; font-size:.88rem; }
+.pmCardHead { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:start; gap:8px 12px; padding-bottom:8px; border-bottom:1px solid rgba(128,128,128,.16); }
+.pmCardHeadIzq { min-width:0; }
+.pmCardId { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font:700 1rem var(--display); line-height:1.2; }
+.pmCardCli { font-size:.82rem; color:var(--muted); margin-top:3px; overflow-wrap:anywhere; }
+.pmCardMonto { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.pmCardMonto b { display:block; font:700 1.22rem var(--display); color:var(--fg); line-height:1.1; }
+.pmCardMonto small { display:block; font-size:.82rem; color:var(--muted); font-weight:700; margin-top:2px; }
+.pmCardBody { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:12px; align-items:stretch; }
+.pmCardBody.sinFoto { grid-template-columns:1fr; }
+.pmCardDatos { display:grid; gap:6px; align-content:start; min-width:0; font-size:.86rem; color:var(--fg); }
+.pmDatoRow { display:grid; gap:1px; min-width:0; }
+.pmDatoRow small { font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.pmDatoRow b { font-size:.94rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.pmDatoFoot { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:.78rem; color:var(--muted); margin-top:2px; }
+.pmCardMotivo { padding:8px 10px; border-radius:10px; background:rgba(220,38,38,.12); color:var(--bad); font-size:.86rem; font-weight:700; }
+.pmCardActs { display:grid; gap:8px; padding-top:8px; border-top:1px solid rgba(128,128,128,.16); }
+.pmCardVerif { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.pmCardOp { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.pmCardVerif .btn { width:100%; min-height:42px; padding:8px 10px; font-size:.9rem; justify-content:center; }
+.pmCardOp .btn { width:100%; min-height:36px; padding:6px 10px; font-size:.84rem; justify-content:center; }
 .btn.okBtn { background:#16A34A; color:#fff; border-color:#16A34A; }
 .btn.badBtn { background:#DC2626; color:#fff; border-color:#DC2626; }
-.pmCardOp { display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; }
+@media (max-width: 380px) {
+  .pmBancoFotoBtn { width:92px; height:126px; }
+  .pmCard { padding:12px; }
+  .pmCardMonto b { font-size:1.1rem; }
+}
 .baCard { margin-top:12px; display:grid; gap:10px; }
 .baToggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; border:0; background:none; color:inherit; padding:0; text-align:left; cursor:pointer; font:700 1rem var(--display); }
 .baToggle .meta { font:600 .82rem var(--font); color:var(--muted); display:block; margin-top:2px; }
@@ -4617,12 +4635,14 @@ function estadoBancoDe(x) {
   return "pendiente";
 }
 function pmFotoCeldaHTML(ruta) {
-  if (!ruta) return `<span class="meta">Sin foto</span>`;
+  if (!ruta) return "";
   if (!pagoFotoPreview.has(ruta)) hidratarFotoPago(ruta);
   const src = fotoSrcSegura(pagoFotoPreview.get(ruta) || "");
-  return `<div class="pmBancoCell">${src
-    ? `<img class="pmBancoThumb" src="${esc(src)}" data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`
-    : `<img class="pmBancoThumb" hidden data-pmfoto-img="${esc(ruta)}" data-a="verFotoPago" data-foto="${esc(ruta)}" alt="Comprobante">`}<button type="button" class="btn ghost" data-a="verFotoPago" data-foto="${esc(ruta)}">${icono("camara")} Foto</button></div>`;
+  return `<button type="button" class="pmBancoFotoBtn" data-a="verFotoPago" data-foto="${esc(ruta)}" aria-label="Ampliar comprobante">
+    <img class="pmBancoThumb"${src ? ` src="${esc(src)}"` : " hidden"} data-pmfoto-img="${esc(ruta)}" alt="Comprobante">
+    <span class="pmBancoPh"${src ? " hidden" : ""}>${icono("camara")}</span>
+    <em class="pmBancoZoom">${icono("lupa")} Ampliar</em>
+  </button>`;
 }
 function pBanco() {
   const hoy = ahoraCaracas().fecha;
@@ -4723,32 +4743,38 @@ function pBanco() {
     const subCli = row.tipo === "deuda"
       ? esc(row.d.concepto || "")
       : `${esc(row.p.cliente || "Mostrador")} · ${esc(h12(obj.hora))}${row.ayer ? " · Ayer" : ""}`;
+    const fotoCol = row.esSalida ? "" : pmFotoCeldaHTML(obj.foto);
+    const metaPie = [
+      obj.quien ? `Lo vio: ${esc(obj.quien)}` : "",
+      obj.revisadoPor ? `Revisó: <b>${esc(obj.revisadoPor)}</b>` : "",
+      row.esSalida ? "Salida" : (!obj.foto ? "Sin comprobante" : ""),
+    ].filter(Boolean).map(t => `<span>${t}</span>`).join("");
     const btnVerif = admin && !row.esSalida
-      ? (row.tipo === "deuda"
+      ? `<div class="pmCardVerif">${row.tipo === "deuda"
         ? `<button type="button" class="btn ${est === "verificado" ? "okBtn" : "brand"}" data-a="bancoVerifDeuda" data-did="${esc(row.d.id)}" data-aid="${esc(obj.id)}">${est === "verificado" ? "✓ Verificado" : "✓ Verificar"}</button>
            <button type="button" class="btn ${est === "rechazado" ? "badBtn" : "ghost"}" data-a="bancoRechDeuda" data-did="${esc(row.d.id)}" data-aid="${esc(obj.id)}">✗ No cayó / Mal</button>`
         : `<button type="button" class="btn ${est === "verificado" ? "okBtn" : "brand"}" data-a="bancoVerif" data-id="${esc(row.p.id)}" data-pid="${esc(obj.id)}">${est === "verificado" ? "✓ Verificado" : "✓ Verificar"}</button>
-           <button type="button" class="btn ${est === "rechazado" ? "badBtn" : "ghost"}" data-a="bancoRech" data-id="${esc(row.p.id)}" data-pid="${esc(obj.id)}">✗ No cayó / Mal</button>`)
+           <button type="button" class="btn ${est === "rechazado" ? "badBtn" : "ghost"}" data-a="bancoRech" data-id="${esc(row.p.id)}" data-pid="${esc(obj.id)}">✗ No cayó / Mal</button>`}</div>`
       : "";
     const opBtns = row.tipo === "pedido" && !row.esSalida && !row.p.devuelto
       ? `<div class="pmCardOp"><button type="button" class="btn ghost" data-a="editar" data-id="${esc(row.p.id)}">Editar</button><button type="button" class="btn ghost" data-a="devolver" data-id="${esc(row.p.id)}">Devolver</button></div>`
       : "";
     return `<article class="pmCard ${cls}">
       <div class="pmCardHead">
-        <div>
+        <div class="pmCardHeadIzq">
           <div class="pmCardId">${titId} ${pillEst} ${extraPill}${row.ayer ? `<span class="pill w">Ayer</span>` : ""}</div>
-          <div class="pmCardCli">${subCli}${obj.revisadoPor ? ` · Revisó: <b>${esc(obj.revisadoPor)}</b>` : ""}</div>
+          <div class="pmCardCli">${subCli}</div>
         </div>
         <div class="pmCardMonto"><b>${obj.bs ? fbs(obj.bs) : "—"}</b><small>${fmt(obj.usd)}</small></div>
       </div>
-      <div class="pmCardMeta">
+      <div class="pmCardBody${fotoCol ? "" : " sinFoto"}">
+        ${fotoCol}
         <div class="pmCardDatos">
-          <span><b>Ref:</b> ${esc(obj.ref || "—")}</span>
-          ${obj.banco ? `<span><b>Banco:</b> ${esc(obj.banco)}</span>` : ""}
-          ${obj.telefono ? `<span>📞 ${esc(obj.telefono)}</span>` : ""}
-          ${obj.quien ? `<span class="meta">Lo vio: ${esc(obj.quien)}</span>` : ""}
+          <div class="pmDatoRow"><small>Referencia</small><b>${esc(obj.ref || "—")}</b></div>
+          ${obj.banco ? `<div class="pmDatoRow"><small>Banco</small><b>${esc(obj.banco)}</b></div>` : ""}
+          ${obj.telefono ? `<div class="pmDatoRow"><small>Teléfono</small><b>${esc(obj.telefono)}</b></div>` : ""}
+          ${metaPie ? `<div class="pmDatoFoot">${metaPie}</div>` : ""}
         </div>
-        <div>${row.esSalida ? `<span class="meta">Salida</span>` : pmFotoCeldaHTML(obj.foto)}</div>
       </div>
       ${est === "rechazado" && obj.motivoBanco ? `<div class="pmCardMotivo">Motivo: ${esc(obj.motivoBanco)}${obj.revisadoPor ? ` (${esc(obj.revisadoPor)})` : ""}</div>` : ""}
       ${(btnVerif || opBtns) ? `<div class="pmCardActs">${btnVerif}${opBtns}</div>` : ""}
@@ -6307,7 +6333,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v160";
+const APP_VERSION = "v161";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
