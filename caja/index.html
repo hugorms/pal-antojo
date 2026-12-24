@@ -145,10 +145,10 @@ main.ancho { max-width: 1200px; }
 .vqrOpt:hover, .vqrOpt[aria-pressed="true"] { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
 .vqrOpt b { font-size: .9rem; line-height: 1.2; }
 .vqrOpt small { font-size: .76rem; color: var(--muted); font-weight: 700; overflow-wrap: anywhere; }
-.vqrFrame { background: #FFFFFF; padding: 6px; border-radius: 10px; border: 1px solid #E6E0CF; display: grid; place-items: center; width: 100%; max-width: 140px; aspect-ratio: 1; }
+.vqrFrame { background: #FFFFFF; padding: 6px; border-radius: 10px; border: 1px solid #E6E0CF; display: grid; place-items: center; width: 100%; max-width: 200px; aspect-ratio: 1; }
 .vqrFrame img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .vqrSel { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; }
-.vqrImgBtn { border: 1.5px solid var(--line); border-radius: 12px; background: #FFFFFF; padding: 8px; cursor: pointer; display: grid; place-items: center; width: clamp(148px, 34vw, 210px); aspect-ratio: 1; }
+.vqrImgBtn { border: 1.5px solid var(--line); border-radius: 12px; background: #FFFFFF; padding: 8px; cursor: pointer; display: grid; place-items: center; width: clamp(200px, 48vw, 280px); aspect-ratio: 1; }
 .vqrImgBtn img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .vqrMeta { display: grid; gap: 4px; min-width: 0; align-content: start; }
 .vqrMeta .pill { width: fit-content; }
@@ -160,22 +160,22 @@ main.ancho { max-width: 1200px; }
 .vqrActs .btn { padding: 7px 11px; font-size: .84rem; }
 @media (max-width: 520px) { .vqrSel { grid-template-columns: 1fr; justify-items: center; text-align: center; } .vqrMeta { justify-items: center; } .vqrActs { justify-content: center; } }
 #qrPagoVelo { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .86); display: grid; place-items: center; padding: 14px; overflow-y: auto; }
-.qrPagoCard { width: min(390px, 100%); background: #FFFFFF; color: #1A1A1A; border-radius: 18px; padding: 18px 16px; display: grid; gap: 10px; justify-items: center; text-align: center; box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
+.qrPagoCard { width: min(460px, 100%); background: #FFFFFF; color: #1A1A1A; border-radius: 18px; padding: 18px 16px; display: grid; gap: 10px; justify-items: center; text-align: center; box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
 .qrPagoCard h3 { font-size: 1.2rem; color: #1A1A1A; }
 .qrPagoImgWrap { background: #FFFFFF; padding: 8px; border: 1.5px solid #E6E0CF; border-radius: 14px; }
-.qrPagoCard img { width: min(300px, 76vw); max-height: 55dvh; aspect-ratio: 1; object-fit: contain; display: block; }
+.qrPagoCard img { width: min(380px, 86vw); max-height: 66dvh; aspect-ratio: 1; object-fit: contain; display: block; }
 .qrPagoMonto { font: 700 1.45rem var(--display); color: #1F7A3A; }
 .qrPagoDatos { font: 700 .95rem var(--body); color: #333333; background: #FBF8EF; border: 1px solid #E6E0CF; border-radius: 10px; padding: 7px 12px; }
 .qrPagoCard .acts { justify-content: center; width: 100%; }
 .qrPagoCard .btn.ghost { background: #EFECE2; color: #1A1A1A; }
 .vpmFotoBox { display: grid; gap: 8px; padding: 10px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); }
 .vpmFotoPrev { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
-.vpmFotoThumbBtn { width: 62px; height: 82px; padding: 0; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); overflow: hidden; cursor: pointer; display: grid; place-items: center; font-size: 1.5rem; flex: none; }
-.vpmFotoThumbBtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vpmFotoThumbBtn { width: 120px; height: 158px; padding: 0; border-radius: 12px; border: 1.5px solid var(--line); background: #111; overflow: hidden; cursor: pointer; display: grid; place-items: center; font-size: 1.5rem; flex: none; }
+.vpmFotoThumbBtn img { width: 100%; height: 100%; object-fit: contain; background: #111; display: block; }
 .vpmFotoBody { display: grid; gap: 5px; min-width: 0; }
 .vpmFotoActs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .vpmFotoActs .btn { padding: 6px 10px; font-size: .82rem; }
-@media (max-width: 400px) { .vpmFotoPrev { grid-template-columns: 1fr; justify-items: start; } }
+@media (max-width: 440px) { .vpmFotoPrev { grid-template-columns: 1fr; justify-items: center; } .vpmFotoThumbBtn { width: min(220px, 100%); height: 260px; } }
 #camPagoVelo { position: fixed; inset: 0; z-index: 90; background: #0B0B0B; color: #FFFFFF; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 .camPagoTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: rgba(0, 0, 0, .65); }
 .camPagoTop h3 { color: #FFFFFF; font-size: 1.05rem; margin: 0; }
@@ -298,7 +298,8 @@ textarea { font-weight: 600; resize: vertical; }
 .subir { position: relative; overflow: hidden; }
 .subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 #visor { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; }
-#visor img { max-width: 100%; max-height: calc(100dvh - 200px); min-height: 140px; border-radius: 10px; background: #fff; object-fit: contain; }
+#visor img { max-width: 96vw; max-height: calc(100dvh - 110px); min-height: min(65dvh, 420px); border-radius: 10px; background: #111; object-fit: contain; }
+#visor:has(.visorOcr:not([hidden])) img { max-height: calc(100dvh - 220px); min-height: min(48dvh, 320px); }
 #visor .visorOcr { width: min(520px, 100%); background: var(--surface); color: var(--fg); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; font-size: .86rem; }
 #visor .visorOcr[hidden] { display: none; }
 #visor .visorOcrChips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -643,7 +644,7 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .cierreCerrarBox { margin-top:4px; display:grid; gap:8px; }
 .cierreCerrarBox .btn.big { width:100%; min-height:52px; font-size:1.06rem; }
 .pmBancoCell { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.pmBancoThumb { width:46px; height:60px; object-fit:cover; border-radius:8px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; flex:none; }
+.pmBancoThumb { width:96px; height:128px; object-fit:cover; border-radius:10px; border:1.5px solid var(--line); background:#111; display:block; cursor:zoom-in; flex:none; }
 .pmCardList { display:grid; gap:10px; }
 .pmCard { display:grid; gap:8px; padding:12px 14px; border-radius:14px; border:1.5px solid var(--line); border-left-width:6px; background:var(--surface); }
 .pmCard.ok { border-color:var(--ok); background:var(--okbg); }
@@ -2537,8 +2538,8 @@ function abrirCamaraPagoVenta(k) {
     titulo: "Foto del comprobante",
     tituloIco: "camara",
     guia: "Enfoca el comprobante · usa la lupa si está lejos",
-    maxLado: 1280,
-    calidad: 0.78,
+    maxLado: 1600,
+    calidad: 0.85,
     onFoto: (file, dataUrl) => procesarFotoPagoVenta(k, file, dataUrl),
     onGaleria: () => {
       const gal = document.querySelector(`input[data-vpfoto="${k}"]`);
@@ -6306,7 +6307,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v159";
+const APP_VERSION = "v160";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
