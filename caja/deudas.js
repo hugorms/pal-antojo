@@ -135,9 +135,10 @@ function deuTocar(id, suave) {
     u.abonos = unirLista(l.abonos, r.abonos, o.abonos, {}, ganaL).map(a => {
       const la = (l.abonos || []).find(y => y && y.id === a.id);
       const ra = (r.abonos || []).find(y => y && y.id === a.id);
+      if (!la || !ra) return a;
       const bGan = (Number(la.revisadoT) || 0) >= (Number(ra.revisadoT) || 0) ? la : ra;
       const tieneMarca = (Number(la.revisadoT) || 0) > 0 || (Number(ra.revisadoT) || 0) > 0;
-      return la && ra ? {
+      return {
         ...a,
         anulado: !!(la.anulado || ra.anulado),
         revisado: tieneMarca ? !!bGan.revisado : !!(la.revisado || ra.revisado),
@@ -145,7 +146,7 @@ function deuTocar(id, suave) {
         motivoBanco: tieneMarca ? (bGan.motivoBanco || "") : (a.motivoBanco || ""),
         revisadoPor: tieneMarca ? (bGan.revisadoPor || "") : (a.revisadoPor || ""),
         revisadoT: Math.max(Number(la.revisadoT) || 0, Number(ra.revisadoT) || 0),
-      } : a;
+      };
     });
     if (l.anulado || r.anulado) {
       const x = l.anulado ? l : r;

@@ -475,7 +475,7 @@ function gfGastosCierreOperativosEn(fechas) {
     const gList = (dias[f] && Array.isArray(dias[f].gastos)) ? dias[f].gastos : [];
     gList.forEach(g => {
       const gid = String(g.id || "");
-      if (gid.startsWith("gf_") || gid.startsWith("s") || g.cat === "mercancia") return;
+      if (gid.startsWith("gf_") || gid.startsWith("s") || gid.startsWith("inv_") || g.cat === "mercancia") return;
       sum += g.mon === "$" ? num(g.m) : ((g.tasa || t) ? num(g.m) / (g.tasa || t) : 0);
     });
   });
@@ -516,12 +516,25 @@ function gfCalcularMetas(fechas, mesRef) {
     ventaMinMes, metaMinDia, ventaGanMes, metaGanDia,
   };
 }
+function gfPrimeraFechaOperacion() {
+  if (typeof pedidos === "undefined" || !pedidos) return "";
+  let minF = "";
+  Object.values(pedidos).forEach(p => {
+    if (!p || p.devuelto || p.estado === "devuelto") return;
+    const f = String(p.fecha || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(f) && (!minF || f < minF)) minF = f;
+  });
+  return minF;
+}
 function gfEstadoResultados(fechas, ventaCobrada) {
   const fList = Array.isArray(fechas) ? fechas : [];
   const mesRef = fList.length ? fList[fList.length - 1].slice(0, 7) : gfMesActual();
   const metas = gfCalcularMetas(fList, mesRef);
   const setF = new Set(fList);
-  const diasPeriodo = Math.max(1, fList.length);
+  const diasCalendario = Math.max(1, fList.length);
+  const primeraOp = gfPrimeraFechaOperacion();
+  const diasActivos = primeraOp ? fList.filter(f => f >= primeraOp).length : diasCalendario;
+  const diasPeriodo = Math.max(1, diasActivos || diasCalendario);
   const costoMercancia = gfRed(ventaCobrada * (1 - metas.margenPct / 100));
   const gananciaBruta = gfRed(ventaCobrada - costoMercancia);
   const fijosProrrateados = gfRed((metas.gastoFijoMes / metas.diasMes) * diasPeriodo);
@@ -530,7 +543,7 @@ function gfEstadoResultados(fechas, ventaCobrada) {
   const impuestosVenta = gfRed(ventaCobrada * (metas.impPct / 100));
   const gananciaNeta = gfRed(gananciaBruta - fijosProrrateados - imprevistosGf - gastosCierreExtra - impuestosVenta);
   return {
-    metas, diasPeriodo, ventaCobrada, costoMercancia, gananciaBruta,
+    metas, diasPeriodo, diasCalendario, ventaCobrada, costoMercancia, gananciaBruta,
     fijosProrrateados, imprevistosGf, gastosCierreExtra, impuestosVenta, gananciaNeta,
   };
 }

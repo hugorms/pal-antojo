@@ -1204,7 +1204,7 @@ function pintarTabs() {
     vender: cuentasPorCobrarLista().length,
     nuevo: (window.PA_WA && PA_WA.activo() ? PA_WA.noLeidos() : 0),
     cocina: lista.filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo")).length,
-    banco: lista.filter(p => !p.devuelto && p.estado !== "devuelto").reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && (typeof estadoBancoDe === "function" ? estadoBancoDe(x) !== "verificado" : !x.revisado)).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").length : 0),
+    banco: lista.filter(p => !p.devuelto && p.estado !== "devuelto").reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && (typeof estadoBancoDe === "function" ? estadoBancoDe(x) !== "verificado" : !x.revisado)).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").filter(({ a }) => (typeof estadoBancoDe === "function" ? estadoBancoDe(a) !== "verificado" : !a.revisado)).length : 0),
     deudas: typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0,
     inventario: tabPermitida("inventario") && typeof invAlertas === "function" ? (invAlertas().total + (esEncargadoOAdmin() && typeof invPendientesConfirmar === "function" ? invPendientesConfirmar().length : 0)) : 0,
     personal: typeof gfAlertasCount === "function" ? gfAlertasCount() : 0,
@@ -2942,13 +2942,15 @@ function confirmarVenta() {
   const hayVuelto = c.vueltoUsd > 0.009;
   // Con vuelto: guardamos lo realmente recibido y el vuelto como salida en la moneda entregada (así cuadran todas las gavetas y el Banco)
   if (!hayVuelto) {
-    p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica }) => {
+    p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica, recibidoUsd }) => {
       const esFiado = x.forma === "Fiado";
+      const bsExacto = (x.forma === "Pago móvil" || x.forma === "Punto" || x.forma === "Efectivo Bs") && num(x.monto) > 0 && Math.abs(recibidoUsd - aplica) <= 0.01;
+      const bsVal = x.forma === "Efectivo $" ? 0 : bsExacto ? red2(num(x.monto)) : (t ? red2(aplica * t) : 0);
       return {
         id: uid(), forma: x.forma, ref: x.ref || "", telefono: x.telefono || "", banco: x.banco || "",
         ...(esFiado ? { deudor: (x.deudor || "").trim(), ...(x.nota ? { nota: x.nota.trim() } : {}) } : {}),
         ...(x.foto ? { foto: x.foto } : {}),
-        bs: x.forma === "Efectivo $" ? 0 : (t ? red2(aplica * t) : 0),
+        bs: bsVal,
         tasa: t, usd: red2(aplica), cobrado: !esFiado, quien, hora: ah.hora, fecha: ah.fecha,
       };
     });
@@ -4243,7 +4245,7 @@ function pReportes() {
 
   if (!nPed && repVista === "resumen") return menuRep + cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
 
-  const pnlHTML = pnl ? `<section class="card"><h3>Estado de Resultados del período (${pnl.diasPeriodo} d)</h3>
+  const pnlHTML = pnl ? `<section class="card"><h3>Estado de Resultados del período (${pnl.diasCalendario && pnl.diasPeriodo < pnl.diasCalendario ? `${pnl.diasPeriodo} d operando de ${pnl.diasCalendario} d` : `${pnl.diasPeriodo} d`})</h3>
     <div class="tbl"><table><tbody>
       <tr><td>Ventas cobradas</td><td class="n"><b>${fmt(pnl.ventaCobrada)}</b></td></tr>
       <tr><td>− Costo estimado de mercancía (${(100 - metas.margenPct).toFixed(1)}%)</td><td class="n">− ${fmt(pnl.costoMercancia)}</td></tr>
@@ -4814,7 +4816,7 @@ function cuentasDia(f) {
   const abonosHoy = typeof deudasAbonosDe === "function" ? deudasAbonosDe(f) : [];
   const pagosAbonos = abonosHoy.map(({ d, a }) => ({
     p: { turno: a.turno || d.turno || "Día" },
-    x: { forma: a.forma, usd: num(a.usd), bs: num(a.bs), tasa: num(a.tasa), cobrado: true, revisado: !!a.revisado },
+    x: { forma: a.forma, usd: num(a.usd), bs: num(a.bs), tasa: num(a.tasa), cobrado: true, revisado: !!a.revisado, estadoBanco: a.estadoBanco || "" },
   }));
   const cob = [...pagos.filter(({ x }) => x.cobrado), ...pagosAbonos];
   const suma = fn => cob.filter(fn).reduce((a, { x }) => a + x.usd, 0);
@@ -6333,7 +6335,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v161";
+const APP_VERSION = "v162";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
