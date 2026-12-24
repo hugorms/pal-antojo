@@ -411,7 +411,11 @@ td.n { white-space: nowrap; }
 .vcard { grid-template-rows: auto 1fr; }
 .vcard b { align-self: center; }
 .vph { aspect-ratio: 16 / 10; }
-.vprods:has(.vph.mini) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); }
+.vprod:has(.vph.mini) { grid-template-columns: 1fr; padding: 0 0 10px; overflow: hidden; row-gap: 2px; min-height: 0; }
+.vprod:has(.vph.mini) > .vph.mini { grid-column: 1; grid-row: 1; width: 100%; aspect-ratio: 1 / 1; border-radius: 0; font-size: 2.6rem; }
+.vprod:has(.vph.mini) > b, .vprod:has(.vph.mini) > small, .vprod:has(.vph.mini) > .vp { grid-column: 1; padding: 0 10px; }
+.vprod:has(.vph.mini) > b { margin-top: 8px; line-height: 1.2; }
+.vprods:has(.vph.mini) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr)); gap: 10px; }
 .vpie > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 759px) {
   body:has(.vpie) .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
@@ -428,7 +432,8 @@ td.n { white-space: nowrap; }
   .top input { width: 72px; }
   #syncTxt.calma .stx { display: none; }
   #syncTxt.calma .dot { margin-right: 0; }
-  .vph { aspect-ratio: 2 / 1; font-size: 2.1rem; }
+  .vph:not(.mini) { aspect-ratio: 2 / 1; font-size: 2.1rem; }
+  .vprods:has(.vph.mini) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vcard b { font-size: .98rem; padding: 7px 10px 9px; }
   main { gap: 12px; padding-top: 12px; }
   .card { padding: 12px 11px; }
@@ -6301,7 +6306,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v158";
+const APP_VERSION = "v159";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
