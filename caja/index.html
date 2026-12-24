@@ -720,6 +720,22 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .pcModal { width: 100%; max-width: 420px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 12px; box-shadow: 0 18px 44px rgba(0,0,0,.35); max-height: 92dvh; overflow-y: auto; }
 .pcModal h3 { margin: 0; font: 700 1.2rem var(--display); }
 .pcModalItems { max-height: 150px; overflow-y: auto; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: .86rem; display: grid; gap: 3px; }
+.menuDlvCard { display: grid; gap: 10px; border: 1.5px solid var(--line); }
+.menuDlvCard.on { border-color: rgba(22, 163, 74, .55); }
+.menuDlvCard.off { border-color: rgba(220, 38, 38, .55); }
+.menuDlvSwitchRow { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 13px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; text-align: left; font: inherit; transition: border-color .15s, background .15s; }
+.menuDlvSwitchRow:hover:not(:disabled) { border-color: var(--brand); }
+.menuDlvSwitchRow:disabled { opacity: .6; cursor: wait; }
+.menuDlvSwitchTxt { display: grid; gap: 2px; min-width: 0; }
+.menuDlvSwitchTxt b { font: 800 .98rem var(--body); color: var(--fg); }
+.menuDlvSwitchTxt small { font-size: .8rem; color: var(--muted); }
+.menuDlvSwitch { display: inline-flex; align-items: center; gap: 8px; flex: none; font: 800 .78rem var(--body); color: var(--muted); }
+.menuDlvSwitchTrack { position: relative; width: 52px; height: 30px; border-radius: 999px; background: #6B7280; transition: background .18s; flex: none; }
+.menuDlvSwitchThumb { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 2px 5px rgba(0,0,0,.28); transition: transform .18s; }
+.menuDlvSwitchRow[aria-checked="true"] .menuDlvSwitchTrack { background: #16A34A; }
+.menuDlvSwitchRow[aria-checked="true"] .menuDlvSwitchThumb { transform: translateX(22px); }
+.menuDlvSwitchRow[aria-checked="true"] .menuDlvSwitch { color: var(--ok); }
+.menuDlvMsgRow { display: grid; gap: 8px; margin-top: 8px; }
 </style>
 <script src="acceso.js"></script>
 </head>
@@ -3642,6 +3658,12 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "respaldo") { if (esAdmin()) respaldo(); return; }
   if (a === "irMenu") { if (!tabPermitida("menu")) return; $("#main").innerHTML = ""; tab = "menu"; LS.set("pa.tab", tab); pintar(); window.scrollTo(0, 0); return; }
+  if (a === "menuDlvToggle") { if (!esEncargadoOAdmin()) return; return guardarMenuDeliveryEstado(!menuDlv.activo, menuDlv.mensaje); }
+  if (a === "menuDlvGuardarMsg") {
+    if (!esEncargadoOAdmin()) return;
+    const inp = $("#menuDlvMsgInp");
+    return guardarMenuDeliveryEstado(menuDlv.activo, inp ? inp.value : menuDlv.mensaje);
+  }
   if (a === "claveCambiar") return miClaveCambiar(b);
   if (a === "usrRecargar") return cargarUsuarios(true);
   if (a === "usrGuardar") return usrGuardarForm(b);
@@ -6341,7 +6363,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v163";
+const APP_VERSION = "v164";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -6676,6 +6698,7 @@ function pAjustes() {
     <div class="acts"><button class="btn" data-a="probar">Probar conexión</button></div>
     <p class="note" id="cfgMsg"></p>
   </section>
+  ${menuDeliveryCardHTML()}
   ${bloqueUsuarios}
   ${window.PA_WA ? PA_WA.ajustesHTML() : ""}
   ${bloquesAdmin}
@@ -7252,9 +7275,78 @@ function dlvFichaRetiro(d, r) {
     <textarea hidden readonly rows="5" aria-label="Datos del retiro">${esc(pagoMovil)}</textarea>
     <button class="btn brand" data-a="dlvPagarRetiro" data-id="${esc(r.id)}" data-bs="${esc(bs)}" data-titular="${esc(f.titular)}" ${bs?"":"disabled"}>Confirmar pago realizado</button></article>`;
 }
+const MENU_DLV_MSG_DEFECTO = "Por el momento no estamos recibiendo pedidos por aquí. Te esperamos en el local o escríbenos por WhatsApp.";
+let menuDlv = { cargado: false, cargando: false, guardando: false, activo: true, mensaje: "", error: "" };
+async function cargarMenuDeliveryEstado(forzar) {
+  if (!ES_LOCAL || menuDlv.cargando || (menuDlv.cargado && !forzar)) return;
+  menuDlv.cargando = true;
+  try {
+    const r = await fetch(`${SB_URL}/api/menu/estado?v=${Date.now()}`, { cache: "no-store" });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || typeof d.activo !== "boolean") throw new Error((d && d.message) || "No se pudo consultar el estado del menú.");
+    menuDlv.activo = d.activo;
+    menuDlv.mensaje = typeof d.mensaje === "string" ? d.mensaje : "";
+    menuDlv.error = "";
+    menuDlv.cargado = true;
+  } catch (err) {
+    menuDlv.error = err.message || "Error consultando estado.";
+  } finally {
+    menuDlv.cargando = false;
+    if (tab === "delivery" || tab === "ajustes") pintar();
+  }
+}
+async function guardarMenuDeliveryEstado(activo, mensaje) {
+  if (!ES_LOCAL || !esEncargadoOAdmin() || menuDlv.guardando) return;
+  menuDlv.guardando = true;
+  menuDlv.error = "";
+  pintar();
+  try {
+    const s = await sesionViva();
+    if (!s || !s.access_token) throw new Error("Vuelve a entrar para cambiar el menú.");
+    const r = await fetch(`${SB_URL}/api/menu/estado`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+      body: JSON.stringify({ activo: !!activo, mensaje: String(mensaje || "").trim() }),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d) throw new Error((d && d.message) || "No se pudo guardar el estado del menú.");
+    menuDlv.activo = d.activo !== false;
+    menuDlv.mensaje = typeof d.mensaje === "string" ? d.mensaje : "";
+    menuDlv.cargado = true;
+    toast(menuDlv.activo ? "Menú para delivery activado." : "Menú para delivery pausado (muestra mensajito).");
+  } catch (err) {
+    menuDlv.error = err.message || "No se pudo guardar.";
+    toast(menuDlv.error);
+  } finally {
+    menuDlv.guardando = false;
+    if (tab === "delivery" || tab === "ajustes") pintar();
+  }
+}
+function menuDeliveryCardHTML() {
+  if (!ES_LOCAL || !esEncargadoOAdmin()) return "";
+  if (!menuDlv.cargado && !menuDlv.cargando) setTimeout(() => cargarMenuDeliveryEstado(false), 0);
+  const on = menuDlv.activo !== false;
+  return `<section class="card menuDlvCard ${on ? "on" : "off"}">
+    <div class="oh"><h3 class="icoTxt">${icono("delivery")}<span>Menú para delivery</span></h3><span class="pill ${on ? "g" : "r"}">${on ? "ACTIVO" : "APAGADO"}</span></div>
+    <button type="button" class="menuDlvSwitchRow" role="switch" aria-checked="${on ? "true" : "false"}" data-a="menuDlvToggle"${menuDlv.guardando ? " disabled" : ""}>
+      <span class="menuDlvSwitchTxt">
+        <b>Activar menú para delivery</b>
+        <small>${on ? "El enlace muestra el menú normal para hacer pedidos." : "Apagado · muestra un mensajito pequeño en lugar del menú."}</small>
+      </span>
+      <span class="menuDlvSwitch"><span>${on ? "Activado" : "Apagado"}</span><span class="menuDlvSwitchTrack" aria-hidden="true"><span class="menuDlvSwitchThumb"></span></span></span>
+    </button>
+    ${menuDlv.error ? `<p class="msg bad">${esc(menuDlv.error)}</p>` : ""}
+    <details><summary>Personalizar mensajito cuando esté apagado</summary>
+      <div class="menuDlvMsgRow">
+        <input id="menuDlvMsgInp" maxlength="220" value="${esc(menuDlv.mensaje)}" placeholder="${esc(MENU_DLV_MSG_DEFECTO)}">
+        <div class="acts"><button type="button" class="btn ghost" data-a="menuDlvGuardarMsg"${menuDlv.guardando ? " disabled" : ""}>Guardar mensaje</button></div>
+      </div>
+    </details>
+  </section>`;
+}
 function pDelivery() {
-  if (dlv.sinSQL) return `<section class="card"><h3>Falta un paso</h3><p>Para usar el delivery, corre <b>base-de-datos/4-delivery.sql</b> en Supabase › SQL Editor (una sola vez). Después vuelve aquí.</p><button class="btn" data-a="dlvRecargar">Ya lo corrí</button></section>`;
-  if (!dlv.datos) return `<p class="empty">${dlv.error ? esc(dlv.error) : "Cargando el delivery…"}</p>`;
+  if (dlv.sinSQL) return `<div class="dlvPanel"><div class="dlvContenido">${menuDeliveryCardHTML()}<section class="card"><h3>Falta un paso</h3><p>Para usar el delivery, corre <b>base-de-datos/4-delivery.sql</b> en Supabase › SQL Editor (una sola vez). Después vuelve aquí.</p><button class="btn" data-a="dlvRecargar">Ya lo corrí</button></section></div></div>`;
+  if (!dlv.datos) return `<div class="dlvPanel"><div class="dlvContenido">${menuDeliveryCardHTML()}<p class="empty">${dlv.error ? esc(dlv.error) : "Cargando el delivery…"}</p></div></div>`;
   const d = dlv.datos, todos = d.repartidores || [], rs = todos.filter(r => r.aprobado && !r.borrado), soli = todos.filter(r => !r.aprobado && !r.borrado), por = dlvPorDespachar(), act = dlvActivas();
   const libres = rs.filter(r => r.activo && r.disponible && !r.ocupado).length, enCalle = rs.filter(r => r.activo && r.ocupado).length;
   // Cuentas por repartidor en el rango elegido
@@ -7302,7 +7394,7 @@ function pDelivery() {
     <p class="note">El pedido le llega primero al repartidor disponible más cerca del local. Si no acepta a tiempo o dice "No puedo", pasa al siguiente más cerca, y así. Los que ya llevan un pedido van de últimos; los que no tienen GPS, después de los que sí. Si nadie acepta, aquí sale "Sin repartidor".</p>
     <label style="max-width:220px">Segundos para aceptar<input id="dlvSeg" inputmode="numeric" value="${+cfg.dlvSeg || 45}"></label>
   </section>`;
-  else contenido = `<section class="card"><h3>Por despachar</h3>
+  else contenido = `${menuDeliveryCardHTML()}<section class="card"><h3>Por despachar</h3>
     ${por.length ? por.map(p => `<div class="dlvFila"><div><b>${esc(p.cliente || "Cliente")}</b> <span class="note">${esc(h12(p.hora))} · ${p.estado === "listo" ? "listo" : "en cocina"} · envío ${fmt(p.delivery || 0)}</span>${p.direccion ? `<p class="note">${esc(p.direccion)}</p>` : ""}</div>
       <div class="acts"><button class="btn brand" data-a="dlvPedir" data-id="${esc(p.id)}">🛵 Buscar repartidor</button>${dlvSelect(p.id)}</div></div>`).join("")
       : `<p class="note">No hay pedidos de delivery esperando repartidor.</p>`}

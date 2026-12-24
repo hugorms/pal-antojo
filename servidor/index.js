@@ -630,6 +630,64 @@ async function manejarMenuVisitas(req, res, url) {
   return false;
 }
 
+const MENU_ESTADO_ID = "cfg:menu_delivery";
+const MENU_ESTADO_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, content-type",
+  "Cache-Control": "no-store",
+};
+let menuEstadoCache = { ts: 0, data: null };
+
+async function manejarMenuEstado(req, res, url) {
+  if (url.pathname !== "/api/menu/estado") return false;
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, MENU_ESTADO_CORS);
+    res.end();
+    return true;
+  }
+  if (req.method === "GET") {
+    const ahora = Date.now();
+    if (menuEstadoCache.data && ahora - menuEstadoCache.ts < 3000) {
+      sendJson(res, 200, menuEstadoCache.data, MENU_ESTADO_CORS);
+      return true;
+    }
+    const { rows } = await pool.query("select datos from public.registros where id = $1", [MENU_ESTADO_ID]);
+    const d = (rows[0] && rows[0].datos && typeof rows[0].datos === "object") ? rows[0].datos : {};
+    const data = {
+      ok: true,
+      activo: d.activo !== false,
+      mensaje: typeof d.mensaje === "string" ? d.mensaje : "",
+      actualizado: Number(d.actualizado || 0),
+      por: String(d.por || ""),
+    };
+    menuEstadoCache = { ts: ahora, data };
+    sendJson(res, 200, data, MENU_ESTADO_CORS);
+    return true;
+  }
+  if (req.method === "POST") {
+    const user = extraerBearer(req);
+    if (!user) return sendJson(res, 401, { message: "Vuelve a entrar." }, MENU_ESTADO_CORS);
+    const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
+    if (rol !== "admin" && rol !== "encargado") {
+      return sendJson(res, 403, { message: "Solo Administración o Encargado puede activar o pausar el menú." }, MENU_ESTADO_CORS);
+    }
+    const body = await readJsonBody(req, 8 * 1024);
+    const activo = body && body.activo !== false;
+    const mensaje = String((body && body.mensaje) ?? "").replace(/[<>"`]/g, "").trim().slice(0, 220);
+    const datos = { activo, mensaje, por: user.email, actualizado: Date.now() };
+    await pool.query(
+      "insert into public.registros (id, datos, actualizado) values ($1, $2::jsonb, now()) on conflict (id) do update set datos = excluded.datos, actualizado = now()",
+      [MENU_ESTADO_ID, JSON.stringify(datos)]
+    );
+    const data = { ok: true, ...datos };
+    menuEstadoCache = { ts: Date.now(), data };
+    sendJson(res, 200, data, MENU_ESTADO_CORS);
+    return true;
+  }
+  return false;
+}
+
 async function manejarEstadoCaja(req, res, url) {
   if (req.method !== "GET" || url.pathname !== "/api/caja/estado") return false;
   const user = extraerBearer(req);
@@ -1281,6 +1339,7 @@ const server = http.createServer(async (req, res) => {
     if (await moduloWa.manejarWa(req, res, url)) return;
     if (await moduloBancoAuto.manejarBancoAuto(req, res, url)) return;
     if (await manejarEstadoCaja(req, res, url)) return;
+    if (await manejarMenuEstado(req, res, url)) return;
     if (await manejarMenuVisitas(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
     if (await manejarStorage(req, res, url)) return;
@@ -2869,4 +2928,4 @@ function migrarFotosJugosV157(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, manejarMenuVisitas, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157 };

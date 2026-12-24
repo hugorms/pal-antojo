@@ -411,6 +411,16 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
 .tbl::-webkit-scrollbar, textarea::-webkit-scrollbar, #pedido::-webkit-scrollbar { display: block; width: 5px; height: 5px; }
 .tbl::-webkit-scrollbar-thumb, textarea::-webkit-scrollbar-thumb, #pedido::-webkit-scrollbar-thumb { background: rgba(128,128,128,.35); border-radius: 9px; }
 .tbl::-webkit-scrollbar-track, textarea::-webkit-scrollbar-track, #pedido::-webkit-scrollbar-track { background: transparent; }
+body.menu-pausado #colMenu, body.menu-pausado #pedido, body.menu-pausado #bar, body.menu-pausado #chkVelo { display: none !important; }
+body.menu-pausado { padding-bottom: 40px; }
+.menuPausado { grid-column: 1 / -1; max-width: 440px; width: 100%; margin: 26px auto 10px; padding: 24px 20px; border-radius: 20px; background: var(--surface); border: 1.5px solid var(--line); box-shadow: 0 10px 28px rgba(0,0,0,.08); text-align: center; display: grid; gap: 11px; justify-items: center; }
+.menuPausado[hidden] { display: none !important; }
+.menuPausadoIco { width: 56px; height: 56px; border-radius: 50%; background: var(--chip); border: 2px solid var(--brand); color: var(--fg); display: grid; place-items: center; }
+.menuPausadoIco svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menuPausado h2 { margin: 0; font: 700 1.28rem/1.2 var(--display); color: var(--fg); }
+.menuPausado p { margin: 0; font-size: .94rem; line-height: 1.45; color: var(--muted); max-width: 36ch; overflow-wrap: anywhere; }
+.menuPausadoWa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; padding: 11px 20px; border-radius: 999px; background: var(--btn-bg); color: var(--btn-fg); text-decoration: none; font: 800 .92rem var(--body); }
+.menuPausadoDir { font-size: .8rem !important; opacity: .82; }
 </style>
 </head>
 <body>
@@ -431,6 +441,13 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 26px; text-align: c
 
 <main class="wrap">
   <div id="arriba"></div>
+  <section id="menuPausado" class="menuPausado" hidden aria-live="polite">
+    <span class="menuPausadoIco" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="7" height="5.6" rx="1"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="18" cy="17.5" r="2.5"/><path d="M9 17.5h6.5M18 17.5L15.4 6H18M15.9 11.6H3.5"/></svg></span>
+    <h2>Menú para delivery pausado</h2>
+    <p id="menuPausadoTxt">Por el momento no estamos recibiendo pedidos por aquí. Te esperamos en el local o escríbenos por WhatsApp.</p>
+    <a class="menuPausadoWa" id="menuPausadoWa" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+    <p class="menuPausadoDir">Calle Urdaneta, local 16 H, Las Manzanas</p>
+  </section>
   <div id="colMenu">
   <div class="top" id="top">
     <div class="tabs" role="tablist">
@@ -622,6 +639,9 @@ const DELIVERY = { base: 1, kmBase: 3, porKm: 0.25, kmMax: 10, calles: 1.3 };
 // Mientras no carga (o si falla) se usa el último que vio este teléfono, o el menú base de menu.js.
 const ES_LOCAL = !/vercel\.app$/i.test(location.hostname) && /^(?:(?:[a-z0-9-]+\.)*piramide\.com\.ve|localhost|127\.0\.0\.1|palantojo\.local|\d+\.\d+\.\d+\.\d+)$/i.test(location.hostname);
 const MENU_URL = (ES_LOCAL ? location.origin : "https://palantojo.piramide.com.ve") + "/storage/v1/object/public/menu/menu.json";
+const MENU_ESTADO_URL = (ES_LOCAL ? location.origin : "https://palantojo.piramide.com.ve") + "/api/menu/estado";
+const MENU_PAUSA_DEFECTO = "Por el momento no estamos recibiendo pedidos por aquí. Te esperamos en el local o escríbenos por WhatsApp.";
+let menuDeliveryActivo = true, menuDeliveryMsg = "";
 let MENU = { dia: [], noche: [] };
 // Lo que se vende de día y de noche (bebidas, café, postres) se puede pedir a cualquier hora
 const siempre = g => g.turnos.includes("dia") && g.turnos.includes("noche");
@@ -1501,6 +1521,38 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
   vista = null; abierta = null; renderMenu();
 }));
 
+function aplicarEstadoMenuDelivery(activo, mensaje) {
+  menuDeliveryActivo = borrador ? true : (activo !== false);
+  menuDeliveryMsg = String(mensaje || "").trim();
+  document.body.classList.toggle("menu-pausado", !menuDeliveryActivo);
+  const sec = $("#menuPausado");
+  if (sec) sec.hidden = menuDeliveryActivo;
+  const txtEl = $("#menuPausadoTxt");
+  if (txtEl) txtEl.textContent = menuDeliveryMsg || MENU_PAUSA_DEFECTO;
+  const waEl = $("#menuPausadoWa");
+  if (waEl) {
+    if (WHATSAPP) {
+      waEl.hidden = false;
+      waEl.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent("¡Hola! ¿Tienen servicio de delivery disponible?")}`;
+    } else {
+      waEl.hidden = true;
+    }
+  }
+  if (!borrador) $("#status").textContent = menuDeliveryActivo ? estado().txt : "Menú para delivery pausado";
+  if (!menuDeliveryActivo && !$("#chkVelo").hidden && typeof cerrarCheckout === "function") cerrarCheckout();
+  if (menuDeliveryActivo) renderCart();
+}
+function revisarEstadoMenuDelivery() {
+  if (borrador) return;
+  fetch(MENU_ESTADO_URL + "?v=" + Date.now(), { cache: "no-store" })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || typeof d.activo !== "boolean") return;
+      try { localStorage.setItem("pa.menuEstado", JSON.stringify({ activo: d.activo, mensaje: d.mensaje || "" })); } catch (_) {}
+      aplicarEstadoMenuDelivery(d.activo, d.mensaje || "");
+    }).catch(() => {});
+}
+
 const st = estado();
 $("#status").textContent = st.txt;
 turno = st.abierto || "dia";
@@ -1510,6 +1562,11 @@ renderCart();
 // Trae el menú publicado desde el panel y, si cambió, lo muestra
 if (borrador) $("#status").textContent = "Vista previa del panel: así queda el menú sin publicar.";
 else {
+  try {
+    const cacheEst = JSON.parse(localStorage.getItem("pa.menuEstado"));
+    if (cacheEst && typeof cacheEst.activo === "boolean") aplicarEstadoMenuDelivery(cacheEst.activo, cacheEst.mensaje || "");
+  } catch (_) {}
+  revisarEstadoMenuDelivery();
   registrarEventoMenu("visita");
   fetch(MENU_URL + (ES_LOCAL ? "?publico=1&v=" : "?v=") + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(m => {
     if (!menuValido(m) || JSON.stringify(m) === JSON.stringify(menuGuardado)) return;
@@ -1529,14 +1586,18 @@ else {
     renderMenu(); renderCart();
   }).catch(() => {});
 }
-// Si la página queda abierta y cambia el turno (3 pm, 12 am, 6 am), se actualiza sola
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !borrador) revisarEstadoMenuDelivery();
+});
+// Si la página queda abierta y cambia el turno (3 pm, 12 am, 6 am) o el estado del delivery, se actualiza sola
 const clave = () => estado().abierto + "|" + caracasNow().day;
 let ultimo = clave();
 setInterval(() => {
+  if (!borrador) revisarEstadoMenuDelivery();
   const ahora = clave();
   if (ahora === ultimo) return;
   ultimo = ahora;
-  $("#status").textContent = estado().txt;
+  if (!borrador) $("#status").textContent = menuDeliveryActivo ? estado().txt : "Menú para delivery pausado";
   renderMenu(); renderCart();
 }, 60000);
 </script>
