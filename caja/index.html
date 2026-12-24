@@ -3375,7 +3375,6 @@ $("#main").addEventListener("change", e => {
   if (f) procesarFotoPagoVenta(+kFoto, f);
 });
 
-const listoWaTimers = new Map();
 // eventos del panel
 $("#main").addEventListener("click", e => {
   const b = e.target.closest("button[data-a], img[data-a]"); if (!b) return;
@@ -3384,19 +3383,10 @@ $("#main").addEventListener("click", e => {
   if (a === "listo") {
     const id = b.dataset.id;
     cambiarEstado(id, p => p.estado = "listo");
-    if (listoWaTimers.has(id)) { clearTimeout(listoWaTimers.get(id)); listoWaTimers.delete(id); }
-    const mandarWa = Boolean(pedidos[id]?.origen !== "mostrador" && window.PA_WA && PA_WA.avisosAuto());
-    if (mandarWa) {
-      listoWaTimers.set(id, setTimeout(() => {
-        listoWaTimers.delete(id);
-        if (pedidos[id]?.origen !== "mostrador" && pedidos[id]?.estado === "listo" && window.PA_WA && PA_WA.avisosAuto()) PA_WA.avisarPedido(id, "listo");
-      }, 5000));
-    }
-    toast(`${id} marcado Listo.${mandarWa ? " Avisando en 5s…" : ""}`, {
+    toast(`${id} marcado Listo.`, {
       accionLabel: "Deshacer",
       ms: 5000,
       onAccion: () => {
-        if (listoWaTimers.has(id)) { clearTimeout(listoWaTimers.get(id)); listoWaTimers.delete(id); }
         cambiarEstado(id, p => { if (p.estado === "listo") p.estado = "cocina"; });
         toast(`${id} devuelto a Preparando.`);
       },
@@ -3841,7 +3831,6 @@ function pedidoCard(p) {
     ${p.estado === "devuelto" ? "" : `<div class="acts">
       ${p.estado === "cocina" ? `<button class="btn brand" data-a="listo" data-id="${esc(p.id)}">Listo</button>` : ""}
       ${p.estado === "listo" ? `<button class="btn" data-a="entregar" data-id="${esc(p.id)}">${pc > 0.01 ? (p.entrega === "Delivery" ? "Llegó el mototaxi · cobrado" : "Cobrado y entregado") : "Entregado"}</button>` : ""}
-      ${p.origen !== "mostrador" && p.telefono && window.PA_WA && PA_WA.activo() && (p.estado === "cocina" || p.estado === "listo") ? `<button class="btn ghost" data-wa="avisarPed" data-id="${esc(p.id)}" data-est="${esc(p.estado)}">💬 Avisar</button>` : ""}
       <button class="btn ghost" data-a="imprimir" data-id="${esc(p.id)}">Imprimir</button>
       <button class="btn ghost" data-a="editar" data-id="${esc(p.id)}">Cambiar</button>
       <button class="btn link" data-a="devolver" data-id="${esc(p.id)}">${yaCobrado ? "Cancelar y devolver" : "Cancelar pedido"}</button></div>`}
@@ -6443,7 +6432,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v166";
+const APP_VERSION = "v167";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

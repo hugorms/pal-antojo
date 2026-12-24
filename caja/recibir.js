@@ -365,7 +365,7 @@ function editorHTML() {
   const linkMapa = /^https?:\/\//i.test(p.ubicacion || "") ? p.ubicacion : "";
   const conWa = window.PA_WA && PA_WA.activo();
   const puedeAvisar = conWa && b.modo === "nuevo" && (b.waJid || p.telefono);
-  const puedeAvisarCancel = conWa && (b.waJid || p.telefono);
+  const puedeAvisarCancel = false;
   const cobradoPrev = vivos(p).filter(x => x.cobrado && x.usd > 0.01).reduce((a, x) => a + x.usd, 0);
   const dlvAct = recDeliveryActivo(p.id);
   const dlvEstTxt = dlvAct ? ({ buscando: "buscando repartidor", asignado: "repartidor asignado", en_camino: "en camino", sin_repartidor: "sin repartidor" }[dlvAct.estado] || dlvAct.estado) : "";
@@ -839,7 +839,7 @@ function abrirBorrador(pedido, modo, opts = {}) {
   capModo = "normal";
   const b = nuevoBorrador(JSON.parse(JSON.stringify(pedido)), modo);
   b.avisarPago = modo === "nuevo" && pedido.origen !== "mostrador";
-  b.avisarCancelacion = modo === "devolver" && pedido.origen !== "mostrador";
+  b.avisarCancelacion = false;
   b.pedirDelivery = modo === "nuevo" && pedido.entrega === "Delivery" && typeof dlvPedir === "function" && (typeof dlv === "undefined" || !dlv.sinSQL);
   verDatosPed = modo === "editar" || !pedido.items.length || !String(pedido.cliente || "").trim();
   if (modo === "nuevo") {
@@ -1023,7 +1023,7 @@ function guardarPedido() {
     p.estado = "devuelto";
     p.mototaxi = "";
     esDeliveryCancel = p.entrega === "Delivery" || anterior?.entrega === "Delivery" || !!recDeliveryActivo(p.id);
-    avisarCancel = Boolean(b.avisarCancelacion);
+    avisarCancel = false;
     conDevolucion = nuevos.some(x => x.forma === "Devolución" && Math.abs(x.usd) > 0.01);
   } else if (anterior) {
     p.cambio = (anterior.cambio || 0) + 1;

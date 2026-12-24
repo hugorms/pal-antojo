@@ -1605,7 +1605,7 @@
         ${waCfg.estado !== "open" ? `<button class="btn brand" data-wa="conectar">${waQrCargando ? "Generando QR…" : waQrUrl ? "Actualizar QR" : "Conectar / Ver código QR"}</button>` : `<button class="btn link" data-wa="desconectar">Desconectar WhatsApp</button>`}
         <button class="btn ghost" data-wa="estado">Comprobar estado</button>
       </div>
-      <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando un pedido pasa a Listo o En camino</label>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" data-wa-auto="1"${waCfg.avisos_auto ? " checked" : ""}> Avisar automáticamente por WhatsApp cuando el delivery salga en camino o entregue</label>
       <label class="chk" style="margin-top:6px"><input type="checkbox" data-wa-bienvenida="1"${waCfg.bienvenida_auto !== false ? " checked" : ""}> Responder automáticamente con el saludo y link del menú cuando escriba un cliente nuevo (1 vez cada 6 h)</label>`}
       <div class="acts" style="margin-top:8px">
         <button type="button" class="btn ${waPushActivo ? "ghost" : "brand"}" data-wa="activarPush">${waIco("campana")} ${waPushActivo ? "Avisos de mensajes activos en este equipo" : "Activar avisos cuando llegue un mensaje"}</button>
