@@ -503,6 +503,10 @@ function crearModuloBancoAuto({ pool, dataDir, extraerBearer, conSesionPg, readJ
         return null;
       }
       const datos = rRows[0].datos;
+      if (tipo === "pedido" && (datos.devuelto || datos.estado === "devuelto")) {
+        await client.query("rollback");
+        return null;
+      }
       const lista = tipo === "deuda" ? datos.abonos : datos.pagos;
       if (!Array.isArray(lista)) {
         await client.query("rollback");

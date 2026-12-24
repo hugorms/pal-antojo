@@ -921,7 +921,10 @@ function vueltoTextoDe(p) {
 const tasaHoy = () => num(cfg.tasa);
 function refsUsadas(excluir) {
   const r = new Map();
-  Object.values(pedidos).forEach(p => vivos(p).forEach(x => { if (x.forma === "Pago móvil" && x.ref && p.id !== excluir) r.set(x.ref, p.id); }));
+  Object.values(pedidos).forEach(p => {
+    if (!p || p.devuelto || p.estado === "devuelto") return;
+    vivos(p).forEach(x => { if (x.forma === "Pago móvil" && x.ref && p.id !== excluir) r.set(x.ref, p.id); });
+  });
   if (typeof deudasRefsUsadas === "function") deudasRefsUsadas("").forEach((v, k) => { if (!r.has(k)) r.set(k, v); });
   return r;
 }
@@ -1177,7 +1180,7 @@ function pintarTabs() {
     vender: cuentasPorCobrarLista().length,
     nuevo: (window.PA_WA && PA_WA.activo() ? PA_WA.noLeidos() : 0),
     cocina: lista.filter(p => p.origen !== "mostrador" && (p.estado === "cocina" || p.estado === "listo")).length,
-    banco: lista.reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && (typeof estadoBancoDe === "function" ? estadoBancoDe(x) !== "verificado" : !x.revisado)).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").length : 0),
+    banco: lista.filter(p => !p.devuelto && p.estado !== "devuelto").reduce((a, p) => a + vivos(p).filter(x => x.forma === "Pago móvil" && (typeof estadoBancoDe === "function" ? estadoBancoDe(x) !== "verificado" : !x.revisado)).length, 0) + (typeof deudasAbonosPmBanco === "function" ? deudasAbonosPmBanco(hoy, "").length : 0),
     deudas: typeof deudasPendientesCount === "function" ? deudasPendientesCount() : 0,
     inventario: tabPermitida("inventario") && typeof invAlertas === "function" ? (invAlertas().total + (esEncargadoOAdmin() && typeof invPendientesConfirmar === "function" ? invPendientesConfirmar().length : 0)) : 0,
     personal: typeof gfAlertasCount === "function" ? gfAlertasCount() : 0,
@@ -4621,15 +4624,33 @@ function pBanco() {
     if (bancoDia === bancoDiaBase) bancoDia = hoy;
     bancoDiaBase = hoy;
   }
-  const f = bancoDia || hoy, esHoy = f === hoy, ayer = fechaAnterior(hoy), filas = [];
+  const f = bancoDia || hoy, esHoy = f === hoy, ayer = fechaAnterior(hoy), filas = [], devueltosPm = [];
+  const esCancelado = p => Boolean(!p || p.devuelto || p.estado === "devuelto");
   const esPmBanco = x => x.forma === "Pago móvil" || ((x.forma === "Devolución" || x.forma === "Vuelto") && x.medio === "Pago móvil");
-  pedidosDe(f).forEach(p => vivos(p).forEach(x => { if (esPmBanco(x)) filas.push({ tipo: "pedido", p, x, ayer: false, esVuelto: x.forma === "Vuelto", est: x.forma === "Vuelto" ? "vuelto" : estadoBancoDe(x) }); }));
-  if (esHoy) pedidosDe(ayer).forEach(p => vivos(p).forEach(x => { if (esPmBanco(x) && x.forma !== "Vuelto" && estadoBancoDe(x) !== "verificado") filas.push({ tipo: "pedido", p, x, ayer: true, esVuelto: false, est: estadoBancoDe(x) }); }));
+  pedidosDe(f).forEach(p => {
+    if (esCancelado(p)) {
+      vivos(p).forEach(x => { if (x.forma === "Pago móvil") devueltosPm.push({ p, x }); });
+      return;
+    }
+    vivos(p).forEach(x => {
+      if (!esPmBanco(x)) return;
+      const esSalida = x.forma === "Vuelto" || x.forma === "Devolución";
+      filas.push({ tipo: "pedido", p, x, ayer: false, esVuelto: x.forma === "Vuelto", esSalida, est: esSalida ? "vuelto" : estadoBancoDe(x) });
+    });
+  });
+  if (esHoy) pedidosDe(ayer).forEach(p => {
+    if (esCancelado(p)) return;
+    vivos(p).forEach(x => {
+      if (esPmBanco(x) && x.forma !== "Vuelto" && x.forma !== "Devolución" && estadoBancoDe(x) !== "verificado") {
+        filas.push({ tipo: "pedido", p, x, ayer: true, esVuelto: false, esSalida: false, est: estadoBancoDe(x) });
+      }
+    });
+  });
   if (typeof deudasAbonosPmBanco === "function") {
-    deudasAbonosPmBanco(f, esHoy ? ayer : "").forEach(({ d, a, ayer: esAyer }) => filas.push({ tipo: "deuda", d, a, ayer: esAyer, esVuelto: false, est: estadoBancoDe(a) }));
+    deudasAbonosPmBanco(f, esHoy ? ayer : "").forEach(({ d, a, ayer: esAyer }) => filas.push({ tipo: "deuda", d, a, ayer: esAyer, esVuelto: false, esSalida: false, est: estadoBancoDe(a) }));
   }
 
-  const revisables = filas.filter(r => !r.esVuelto);
+  const revisables = filas.filter(r => !r.esSalida);
   const montoBsDe = r => {
     const obj = r.tipo === "deuda" ? r.a : r.x;
     return num(obj.bs) > 0 ? num(obj.bs) : num(obj.usd) * (num(obj.tasa) || tasaHoy() || 0);
@@ -4687,7 +4708,7 @@ function pBanco() {
       : est === "rechazado"
         ? `<span class="pill r">✗ No verificado / Mal</span>`
         : est === "vuelto"
-          ? `<span class="pill w">${row.x && row.x.cobrado === false ? "Vuelto por enviar" : "Vuelto enviado"}</span>`
+          ? `<span class="pill w">${row.x && row.x.forma === "Devolución" ? "Devolución enviada" : (row.x && row.x.cobrado === false ? "Vuelto por enviar" : "Vuelto enviado")}</span>`
           : `<span class="pill w">⏳ Pendiente</span>`;
     const titId = row.tipo === "deuda" ? esc(row.d.deudor) : esc(row.p.id);
     const extraPill = row.tipo === "deuda"
@@ -4696,14 +4717,14 @@ function pBanco() {
     const subCli = row.tipo === "deuda"
       ? esc(row.d.concepto || "")
       : `${esc(row.p.cliente || "Mostrador")} · ${esc(h12(obj.hora))}${row.ayer ? " · Ayer" : ""}`;
-    const btnVerif = admin && !row.esVuelto
+    const btnVerif = admin && !row.esSalida
       ? (row.tipo === "deuda"
         ? `<button type="button" class="btn ${est === "verificado" ? "okBtn" : "brand"}" data-a="bancoVerifDeuda" data-did="${esc(row.d.id)}" data-aid="${esc(obj.id)}">${est === "verificado" ? "✓ Verificado" : "✓ Verificar"}</button>
            <button type="button" class="btn ${est === "rechazado" ? "badBtn" : "ghost"}" data-a="bancoRechDeuda" data-did="${esc(row.d.id)}" data-aid="${esc(obj.id)}">✗ No cayó / Mal</button>`
         : `<button type="button" class="btn ${est === "verificado" ? "okBtn" : "brand"}" data-a="bancoVerif" data-id="${esc(row.p.id)}" data-pid="${esc(obj.id)}">${est === "verificado" ? "✓ Verificado" : "✓ Verificar"}</button>
            <button type="button" class="btn ${est === "rechazado" ? "badBtn" : "ghost"}" data-a="bancoRech" data-id="${esc(row.p.id)}" data-pid="${esc(obj.id)}">✗ No cayó / Mal</button>`)
       : "";
-    const opBtns = row.tipo === "pedido" && !row.esVuelto && !row.p.devuelto
+    const opBtns = row.tipo === "pedido" && !row.esSalida && !row.p.devuelto
       ? `<div class="pmCardOp"><button type="button" class="btn ghost" data-a="editar" data-id="${esc(row.p.id)}">Editar</button><button type="button" class="btn ghost" data-a="devolver" data-id="${esc(row.p.id)}">Devolver</button></div>`
       : "";
     return `<article class="pmCard ${cls}">
@@ -4721,18 +4742,22 @@ function pBanco() {
           ${obj.telefono ? `<span>📞 ${esc(obj.telefono)}</span>` : ""}
           ${obj.quien ? `<span class="meta">Lo vio: ${esc(obj.quien)}</span>` : ""}
         </div>
-        <div>${row.esVuelto ? `<span class="meta">Salida</span>` : pmFotoCeldaHTML(obj.foto)}</div>
+        <div>${row.esSalida ? `<span class="meta">Salida</span>` : pmFotoCeldaHTML(obj.foto)}</div>
       </div>
       ${est === "rechazado" && obj.motivoBanco ? `<div class="pmCardMotivo">Motivo: ${esc(obj.motivoBanco)}${obj.revisadoPor ? ` (${esc(obj.revisadoPor)})` : ""}</div>` : ""}
       ${(btnVerif || opBtns) ? `<div class="pmCardActs">${btnVerif}${opBtns}</div>` : ""}
     </article>`;
   };
 
+  const devueltosHTML = devueltosPm.length ? `<details class="card" style="margin-top:12px"><summary>Cancelados / devueltos con Pago móvil (${devueltosPm.length}) — no suman</summary><div class="tbl apilar" style="margin-top:8px"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Ref. / Banco</th><th class="n">Bs</th><th class="n">$</th><th>Estado</th></tr></thead><tbody>
+    ${devueltosPm.map(({ p, x }) => `<tr><td data-l="Pedido">${esc(p.id)}</td><td class="tpri" data-l="Cliente">${esc(p.cliente || "Mostrador")}</td><td data-l="Ref. / Banco">${esc([x.ref, x.banco].filter(Boolean).join(" · ") || "—")}</td><td class="n" data-l="Bs">${x.bs ? fbs(x.bs) : "—"}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Estado"><span class="pill r">Cancelado / Devuelto</span></td></tr>`).join("")}
+  </tbody></table></div></details>` : "";
+
   return `<div class="oh"><label style="max-width:190px">Día<input type="date" id="bancoDia" value="${esc(f)}"></label><p class="hint" style="flex:1;min-width:min(100%,240px)"><b>Pagos móviles del ${esHoy ? "día" : esc(diaCorto(f))}${esHoy && filas.some(x => x.ayer) ? " (y sin verificar de ayer)" : ""}.</b> ${admin ? "Toca <b>✓ Verificar</b> (verde) si el pago cayó bien, o <b>✗ No cayó / Mal</b> (rojo) para avisar a Caja y Encargado." : "<b>Verde</b> = verificado por Administración · <b>Rojo</b> = problema con el pago (usa <b>Editar</b> o <b>Devolver</b> para corregirlo)."}</p></div>
   ${kpisHTML}
   ${alertaRoja}
   ${filtrosHTML}
-  ${filtradas.length ? `<div class="pmCardList">${filtradas.map(cardHTML).join("")}</div>` : `<p class="empty">${filas.length ? "No hay pagos en este filtro." : esHoy ? "Todavía no hay pagos móviles hoy." : "No hubo pagos móviles ese día."}</p>`}${bancoAutoHTML()}${salidasHTML}`;
+  ${filtradas.length ? `<div class="pmCardList">${filtradas.map(cardHTML).join("")}</div>` : `<p class="empty">${filas.length ? "No hay pagos en este filtro." : esHoy ? "Todavía no hay pagos móviles hoy." : "No hubo pagos móviles ese día."}</p>`}${devueltosHTML}${bancoAutoHTML()}${salidasHTML}`;
 }
 
 // ---------- Cierre ----------
@@ -4772,8 +4797,8 @@ function cuentasDia(f) {
     devol: -cob.filter(({ x }) => x.forma === "Devolución").reduce((a, { x }) => a + x.usd, 0),
     enlace: lista.filter(p => p.origen === "enlace" && !p.devuelto).length, mostrador: lista.filter(p => p.origen === "mostrador" && !p.devuelto && p.estado !== "por_cobrar").length,
     devueltos: lista.filter(p => p.devuelto).length,
-    sinRevisar: cob.filter(({ x }) => x.forma === "Pago móvil" && estadoBancoDe(x) !== "verificado").length,
-    rechazadosPm: cob.filter(({ x }) => x.forma === "Pago móvil" && estadoBancoDe(x) === "rechazado").length,
+    sinRevisar: cob.filter(({ p, x }) => !p.devuelto && p.estado !== "devuelto" && x.forma === "Pago móvil" && estadoBancoDe(x) !== "verificado").length,
+    rechazadosPm: cob.filter(({ p, x }) => !p.devuelto && p.estado !== "devuelto" && x.forma === "Pago móvil" && estadoBancoDe(x) === "rechazado").length,
   };
   const pend = {};
   pagos.filter(({ x }) => !x.cobrado && x.forma !== "Fiado").forEach(({ p, x }) => { const k = p.mototaxi || (p.entrega === "Delivery" ? "Delivery sin mototaxi" : p.entrega); (pend[k] = pend[k] || []).push({ id: p.id, usd: x.usd }); });
@@ -6276,7 +6301,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v157";
+const APP_VERSION = "v158";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

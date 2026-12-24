@@ -916,7 +916,7 @@ function guardarPedido() {
     const forma = x.forma === "Devolución" ? "Devolución" : x.forma;
     const usdVal = red2(usdDe(x));
     const pagaCon = forma === "Efectivo $" && num(x.pagaCon) > usdVal + 0.01 ? red2(num(x.pagaCon)) : 0;
-    if (pagaCon > usdVal + 0.01) {
+    if (forma === "Efectivo $" && pagaCon > usdVal + 0.01) {
       const vuelto = red2(pagaCon - usdVal);
       const vMedio = ["Efectivo $", "Efectivo Bs", "Pago móvil"].includes(x.vueltoMedio) ? x.vueltoMedio : "Efectivo $";
       return [
@@ -954,16 +954,32 @@ function guardarPedido() {
         },
       ];
     }
+    let bsVal = num(x.bs);
+    if (forma === "Devolución") {
+      if (x.medio === "Efectivo $") {
+        bsVal = 0;
+      } else {
+        const origPagos = anterior ? vivos(anterior).filter(y => y.forma === x.medio && y.usd > 0) : [];
+        const sumOrigUsd = origPagos.reduce((a, y) => a + num(y.usd), 0);
+        const sumOrigBs = origPagos.reduce((a, y) => a + num(y.bs), 0);
+        if (origPagos.length && sumOrigBs > 0 && Math.abs(sumOrigUsd - Math.abs(usdVal)) <= 0.02) {
+          bsVal = -red2(sumOrigBs);
+        } else {
+          bsVal = -(t ? red2(Math.abs(usdVal) * t) : 0);
+        }
+      }
+    }
     return [{
       id: x.id,
       forma,
       medio: x.forma === "Devolución" ? x.medio : undefined,
       ref: x.ref,
       banco: x.banco,
-      bs: num(x.bs),
+      bs: bsVal,
       tasa: t,
       usd: usdVal,
       cobrado: x.forma === "Pago móvil" || x.forma === "Devolución" ? true : !!x.cobrado,
+      revisado: x.forma === "Devolución" ? true : undefined,
       quien,
       hora: ah.hora,
       fecha: ah.fecha,
