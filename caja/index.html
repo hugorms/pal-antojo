@@ -514,6 +514,7 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .repUsdtRow {display:flex;flex-wrap:wrap;align-items:end;gap:8px}
 .repUsdtRow label {flex:0 1 220px;min-width:160px}
 .repUsdtRow .btn {min-height:40px;padding:7px 12px;font-size:.84rem}
+.repRefBox {padding:9px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:grid;gap:4px;font-size:.83rem;margin-bottom:8px;line-height:1.35}
 @media (max-width:400px) { .invMenu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:599px) {
   .hayTbl table { table-layout: fixed; width: 100%; font-size: .82rem; }
@@ -3933,6 +3934,10 @@ function gastoFormaLabel(g) {
   const fm = gastoFormaPago(g);
   return fm === "Efectivo $" ? "Efectivo $ (divisas)" : fm;
 }
+function monedaOptsHTML(monActual, forma) {
+  if (forma === "Efectivo $") return `<option value="$" selected>$ (divisas físicas)</option>`;
+  return `<option value="$"${monActual === "$" ? " selected" : ""}>$ ref. BCV (a Bs)</option><option value="Bs"${monActual === "Bs" ? " selected" : ""}>Bs (bolívares)</option>`;
+}
 function saldosPorFormaPeriodo(fechas, filas) {
   const t = tasaHoy(), setF = new Set(fechas);
   const ent = {
@@ -4197,6 +4202,17 @@ function repConsolidadoHTML(saldos) {
   return `<div>Divisas en efectivo ($): <b>Entró ${fmt(saldos.ef.entUsd)}</b>${saldos.ef.salUsd > 0.009 ? ` · Queda <b>${fmt(saldos.ef.quedaUsd)}</b>` : ""}</div>
     <div>Total en Bs (Pago móvil + Punto + Efectivo Bs): <b>Entró ${fbs(entBsTot)}</b> · Queda <b>${fbs(quedaBsTot)}</b> (Ref. ${fmt(quedaBsBcv)} BCV${usdtTxt})</div>`;
 }
+function repPnlRefHTML(saldos) {
+  const entEfUsd = saldos.ef.entUsd || 0;
+  const entBsTot = (saldos.pm.entBs || 0) + (saldos.punto.entBs || 0) + (saldos.efBs.entBs || 0);
+  const entBsBcv = (saldos.pm.entUsd || 0) + (saldos.punto.entUsd || 0) + (saldos.efBs.entUsd || 0);
+  const tUsdt = num(repTasaUsdt);
+  const usdtTxt = tUsdt > 0 ? ` · <b>≈ ${fmt(entBsTot / tUsdt)} USDT</b>` : "";
+  return `<div><b>1 $ en efectivo (divisa) ≠ 1 $ ref. BCV (Bs).</b> Este estado consolida todo en <b>$ ref. BCV</b>:</div>
+    <div>💵 <b>Divisas físicas (Efectivo $):</b> ${fmt(entEfUsd)} <span class="meta">(billetes reales)</span></div>
+    <div>🏦 <b>Bolívares (PM + Punto + Ef. Bs):</b> ${fbs(entBsTot)} <span class="meta">(Ref. <b>${fmt(entBsBcv)} BCV</b>${usdtTxt})</span></div>
+    ${tUsdt > 0 ? `<div><b>Total real estimado (Divisas + Bs a USDT):</b> ${fmt(entEfUsd + entBsTot / tUsdt)} reales</div>` : ""}`;
+}
 function pReportes() {
   const fechas = fechasRango(repRango), t = tasaHoy();
   const filas = fechas.map(f => {
@@ -4309,21 +4325,29 @@ function pReportes() {
 
   if (!nPed && repVista === "resumen") return menuRep + cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
 
-  const pnlHTML = pnl ? `<section class="card"><h3>Estado de Resultados del período (${pnl.diasCalendario && pnl.diasPeriodo < pnl.diasCalendario ? `${pnl.diasPeriodo} d operando de ${pnl.diasCalendario} d` : `${pnl.diasPeriodo} d`})</h3>
+  const saldosPeriodo = saldosPorFormaPeriodo(fechas, filas);
+  const entBsTotPeriodo = (saldosPeriodo.pm.entBs || 0) + (saldosPeriodo.punto.entBs || 0) + (saldosPeriodo.efBs.entBs || 0);
+  const pnlHTML = pnl ? `<section class="card">
+    <div class="oh"><h3>Estado de Resultados del período (${pnl.diasCalendario && pnl.diasPeriodo < pnl.diasCalendario ? `${pnl.diasPeriodo} d operando de ${pnl.diasCalendario} d` : `${pnl.diasPeriodo} d`})</h3><span class="pill w">$ ref. BCV</span></div>
+    <div class="repRefBox" id="repPnlRefBox">${repPnlRefHTML(saldosPeriodo)}</div>
     <div class="tbl"><table><tbody>
-      <tr><td>Ventas cobradas</td><td class="n"><b>${fmt(pnl.ventaCobrada)}</b></td></tr>
-      <tr><td>− Costo estimado de mercancía (${(100 - metas.margenPct).toFixed(1)}%)</td><td class="n">− ${fmt(pnl.costoMercancia)}</td></tr>
-      <tr><td><b>= Ganancia bruta</b></td><td class="n"><b>${fmt(pnl.gananciaBruta)}</b></td></tr>
-      <tr><td>− Nómina y fijos prorrateados (${fmt(metas.gastoFijoMes)}/mes)</td><td class="n">− ${fmt(pnl.fijosProrrateados)}</td></tr>
-      ${pnl.imprevistosGf > 0.009 ? `<tr><td>− Imprevistos (Gastos y Nómina)</td><td class="n">− ${fmt(pnl.imprevistosGf)}</td></tr>` : ""}
-      ${pnl.gastosCierreExtra > 0.009 ? `<tr><td>− Gastos operativos extra en Cierre</td><td class="n">− ${fmt(pnl.gastosCierreExtra)}</td></tr>` : ""}
-      ${pnl.impuestosVenta > 0.009 ? `<tr><td>− Impuestos s/ ventas (${metas.impPct}%)</td><td class="n">− ${fmt(pnl.impuestosVenta)}</td></tr>` : ""}
+      <tr><td>Ventas cobradas</td><td class="n"><b>${fmt(pnl.ventaCobrada)} BCV</b></td></tr>
+      <tr><td>− Costo estimado de mercancía (${(100 - metas.margenPct).toFixed(1)}%)</td><td class="n">− ${fmt(pnl.costoMercancia)} BCV</td></tr>
+      <tr><td><b>= Ganancia bruta</b></td><td class="n"><b>${fmt(pnl.gananciaBruta)} BCV</b></td></tr>
+      <tr><td>− Nómina y fijos prorrateados (${fmt(metas.gastoFijoMes)}/mes)</td><td class="n">− ${fmt(pnl.fijosProrrateados)} BCV</td></tr>
+      ${pnl.imprevistosGf > 0.009 ? `<tr><td>− Imprevistos (Gastos y Nómina)</td><td class="n">− ${fmt(pnl.imprevistosGf)} BCV</td></tr>` : ""}
+      ${pnl.gastosCierreExtra > 0.009 ? `<tr><td>− Gastos operativos extra en Cierre</td><td class="n">− ${fmt(pnl.gastosCierreExtra)} BCV</td></tr>` : ""}
+      ${pnl.impuestosVenta > 0.009 ? `<tr><td>− Impuestos s/ ventas (${metas.impPct}%)</td><td class="n">− ${fmt(pnl.impuestosVenta)} BCV</td></tr>` : ""}
     </tbody></table></div>
-    <div class="gfPnlTotal ${pnl.gananciaNeta >= 0 ? "pos" : "neg"}"><span>GANANCIA NETA REAL DEL PERÍODO</span><b>${pnl.gananciaNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(pnl.gananciaNeta))}</b></div>
+    <div class="gfPnlTotal ${pnl.gananciaNeta >= 0 ? "pos" : "neg"}"><span>GANANCIA NETA REAL ($ ref. BCV)</span><b>${pnl.gananciaNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(pnl.gananciaNeta))} BCV</b></div>
+    <div class="repUsdtRow" style="margin-top:8px">
+      <label>Tasa USDT (opcional, Bs/$)<input id="repTasaUsdt" inputmode="decimal" value="${esc(repTasaUsdt)}" placeholder="Ej. 1080"></label>
+      <button type="button" class="btn ghost" id="repUsdtLimpiar" data-rep-usdt-clear="1"${repTasaUsdt ? "" : " hidden"}>Limpiar</button>
+    </div>
   </section>` : "";
 
   if (repVista === "dinero") {
-    const saldos = saldosPorFormaPeriodo(fechas, filas);
+    const saldos = saldosPeriodo;
     const kpiForma = (icoK, tit, d, conBs) => {
       if (conBs) {
         const neg = d.quedaBs < -0.01;
@@ -4453,9 +4477,9 @@ function pReportes() {
   const hoyVisTxt = hoyVis !== null ? ` (hoy ${hoyVis})` : "";
   const ganNeta = pnl ? pnl.gananciaNeta : (venta - gastosCierre);
   return menuRep + cab + termHTML + `<div class="kpis k4">
-      <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b></div>
-      <div class="kpi"><small>Ganancia neta real</small><b class="${ganNeta >= 0 ? "okTxt" : "low"}">${ganNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(ganNeta))}</b><span class="meta">Descontando fijos y mercancía</span></div>
-      <div class="kpi"><small>Promedio por día</small><b${prom < metas.metaMinDia ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Mín. ${fmt(metas.metaMinDia)} · Meta ${fmt(metas.metaGanDia)}</span></div>
+      <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(venta)}</b><span class="meta">$ ref. BCV · Ef. ${fmt(saldosPeriodo.ef.entUsd)} + ${fbs(entBsTotPeriodo)}</span></div>
+      <div class="kpi"><small>Ganancia neta real</small><b class="${ganNeta >= 0 ? "okTxt" : "low"}">${ganNeta >= 0 ? "+" : "−"} ${fmt(Math.abs(ganNeta))}</b><span class="meta">$ ref. BCV · descontando fijos y mercancía</span></div>
+      <div class="kpi"><small>Promedio por día</small><b${prom < metas.metaMinDia ? ` class="low"` : ""}>${fmt(prom)}</b><span class="meta">Ref. BCV · Mín. ${fmt(metas.metaMinDia)} · Meta ${fmt(metas.metaGanDia)}</span></div>
       <div class="kpi"><small>Pedidos</small><b>${nPed}</b><span class="meta">Ticket ${fmt(nPed ? venta / nPed : 0)} · ${S("enlace")} WA / ${S("mostrador")} caja</span></div>
     </div>
     <p class="hint">Día ${fmt(S("dia"))} · Noche ${fmt(S("noche"))}. ${llegaronMin}/${conVenta.length} día(s) cubrieron el mínimo (${fmt(metas.metaMinDia)}) y ${llegaronGan}/${conVenta.length} llegaron a la meta con ganancia (${fmt(metas.metaGanDia)}).</p>
@@ -4499,12 +4523,11 @@ $("#main").addEventListener("click", async e => {
     LS.set("pa.tasaUsdt", "");
     const inp = $("#repTasaUsdt"); if (inp) inp.value = "";
     const clr = $("#repUsdtLimpiar"); if (clr) clr.hidden = true;
-    const resEl = $("#repConsolRes");
-    if (resEl) {
-      const fechas = fechasRango(repRango);
-      const filas = fechas.map(f => ({ f, c: cuentasDia(f) }));
-      resEl.innerHTML = repConsolidadoHTML(saldosPorFormaPeriodo(fechas, filas));
-    }
+    const fechas = fechasRango(repRango);
+    const filas = fechas.map(f => ({ f, c: cuentasDia(f) }));
+    const sal = saldosPorFormaPeriodo(fechas, filas);
+    const resEl = $("#repConsolRes"); if (resEl) resEl.innerHTML = repConsolidadoHTML(sal);
+    const pnlRefEl = $("#repPnlRefBox"); if (pnlRefEl) pnlRefEl.innerHTML = repPnlRefHTML(sal);
     return;
   }
   const bv = e.target.closest("[data-rep-vista]");
@@ -4544,12 +4567,11 @@ $("#main").addEventListener("input", e => {
   repTasaUsdt = e.target.value;
   LS.set("pa.tasaUsdt", repTasaUsdt);
   const clr = $("#repUsdtLimpiar"); if (clr) clr.hidden = !repTasaUsdt;
-  const resEl = $("#repConsolRes");
-  if (resEl) {
-    const fechas = fechasRango(repRango);
-    const filas = fechas.map(f => ({ f, c: cuentasDia(f) }));
-    resEl.innerHTML = repConsolidadoHTML(saldosPorFormaPeriodo(fechas, filas));
-  }
+  const fechas = fechasRango(repRango);
+  const filas = fechas.map(f => ({ f, c: cuentasDia(f) }));
+  const sal = saldosPorFormaPeriodo(fechas, filas);
+  const resEl = $("#repConsolRes"); if (resEl) resEl.innerHTML = repConsolidadoHTML(sal);
+  const pnlRefEl = $("#repPnlRefBox"); if (pnlRefEl) pnlRefEl.innerHTML = repPnlRefHTML(sal);
 });
 
 // ---------- Banco ----------
@@ -5274,7 +5296,7 @@ function pCierre() {
               const gid = String(g.id || "");
               const vinculado = gid.startsWith("gf_") || gid.startsWith("s");
               const deInv = gid.startsWith("inv_");
-              const m = g.mon === "Bs" ? fbs(num(g.m)) : fmt(num(g.m));
+              const m = g.mon === "Bs" ? fbs(num(g.m)) : (gastoFormaPago(g) === "Efectivo $" ? `${fmt(num(g.m))} ef. $` : `${fmt(num(g.m))} BCV`);
               return `<tr>
                 <td class="tpri" data-l="Concepto">${esc(g.c || "Sin concepto")}${vinculado ? ` <span class="meta">(Gastos y Nómina)</span>` : deInv ? ` <span class="meta">(Inventario)</span>` : g.cat === "mercancia" ? ` <span class="meta">(Mercancía)</span>` : ""}</td>
                 <td data-l="Forma">${esc(gastoFormaLabel(g))}</td>
@@ -5302,14 +5324,14 @@ function pCierre() {
     const gid = String(g.id || "");
     const vinculado = gid.startsWith("gf_") || gid.startsWith("s");
     const deInv = gid.startsWith("inv_");
-    const montoTxt = num(g.m) > 0 ? (g.mon === "Bs" ? fbs(num(g.m)) : fmt(num(g.m))) : "Sin monto";
+    const montoTxt = num(g.m) > 0 ? (g.mon === "Bs" ? fbs(num(g.m)) : (gastoFormaPago(g) === "Efectivo $" ? `${fmt(num(g.m))} ef. $` : `${fmt(num(g.m))} BCV`)) : "Sin monto";
     const tagTxt = vinculado ? "Gastos y Nómina" : deInv ? "Inventario" : g.cat === "mercancia" ? "Mercancía" : "Operativo";
     if (!vinculado && k === cierreGastoEd) {
       return `<div class="cierreGastoEd">
         <div class="fields">
           <label>Concepto${deInv ? ` <span class="meta">(Inventario)</span>` : ""}<input data-g="${k}" data-f="c" value="${esc(g.c)}" placeholder="Ej. Hielo, carne, flete…"></label>
           <label>Monto<input data-g="${k}" data-f="m" inputmode="decimal" value="${esc(g.m)}"></label>
-          <label>Moneda<select data-g="${k}" data-f="mon">${["$", "Bs"].map(m => `<option${m === g.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+          <label>Moneda<select data-g="${k}" data-f="mon">${monedaOptsHTML(g.mon, gastoFormaPago(g))}</select></label>
           <label>Cómo se pagó<select data-g="${k}" data-f="pago">${GASTO_FORMAS.map(([v, l]) => `<option value="${v}"${v === gastoFormaPago(g) ? " selected" : ""}>${l}</option>`).join("")}</select></label>
           <label>Tipo<select data-g="${k}" data-f="cat"><option value="operativo"${g.cat !== "mercancia" ? " selected" : ""}>Operativo / Imprevisto</option><option value="mercancia"${g.cat === "mercancia" ? " selected" : ""}>Compra mercancía</option></select></label>
         </div>
@@ -5413,12 +5435,12 @@ function cierreNumeros(f) {
     ? `<span class="meta">Entró ${fbs(c.puntoBs)} · Salidas −${fbs(gPuntoBs)}</span><span class="meta">Ref. ${fmt(c.punto)} BCV bruto</span>`
     : `<span class="meta">Ref. ${fmt(c.punto)} BCV</span>`;
   return `<div class="kpis">
-      <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(c.venta)}</b></div>
+      <div class="kpi main"><small>Vendido (cobrado)</small><b>${fmt(c.venta)}</b><span class="meta">Consolidado en $ ref. BCV</span></div>
       <div class="kpi"><small>Gastos del día</small><b>${fmt(gTot)}</b><span class="meta">Flujo neto ${fmt(c.venta - gTot)}</span></div>
       <div class="kpi"><small>Pago móvil</small><b>${gPmBs > 0.01 ? fbs(pmNetoBs) : fbs(c.pmBs)}</b>${pmSub}</div>
       <div class="kpi"><small>Punto de venta</small><b>${gPuntoBs > 0.01 ? fbs(puntoNetoBs) : fbs(c.puntoBs)}</b>${puntoSub}</div>
-      <div class="kpi"><small>Efectivo $</small><b>${fmt(c.ef)}</b><span class="meta">En gaveta ${fmt(deberiaUsd)}</span></div>
-      <div class="kpi"><small>Efectivo Bs</small><b>${fbs(efBsBruto)}</b><span class="meta">En gaveta ${fbs(deberiaBs)}</span></div>
+      <div class="kpi"><small>Efectivo $ (divisas físicas)</small><b>${fmt(c.ef)}</b><span class="meta">En gaveta ${fmt(deberiaUsd)}</span></div>
+      <div class="kpi"><small>Efectivo Bs</small><b>${fbs(efBsBruto)}</b><span class="meta">Ref. ${fmt(c.efBs)} BCV · Gaveta ${fbs(deberiaBs)}</span></div>
       ${c.abonosDeudas > 0.009 ? `<div class="kpi"><small>Cobrado de fiados</small><b>${fmt(c.abonosDeudas)}</b><span class="meta">Ya sumado hoy (${abonosHoy.length})</span></div>` : ""}
       ${c.fiado > 0.009 ? `<div class="kpi"><small>Fiado hoy</small><b class="low">${fmt(c.fiado)}</b><span class="meta">Por cobrar en Clientes con fiados</span></div>` : ""}
     </div>
@@ -5848,7 +5870,7 @@ function compraHTML() {
     <div class="fline" style="margin-top:8px">
       <b style="font-size:.92rem">Pago de esta compra (opcional)</b>
       <div class="fields">
-        <label>Moneda<select data-fl="mon">${["$", "Bs"].map(v => `<option${v === fac.mon ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Moneda<select data-fl="mon">${monedaOptsHTML(fac.mon, fac.pago)}</select></label>
         <label>Cómo se pagó<select data-fl="pago">${GASTO_FORMAS.map(([v, l]) => `<option value="${v}"${v === fac.pago ? " selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Total factura (${esc(fac.mon)})<input data-fl="montoTotal" inputmode="decimal" value="${esc(pagoInfo.fuente === "lineas" ? "" : (fac.montoTotal || ""))}" placeholder="${pagoInfo.fuente === "lineas" ? esc(String(pagoInfo.sumLineas)) : "Ej. 25"}"${pagoInfo.fuente === "lineas" ? " disabled" : ""}></label>
       </div>
@@ -5988,7 +6010,7 @@ function invMovimientos() {
     <div id="mvPagoBox" style="display:grid;gap:8px;margin-top:8px">
       <div class="fields">
         <label>Costo (opcional)<input id="mv-monto" inputmode="decimal" placeholder="Ej. 15"></label>
-        <label>Moneda<select id="mv-mon"><option value="$">$</option><option value="Bs">Bs</option></select></label>
+        <label>Moneda<select id="mv-mon">${monedaOptsHTML("$", "Pago móvil")}</select></label>
         <label>Cómo se pagó<select id="mv-pago">${GASTO_FORMAS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
       </div>
       <p class="msg w" id="mvEfUsdAviso" hidden style="margin:0">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>
@@ -6277,6 +6299,12 @@ $("#main").addEventListener("change", e => {
   if (tab === "inventario" && e.target.id === "mv-pago") {
     const av = $("#mvEfUsdAviso");
     if (av) av.hidden = e.target.value !== "Efectivo $";
+    const monSel = $("#mv-mon");
+    if (monSel) {
+      const nextMon = e.target.value === "Efectivo $" ? "$" : monSel.value;
+      monSel.innerHTML = monedaOptsHTML(nextMon, e.target.value);
+      monSel.value = nextMon;
+    }
     return;
   }
   if (tab === "inventario" && e.target.tagName === "SELECT" && (e.target.dataset.ii || e.target.dataset.ip)) pintar();
@@ -6432,7 +6460,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v167";
+const APP_VERSION = "v168";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

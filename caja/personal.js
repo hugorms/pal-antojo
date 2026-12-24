@@ -10,7 +10,21 @@
 const PER_TURNOS = { "Día": "6:00 am a 3:00 pm", "Noche": "3:00 pm a 12:00 am (jue a dom)" };
 const PER_TIPOS = ["Sueldo", "Adelanto", "Bono"];
 const PER_FORMAS = ["Pago móvil", "Efectivo Bs", "Punto", "Efectivo $"];
-const perFormaLabel = x => x === "Efectivo $" ? "Efectivo $ (divisas físicas)" : x;
+const perFormaLabel = x => x === "Efectivo $" ? "Efectivo $ (divisas físicas)"
+  : x === "Pago móvil" ? "Pago móvil (Bs · ref. BCV)"
+  : x === "Efectivo Bs" ? "Efectivo Bs (bolívares)"
+  : x === "Punto" ? "Punto (Bs · ref. BCV)"
+  : x;
+const perMonOptsHTML = (mon, forma) => forma === "Efectivo $"
+  ? `<option value="$" selected>$ (divisas físicas)</option>`
+  : `<option value="$"${mon === "$" ? " selected" : ""}>$ ref. BCV (a Bs)</option><option value="Bs"${mon === "Bs" ? " selected" : ""}>Bs (bolívares)</option>`;
+const perEquivHTML = (m, mon, forma, t) => {
+  if (!m) return "";
+  const usd = mon === "Bs" ? (t ? m / t : 0) : m, bs = mon === "Bs" ? m : m * t;
+  if (forma === "Efectivo $") return `${fmt(usd)} en divisas físicas ($)`;
+  if (!t) return `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>`;
+  return `${fmt(usd)} ref. BCV = ${fbs(bs)} (a ${perDec(t)} Bs/$ BCV)`;
+};
 const perLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
 let per = Object.assign({ empleados: [], quitados: {}, rev: 0 }, perLeer("pa.per", {}));
 let perTrn = perLeer("pa.perTrn", {});   // fecha → { fecha, marcas, rev }
@@ -173,11 +187,11 @@ function perPagarHTML() {
       <label>Qué es<select data-pp="tipo">${PER_TIPOS.map(x => `<option${x === f.tipo ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label>Cómo<select data-pp="forma">${PER_FORMAS.map(x => `<option value="${x}"${x === f.forma ? " selected" : ""}>${perFormaLabel(x)}</option>`).join("")}</select></label>
       <label>Monto<input data-pp="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 45"></label>
-      <label>En<select data-pp="mon" id="perMon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>En<select data-pp="mon" id="perMon">${perMonOptsHTML(f.mon, f.forma)}</select></label>
       <label class="ancho">Nota<input data-pp="nota" value="${esc(f.nota)}" placeholder="Opcional"></label>
     </div>
     ${f.forma === "Efectivo $" ? `<p class="msg w" style="margin:0 0 6px">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
-    <p class="meta" id="perEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${perDec(t)} Bs/$` : f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd)) : ""}</p>
+    <p class="meta" id="perEquiv">${perEquivHTML(m, f.mon, f.forma, t)}</p>
     <label class="chk"><input type="checkbox" data-pp="gasto"${f.gasto ? " checked" : ""}> Anotarlo también como gasto de hoy en Cierre</label>
     <div class="acts"><button class="btn brand" data-ps="guardarPago">Guardar pago</button><button class="btn ghost" data-ps="cancelarPago">Cancelar</button></div></section>`;
 }
@@ -312,8 +326,8 @@ document.addEventListener("input", e => {
     const k = el.dataset.pp; perPagar[k] = el.type === "checkbox" ? el.checked : el.value;
     if (k === "forma") { if (el.value === "Efectivo $") perPagar.mon = "$"; }
     if (k === "monto") {
-      const p = $("#perEquiv"), t = tasaHoy(), m = num(el.value), usd = perPagar.mon === "Bs" ? (t ? m / t : 0) : m;
-      if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(perPagar.mon === "Bs" ? m : m * t)} a ${perDec(t)} Bs/$` : (perPagar.mon === "Bs" || perPagar.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
+      const p = $("#perEquiv");
+      if (p) p.innerHTML = perEquivHTML(num(el.value), perPagar.mon, perPagar.forma, tasaHoy());
       return;
     }
     if (k === "nota") return;

@@ -17,7 +17,21 @@ const GF_FREQS = [
   ["pct_venta", "% sobre ventas"],
 ];
 const GF_FORMAS = ["Pago móvil", "Efectivo Bs", "Punto", "Efectivo $"];
-const gfFormaLabel = x => x === "Efectivo $" ? "Efectivo $ (divisas físicas)" : x;
+const gfFormaLabel = x => x === "Efectivo $" ? "Efectivo $ (divisas físicas)"
+  : x === "Pago móvil" ? "Pago móvil (Bs · ref. BCV)"
+  : x === "Efectivo Bs" ? "Efectivo Bs (bolívares)"
+  : x === "Punto" ? "Punto (Bs · ref. BCV)"
+  : x;
+const gfMonOptsHTML = (mon, forma) => forma === "Efectivo $"
+  ? `<option value="$" selected>$ (divisas físicas)</option>`
+  : `<option value="$"${mon === "$" ? " selected" : ""}>$ ref. BCV (a Bs)</option><option value="Bs"${mon === "Bs" ? " selected" : ""}>Bs (bolívares)</option>`;
+const gfEquivHTML = (m, mon, forma, t) => {
+  if (!m) return "";
+  const usd = gfUsdDe(m, mon, t), bs = mon === "Bs" ? m : m * t;
+  if (forma === "Efectivo $") return `${fmt(usd)} en divisas físicas ($)`;
+  if (!t) return `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>`;
+  return `${fmt(usd)} ref. BCV = ${fbs(bs)} (a ${gfDec(t)} Bs/$ BCV)`;
+};
 
 const GF_PALABRAS_MERCANCIA = [
   "hielo", "etiqueta", "sticker", "carne", "pollo", "queso", "jamon", "tocineta",
@@ -722,13 +736,13 @@ function gfFormPagoHTML() {
     <div class="fields">
       <label>Forma de pago<select data-gfp="forma">${GF_FORMAS.map(x => `<option value="${x}"${x === f.forma ? " selected" : ""}>${gfFormaLabel(x)}</option>`).join("")}</select></label>
       <label>Monto<input data-gfp="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 145"></label>
-      <label>Moneda<select data-gfp="mon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Moneda<select data-gfp="mon">${gfMonOptsHTML(f.mon, f.forma)}</select></label>
       ${f.forma === "Pago móvil" ? `<label>Referencia<input data-gfp="ref" value="${esc(f.ref)}" placeholder="Últimos 4–6 dígitos"></label>
       <label>Banco<input data-gfp="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
       <label class="ancho">Nota (opcional)<input data-gfp="nota" value="${esc(f.nota)}" placeholder="Ej. Mes de diciembre"></label>
     </div>
     ${f.forma === "Efectivo $" ? `<p class="msg w" style="margin:0 0 6px">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
-    <p class="meta" id="gfPagEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
+    <p class="meta" id="gfPagEquiv">${gfEquivHTML(m, f.mon, f.forma, t)}</p>
     <label class="chk"><input type="checkbox" data-gfp="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
     <div class="acts"><button type="button" class="btn brand" data-gf="confirmarPago">✓ Confirmar pago</button><button type="button" class="btn ghost" data-gf="cancelarPago">Cancelar</button></div>
   </section>`;
@@ -772,14 +786,14 @@ function gfFormImpHTML() {
       <label>Categoría<select data-gfi="cat">${["Mantenimiento / Reparación", "Flete / Transporte", "Operativo", "Otros"].map(c => `<option${c === f.cat ? " selected" : ""}>${c}</option>`).join("")}</select></label>
       <label>Forma de pago<select data-gfi="forma">${GF_FORMAS.map(x => `<option value="${x}"${x === f.forma ? " selected" : ""}>${gfFormaLabel(x)}</option>`).join("")}</select></label>
       <label>Monto<input data-gfi="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 25"></label>
-      <label>Moneda<select data-gfi="mon">${(f.forma === "Efectivo $" ? ["$"] : ["$", "Bs"]).map(x => `<option${x === f.mon ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Moneda<select data-gfi="mon">${gfMonOptsHTML(f.mon, f.forma)}</select></label>
       ${f.forma === "Pago móvil" ? `<label>Referencia<input data-gfi="ref" value="${esc(f.ref)}" placeholder="Últimos 4–6 dígitos"></label>
       <label>Banco<input data-gfi="banco" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>` : ""}
       <label class="ancho">Nota (opcional)<input data-gfi="nota" value="${esc(f.nota)}" placeholder="Detalle breve"></label>
     </div>
     ${f.forma === "Efectivo $" ? `<p class="msg w" style="margin:0 0 6px">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
     <div id="gfImpAlerta">${gfImpAlertaHTML(f)}</div>
-    <p class="meta" id="gfImpEquiv">${m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (f.mon === "Bs" || f.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : ""}</p>
+    <p class="meta" id="gfImpEquiv">${gfEquivHTML(m, f.mon, f.forma, t)}</p>
     <label class="chk"><input type="checkbox" data-gfi="gasto"${f.gasto ? " checked" : ""}> Anotar también como gasto de hoy en Cierre</label>
     <div class="acts"><button type="button" class="btn brand" data-gf="guardarImp">✓ Guardar imprevisto</button><button type="button" class="btn ghost" data-gf="cancelarImp">Cancelar</button></div>
   </section>`;
@@ -1134,8 +1148,8 @@ document.addEventListener("input", e => {
     if (k === "forma") { if (el.value === "Efectivo $") gfPagar.mon = "$"; pintar(); return; }
     if (k === "mon") { pintar(); return; }
     if (k === "monto") {
-      const p = $("#gfPagEquiv"), t = gfTasa(), m = num(el.value), usd = gfUsdDe(m, gfPagar.mon, t), bs = gfPagar.mon === "Bs" ? m : m * t;
-      if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (gfPagar.mon === "Bs" || gfPagar.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
+      const p = $("#gfPagEquiv");
+      if (p) p.innerHTML = gfEquivHTML(num(el.value), gfPagar.mon, gfPagar.forma, gfTasa());
     }
     return;
   }
@@ -1150,8 +1164,8 @@ document.addEventListener("input", e => {
       return;
     }
     if (k === "monto") {
-      const p = $("#gfImpEquiv"), t = gfTasa(), m = num(el.value), usd = gfUsdDe(m, gfImpForm.mon, t), bs = gfImpForm.mon === "Bs" ? m : m * t;
-      if (p) p.innerHTML = m ? (t ? `${fmt(usd)} = ${fbs(bs)} a ${gfDec(t)} Bs/$` : (gfImpForm.mon === "Bs" || gfImpForm.forma !== "Efectivo $" ? `<span class="bad">Falta la tasa del día arriba para pasar a Bs.</span>` : fmt(usd))) : "";
+      const p = $("#gfImpEquiv");
+      if (p) p.innerHTML = gfEquivHTML(num(el.value), gfImpForm.mon, gfImpForm.forma, gfTasa());
     }
   }
 });
