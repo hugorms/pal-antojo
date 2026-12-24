@@ -672,6 +672,13 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .pmDatoRow b { font-size:.94rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .pmDatoFoot { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:.78rem; color:var(--muted); margin-top:2px; }
 .pmCardMotivo { padding:8px 10px; border-radius:10px; background:rgba(220,38,38,.12); color:var(--bad); font-size:.86rem; font-weight:700; }
+.pmCardMix { padding:8px 10px; border-radius:10px; background:var(--bg); border:1px solid var(--line); display:grid; gap:4px; font-size:.82rem; }
+.pmCardMixHead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-weight:800; color:var(--fg); font-variant-numeric:tabular-nums; }
+.pmCardMixList { display:grid; gap:2px; }
+.pmMixRow { display:flex; justify-content:space-between; align-items:baseline; gap:8px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.pmMixRow.este { color:var(--fg); font-weight:800; }
+.pmMixRow.neg { color:var(--bad); }
+.pmCardWarn { padding:7px 9px; border-radius:9px; background:var(--warnbg); border:1px solid var(--brand); color:var(--fg); font-size:.8rem; font-weight:700; line-height:1.3; }
 .pmCardActs { display:grid; gap:8px; padding-top:8px; border-top:1px solid rgba(128,128,128,.16); }
 .pmCardVerif { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
 .pmCardOp { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
@@ -1666,6 +1673,33 @@ function cuentaVenta() {
     vueltoUsdParte, vueltoBsParteUsd, ultimoConVuelto,
   };
 }
+function ajustarPmMixtoVenta(idxEditado) {
+  const t = tasaHoy();
+  const listaPagos = Array.isArray(venta.pagos) ? venta.pagos : [];
+  if (listaPagos.length < 2 || !(t > 0)) return false;
+  const editado = listaPagos[idxEditado];
+  if (!editado || editado.forma === "Pago móvil") return false;
+  const autos = listaPagos.map((p, idx) => ({ p, idx })).filter(o => o.p.forma === "Pago móvil" && !o.p._montoManual);
+  if (autos.length !== 1) return false;
+  const { p: pmAuto, idx: pmIdx } = autos[0];
+  const otrosUsd = listaPagos.reduce((s, p, idx) => {
+    if (idx === pmIdx) return s;
+    const m = num(p.monto);
+    if (!(m > 0)) return s;
+    return s + ((p.forma === "Efectivo $" || p.forma === "Fiado") ? m : m / t);
+  }, 0);
+  const restoUsd = Math.max(0, totalVenta() - otrosUsd);
+  const nuevoMonto = restoUsd > 0.004 ? String(Math.round(restoUsd * t * 100) / 100).replace(".", ",") : "";
+  if (pmAuto.monto === nuevoMonto) return false;
+  pmAuto.monto = nuevoMonto;
+  if (typeof document !== "undefined") {
+    const inp = document.querySelector(`input[data-vp="${pmIdx}"][data-f="monto"]`);
+    if (inp && inp !== document.activeElement) inp.value = nuevoMonto;
+    const qrM = document.querySelector(`[data-vqrm="${pmIdx}"]`);
+    if (qrM) qrM.textContent = num(nuevoMonto) > 0 ? fbs(num(nuevoMonto)) : "";
+  }
+  return true;
+}
 function erroresCobro() {
   const e = [], usadas = refsUsadas(""), vistas = new Set(), c = cuentaVenta(), listaPagos = Array.isArray(venta.pagos) ? venta.pagos : [];
   if (listaPagos.some(x => x.forma !== "Efectivo $" && x.forma !== "Fiado") && !tasaHoy()) e.push("Falta la tasa del día arriba.");
@@ -1695,6 +1729,9 @@ function erroresCobro() {
     if (c.vueltoForma === "Mixto" && !(c.vueltoUsdParte > 0.004 && c.vueltoUsdParte < c.vueltoUsd - 0.004)) {
       e.push("En vuelto mixto escribe cuántos $ diste en divisa (menos que el vuelto total), o elige solo Divisas $, Efectivo Bs o Pago móvil.");
     }
+  }
+  if (c.pagos.length > 1 && c.vueltoUsd > 0.009 && c.pagos.some(p => p.recibidoUsd > 0.004 && p.aplica <= 0.004)) {
+    e.push("Un pago ya cubre todo el total y el otro sale completo como vuelto. Si es pago mixto, ajusta el monto del Pago móvil al monto real que transfirió el cliente.");
   }
   if (c.falta > 0.01) e.push("");
   return [...new Set(e)];
@@ -2093,7 +2130,9 @@ function ocrEstadoPagoHTML(x, k) {
   else if (ocr?.datos) {
     const cmp = ocr.comparacion;
     const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
+    const totBs = tasaHoy() > 0 ? totalVenta() * tasaHoy() : 0;
     const difBs = mOcr > 0 && num(x.monto) > 0 ? Math.abs(mOcr - num(x.monto)) : 0;
+    const faltaOtro = mOcr > 0 && totBs > 0 && Math.abs(mOcr - num(x.monto)) <= 0.5 && mOcr < totBs - 1 && (venta.pagos || []).length === 1;
     const montoMsg = cmp?.estado === "coincide" ? ` · Monto coincide (${fbs(mOcr)})`
       : cmp?.estado === "falta" ? ` · Leído ${fbs(mOcr)} (faltan ${fbs(Math.abs(cmp.diferenciaBs || 0))})`
       : cmp?.estado === "sobra" ? ` · Leído ${fbs(mOcr)} (+${fbs(Math.abs(cmp.diferenciaBs || 0))})`
@@ -2101,6 +2140,7 @@ function ocrEstadoPagoHTML(x, k) {
     const cls = cmp?.estado === "falta" ? "bad" : "ok";
     const faltaDato = !/^\d{6}$/.test(x.ref || "") || String(x.telefono || "").replace(/\D/g, "").length < 10;
     ocrEstadoHTML = `<span class="msg ${cls}">✓ Comprobante leído${esc(montoMsg)}</span>`
+      + (faltaOtro ? `<span class="msg w">Faltan ${esc(fbs(totBs - mOcr))} en otra forma de pago (agrega efectivo, punto o fiado).</span>` : "")
       + (faltaDato ? `<span class="hint">Puedes terminar de llenar o corregir los campos manualmente.</span>` : "")
       + (mOcr > 0 && difBs > 0.5 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fbs(mOcr))}</button>` : "");
   }
@@ -2178,10 +2218,11 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
     let r;
     try {
+      const totBsEsp = tasaHoy() > 0 ? Math.round(totalVenta() * tasaHoy() * 100) / 100 : 0;
       r = await fetch(`${SB_URL}/api/wa/ocr`, {
         method: "POST",
         headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
-        body: JSON.stringify({ base64: dataUrl, mime: "image/jpeg", esperadoBs: num(x.monto), sinCache: Boolean(forzar) }),
+        body: JSON.stringify({ base64: dataUrl, mime: "image/jpeg", esperadoBs: totBsEsp > 0 ? totBsEsp : num(x.monto), sinCache: Boolean(forzar) }),
         ...(ctrl ? { signal: ctrl.signal } : {}),
       });
     } finally {
@@ -2208,9 +2249,12 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
         target.banco = datos.banco;
         llenados.push(datos.banco);
       }
-      if (Number(datos.montoBs) > 0 && !(num(target.monto) > 0)) {
-        target.monto = String(datos.montoBs).replace(".", ",");
-        llenados.push(`Bs. ${String(datos.montoBs).replace(".", ",")}`);
+      const totBs = tasaHoy() > 0 ? totalVenta() * tasaHoy() : 0;
+      const mOcr = Number(datos.montoBs) || 0;
+      if (mOcr >= 10 && (!totBs || mOcr <= totBs * 3) && (!target._montoManual || !(num(target.monto) > 0))) {
+        target.monto = String(mOcr).replace(".", ",");
+        target._montoOcr = mOcr;
+        llenados.push(`Bs. ${target.monto}`);
       }
     }
     ventaFotoOcr.set(ruta, { cargando: false, error: "", datos, comparacion: d.comparacion || null });
@@ -3199,7 +3243,7 @@ $("#main").addEventListener("click", e => {
     const montoIni = forma === "Efectivo $" ? ""
       : forma === "Fiado" ? (cu.falta ? String(Math.round(cu.falta * 100) / 100).replace(".", ",") : "")
       : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "";
-    venta.pagos.push({ forma, monto: montoIni, ref: "", telefono: "", banco: "", qrBanco: "", foto: "", visto: false, deudor: forma === "Fiado" ? (venta.cliente || "") : "", nota: "" });
+    venta.pagos.push({ forma, monto: montoIni, _montoManual: false, ref: "", telefono: "", banco: "", qrBanco: "", foto: "", visto: false, deudor: forma === "Fiado" ? (venta.cliente || "") : "", nota: "" });
   }
   if (a === "pmqr") {
     const q = pmQrPorId(b.dataset.b), x = venta.pagos[k];
@@ -3232,7 +3276,7 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "pmFotoUsarBs") {
     const x = venta.pagos[k], mBs = num(b.dataset.bs);
-    if (x && mBs > 0) x.monto = String(mBs).replace(".", ",");
+    if (x && mBs > 0) { x.monto = String(mBs).replace(".", ","); x._montoManual = true; }
   }
   if (a === "pmFotoQuitar") {
     const x = venta.pagos[k];
@@ -3257,6 +3301,8 @@ $("#main").addEventListener("click", e => {
     const x = venta.pagos[k], t = tasaHoy();
     const otros = cuentaVenta().pagos.filter((_, i) => i !== k).reduce((s, p) => s + p.aplica, 0), resta = Math.max(0, totalVenta() - otros);
     x.monto = b.dataset.n ? b.dataset.n : String((x.forma === "Efectivo $" || x.forma === "Fiado") ? Math.round(resta * 100) / 100 : Math.round(resta * t * 100) / 100).replace(".", ",");
+    x._montoManual = true;
+    ajustarPmMixtoVenta(k);
   }
   if (a === "confirmar") return confirmarVenta();
   if (a === "reimprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
@@ -3283,6 +3329,7 @@ $("#main").addEventListener("input", e => {
   if (f === "visto") x.visto = el.checked;
   else if (f === "ref") { x.ref = el.value.replace(/\D/g, "").slice(0, 6); if (el.value !== x.ref) el.value = x.ref; }
   else if (f === "telefono") { x.telefono = el.value.replace(/\D/g, "").slice(0, 11); if (el.value !== x.telefono) el.value = x.telefono; }
+  else if (f === "monto") { x.monto = el.value; x._montoManual = true; ajustarPmMixtoVenta(+el.dataset.vp); }
   else x[f] = el.value;
   guardarVenta(); refrescarCobro();
 });
@@ -4767,9 +4814,41 @@ function pBanco() {
           ? `<span class="pill w">${row.x && row.x.forma === "Devolución" ? "Devolución enviada" : (row.x && row.x.cobrado === false ? "Vuelto por enviar" : "Vuelto enviado")}</span>`
           : `<span class="pill w">⏳ Pendiente</span>`;
     const titId = row.tipo === "deuda" ? esc(row.d.deudor) : esc(row.p.id);
+    const pagosPed = row.tipo === "pedido" ? vivos(row.p) : [];
+    const esMixto = row.tipo === "pedido" && pagosPed.length > 1;
     const extraPill = row.tipo === "deuda"
       ? `<span class="pill w">Abono fiado</span>`
-      : obj.forma === "Devolución" ? `<span class="pill r">Devolución</span>` : "";
+      : `${obj.forma === "Devolución" ? `<span class="pill r">Devolución</span>` : ""}${esMixto && !row.esSalida ? `<span class="pill">Pago mixto</span>` : ""}`;
+    let mixHTML = "";
+    if (esMixto) {
+      const totPedUsd = totalDe(row.p);
+      const tPed = num(obj.tasa) || tasaHoy() || 0;
+      const totPedBs = tPed > 0 ? totPedUsd * tPed : 0;
+      const hayOtroPos = pagosPed.some(pg => pg.id !== obj.id && pg.forma !== "Vuelto" && pg.forma !== "Devolución" && num(pg.usd) > 0.01);
+      const hayVueltoIgual = pagosPed.some(pg => pg.forma === "Vuelto" && Math.abs(num(pg.usd)) > 0.01);
+      const pmCubreTodo = !row.esSalida && totPedUsd > 0 && Math.abs(num(obj.usd) - totPedUsd) <= 0.02;
+      const alertaMixtoRaro = hayOtroPos && hayVueltoIgual && pmCubreTodo;
+      const filasMix = pagosPed.map(pg => {
+        const esEste = pg.id === obj.id;
+        const esNeg = pg.forma === "Vuelto" || pg.forma === "Devolución" || num(pg.usd) < 0;
+        const lbl = pg.forma === "Vuelto" ? `Vuelto (${pg.medio || ""})`
+          : pg.forma === "Devolución" ? `Devolución (${pg.medio || ""})`
+          : pg.forma === "Fiado" ? `Fiado${pg.deudor ? ` (${pg.deudor})` : ""}`
+          : pg.forma;
+        const enBs = pg.forma === "Pago móvil" || pg.forma === "Punto" || pg.forma === "Efectivo Bs"
+          || ((pg.forma === "Vuelto" || pg.forma === "Devolución") && pg.medio !== "Efectivo $");
+        const bsVal = Math.abs(num(pg.bs)) > 0 ? Math.abs(num(pg.bs)) : Math.abs(num(pg.usd) * (num(pg.tasa) || tPed || 0));
+        const valTxt = enBs && bsVal > 0
+          ? `${esNeg ? "−" : ""}${fbs(bsVal)} · ${fmt(Math.abs(num(pg.usd)))}`
+          : `${esNeg ? "−" : ""}${fmt(Math.abs(num(pg.usd)))}`;
+        return `<div class="pmMixRow${esEste ? " este" : ""}${esNeg ? " neg" : ""}"><span>${esc(lbl)}${esEste ? " · este pago" : ""}</span><span>${valTxt}</span></div>`;
+      }).join("");
+      mixHTML = `<div class="pmCardMix">
+        <div class="pmCardMixHead"><span>Total pedido</span><span>${totPedBs > 0 ? `${fbs(totPedBs)} · ` : ""}${fmt(totPedUsd)}</span></div>
+        <div class="pmCardMixList">${filasMix}</div>
+        ${alertaMixtoRaro ? `<div class="pmCardWarn">⚠️ El Pago móvil quedó con el total del pedido y el efectivo salió como vuelto. Revisa el comprobante y usa Editar si el Pago móvil fue por un monto menor.</div>` : ""}
+      </div>`;
+    }
     const subCli = row.tipo === "deuda"
       ? esc(row.d.concepto || "")
       : `${esc(row.p.cliente || "Mostrador")} · ${esc(h12(obj.hora))}${row.ayer ? " · Ayer" : ""}`;
@@ -4806,6 +4885,7 @@ function pBanco() {
           ${metaPie ? `<div class="pmDatoFoot">${metaPie}</div>` : ""}
         </div>
       </div>
+      ${mixHTML}
       ${est === "rechazado" && obj.motivoBanco ? `<div class="pmCardMotivo">Motivo: ${esc(obj.motivoBanco)}${obj.revisadoPor ? ` (${esc(obj.revisadoPor)})` : ""}</div>` : ""}
       ${(btnVerif || opBtns) ? `<div class="pmCardActs">${btnVerif}${opBtns}</div>` : ""}
     </article>`;
@@ -6363,7 +6443,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v164";
+const APP_VERSION = "v165";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
