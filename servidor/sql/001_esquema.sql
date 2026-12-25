@@ -556,16 +556,13 @@ create or replace function public.dlv_pedir(p jsonb) returns jsonb
 language plpgsql set search_path = '' as $$
 declare eid text := p ->> 'id'; e public.entregas; existia boolean; m text[]; quien text := nullif(lower(p ->> 'repartidor'), '');
 begin
-  if not public.puede_entrar() then raise exception 'sin permiso' using errcode = '42501'; end if;
+  if coalesce(public.mi_rol(), '') not in ('admin', 'encargado', 'caja') then raise exception 'sin permiso' using errcode = '42501'; end if;
   if eid is null or eid !~ '^[A-Za-z0-9:_.-]{1,80}$' then raise exception 'id invalido' using errcode = '22023'; end if;
   if quien is not null and not exists (select 1 from public.repartidores where email = quien and activo and aprobado and not borrado) then raise exception 'ese repartidor no existe' using errcode = '22023'; end if;
   m := regexp_match(coalesce(p ->> 'ubicacion', ''), '(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)');
   select * into e from public.entregas where id = eid for update;
   existia := found;
   if existia and e.estado = 'entregado' then
-    return to_jsonb(e);
-  end if;
-  if existia and e.estado in ('asignado', 'en_camino') and quien is null then
     return to_jsonb(e);
   end if;
   insert into public.entregas as t (id, cliente, telefono, direccion, ubicacion, dlat, dlng, resumen, nota, envio, cobrar, segundos, pedido_por)
@@ -576,9 +573,15 @@ begin
   on conflict (id) do update set cliente = excluded.cliente, telefono = excluded.telefono, direccion = excluded.direccion, ubicacion = excluded.ubicacion,
     dlat = excluded.dlat, dlng = excluded.dlng, resumen = excluded.resumen, nota = excluded.nota, envio = excluded.envio, cobrar = excluded.cobrar,
     segundos = excluded.segundos, actualizado = now();
+  if existia and e.estado in ('asignado', 'en_camino') and quien is null then
+    select * into e from public.entregas where id = eid;
+    return to_jsonb(e);
+  end if;
   if quien is not null then
     if e.repartidor is not null and e.repartidor <> quien and e.estado in ('asignado', 'en_camino') then
       perform public.dlv_avisar(e.repartidor, 'Pedido reasignado', 'La tienda le pasó el pedido de ' || coalesce(e.cliente, '') || ' a otro repartidor.', 'cancel-' || eid);
+    elsif e.estado = 'buscando' and e.oferta_a is not null and e.oferta_a <> quien then
+      perform public.dlv_avisar(e.oferta_a, 'Pedido asignado', 'La tienda asignó el pedido de ' || coalesce(e.cliente, '') || ' a otro repartidor.', 'cancel-' || eid);
     end if;
     update public.entregas set estado = 'asignado', repartidor = quien, oferta_a = null, oferta_hasta = null, aceptado = now(), salio = null, entregado = null, cobrado = null, actualizado = now() where id = eid;
     perform public.dlv_avisar(quien, 'Te asignaron un pedido 🛵', coalesce(p ->> 'direccion', ''), 'asig-' || eid);
@@ -594,7 +597,7 @@ create or replace function public.dlv_cancelar(eid text) returns void
 language plpgsql set search_path = '' as $$
 declare e public.entregas;
 begin
-  if not public.puede_entrar() then raise exception 'sin permiso' using errcode = '42501'; end if;
+  if coalesce(public.mi_rol(), '') not in ('admin', 'encargado', 'caja') then raise exception 'sin permiso' using errcode = '42501'; end if;
   select * into e from public.entregas where id = eid for update;
   if not found or e.estado = 'entregado' then return; end if;
   update public.entregas set estado = 'cancelado', oferta_a = null, oferta_hasta = null, actualizado = now() where id = eid;
@@ -603,10 +606,34 @@ begin
   end if;
 end $$;
 
+create or replace function public.dlv_marcar_entregado(eid text, efectivo numeric default null) returns jsonb
+language plpgsql set search_path = '' as $$
+declare e public.entregas;
+begin
+  if not public.es_encargado_o_admin() then raise exception 'Solo Administración o Encargado puede marcar una entrega manualmente.' using errcode = '42501'; end if;
+  select * into e from public.entregas where id = eid for update;
+  if not found then raise exception 'Entrega no encontrada.' using errcode = '22023'; end if;
+  if e.estado not in ('asignado', 'en_camino') then
+    return to_jsonb(e);
+  end if;
+  update public.entregas
+  set estado = 'entregado',
+      salio = coalesce(salio, now()),
+      entregado = now(),
+      cobrado = greatest(coalesce(efectivo, cobrar), 0),
+      actualizado = now()
+  where id = eid;
+  if e.repartidor is not null then
+    perform public.dlv_avisar(e.repartidor, 'Entrega confirmada por la tienda ✓', 'La tienda marcó como entregado el pedido de ' || coalesce(e.cliente, '') || '.', 'entregado-' || eid);
+  end if;
+  select * into e from public.entregas where id = eid;
+  return to_jsonb(e);
+end $$;
+
 create or replace function public.dlv_tablero(dias int default 35) returns jsonb
 language plpgsql set search_path = '' as $$
 begin
-  if not public.puede_entrar() then raise exception 'sin permiso' using errcode = '42501'; end if;
+  if coalesce(public.mi_rol(), '') not in ('admin', 'encargado', 'caja') then raise exception 'sin permiso' using errcode = '42501'; end if;
   perform public.dlv_revisar();
   return jsonb_build_object(
     'ahora', now(),
@@ -630,13 +657,22 @@ end $$;
 create or replace function public.dlv_guardar_repartidor(p jsonb) returns void
 language plpgsql set search_path = '' as $$
 declare correo text := lower(trim(p ->> 'email'));
+  v_activo boolean := coalesce((p ->> 'activo')::boolean, true);
+  v_era_aprobado boolean;
 begin
   if not public.es_admin() then raise exception 'solo el dueño' using errcode = '42501'; end if;
   if correo !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or coalesce(trim(p ->> 'nombre'), '') = '' then raise exception 'falta correo o nombre' using errcode = '22023'; end if;
+  select aprobado into v_era_aprobado from public.repartidores where email = correo;
   insert into public.repartidores (email, nombre, telefono, activo, aprobado, borrado)
-  values (correo, left(trim(p ->> 'nombre'), 60), left(p ->> 'telefono', 30), coalesce((p ->> 'activo')::boolean, true), true, false)
+  values (correo, left(trim(p ->> 'nombre'), 60), left(p ->> 'telefono', 30), v_activo, true, false)
   on conflict (email) do update set nombre = excluded.nombre, telefono = excluded.telefono, activo = excluded.activo, aprobado = true, borrado = false,
     disponible = case when excluded.activo then public.repartidores.disponible else false end;
+  if not v_activo then
+    update public.entregas set oferta_a = null, oferta_hasta = null where oferta_a = correo and estado = 'buscando';
+    perform public.dlv_revisar();
+  elsif v_era_aprobado is false then
+    perform public.dlv_avisar(correo, '¡Cuenta aprobada! 🛵', 'Ya puedes conectarte en Delivery y recibir pedidos.', 'cuenta-aprobada');
+  end if;
 end $$;
 
 create or replace function public.dlv_borrar_repartidor(quien text) returns void
@@ -648,6 +684,7 @@ begin
     raise exception 'Lleva un pedido ahora. Reasígnalo o espera que lo entregue.' using errcode = '22023';
   end if;
   update public.entregas set oferta_a = null, oferta_hasta = null where oferta_a = correo and estado = 'buscando';
+  perform public.dlv_revisar();
   if exists (select 1 from public.entregas where repartidor = correo) then
     update public.repartidores set borrado = true, activo = false, disponible = false, push = null where email = correo;
   else
@@ -710,13 +747,17 @@ begin
   return jsonb_build_object(
     'ahora', now(),
     'yo', jsonb_build_object('nombre', r.nombre, 'disponible', r.disponible, 'avisos', r.push is not null,
+                             'turno_hasta', r.turno_hasta,
                              'km', round(public.dlv_km_local(r.lat, r.lng)::numeric, 1)),
     'oferta', oferta,
     'mias', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'estado', e.estado, 'cliente', e.cliente, 'telefono', e.telefono,
         'direccion', e.direccion, 'ubicacion', e.ubicacion, 'resumen', e.resumen, 'nota', e.nota, 'envio', e.envio, 'cobrar', e.cobrar,
-        'metros_destino', case when r.gps_visto > now() - interval '2 minutes' and r.precision_m <= 100 then round((1000 * public.dlv_km(r.lat,r.lng,e.dlat,e.dlng))::numeric) end,
+        'metros_destino', case when r.gps_visto > now() - interval '3 minutes' and r.precision_m <= 150 then round((1000 * public.dlv_km(r.lat,r.lng,e.dlat,e.dlng))::numeric) end,
         'destino_gps', e.dlat is not null and e.dlng is not null,
-        'cerca', coalesce(r.gps_visto > now() - interval '2 minutes' and r.precision_m <= 100 and public.dlv_km(r.lat,r.lng,e.dlat,e.dlng) <= 0.2, false),
+        'cerca', case
+          when e.dlat is null or e.dlng is null then true
+          else coalesce(r.gps_visto > now() - interval '3 minutes' and r.precision_m <= 150 and public.dlv_km(r.lat,r.lng,e.dlat,e.dlng) <= 0.3, false)
+        end,
         'km_cliente', round(public.dlv_km_local(e.dlat, e.dlng)::numeric, 1), 'aceptado', e.aceptado) order by e.aceptado)
       from public.entregas e where e.repartidor = yo and e.estado in ('asignado', 'en_camino')), '[]'),
     'hoy', (select jsonb_build_object('pedidos', count(*), 'envios', coalesce(sum(envio), 0), 'efectivo', coalesce(sum(cobrado), 0))
@@ -729,12 +770,16 @@ end $$;
 
 create or replace function public.dlv_aceptar(eid text) returns boolean
 language plpgsql set search_path = '' as $$
-declare yo text := public.app_email();
+declare yo text := public.app_email(); ok boolean;
 begin
   if not public.es_repartidor() then raise exception 'sin permiso' using errcode = '42501'; end if;
   update public.entregas set estado = 'asignado', repartidor = yo, oferta_a = null, oferta_hasta = null, aceptado = now(), actualizado = now()
   where id = eid and estado = 'buscando' and oferta_a = yo and oferta_hasta > now() - interval '2 seconds';
-  return found;
+  ok := found;
+  if not ok then
+    perform public.dlv_revisar();
+  end if;
+  return ok;
 end $$;
 
 create or replace function public.dlv_rechazar(eid text) returns void
@@ -757,9 +802,12 @@ begin
   elsif paso = 'entregado' then
     update public.entregas set estado = 'entregado', entregado = now(), cobrado = greatest(coalesce(efectivo, cobrar), 0), actualizado = now()
     where id = eid and repartidor = yo and estado = 'en_camino'
-      and exists (select 1 from public.repartidores r where r.email = yo
-        and r.gps_visto > now() - interval '2 minutes' and r.precision_m <= 100
-        and public.dlv_km(r.lat, r.lng, entregas.dlat, entregas.dlng) <= 0.2);
+      and (
+        entregas.dlat is null or entregas.dlng is null
+        or exists (select 1 from public.repartidores r where r.email = yo
+          and r.gps_visto > now() - interval '3 minutes' and r.precision_m <= 150
+          and public.dlv_km(r.lat, r.lng, entregas.dlat, entregas.dlng) <= 0.3)
+      );
   else
     raise exception 'paso invalido' using errcode = '22023';
   end if;
@@ -790,14 +838,21 @@ begin
     on conflict (email) do update set titular = excluded.titular, banco = excluded.banco, cedula = excluded.cedula, telefono = excluded.telefono;
   end if;
   select to_jsonb(f) - 'email' into ficha from public.dlv_pago_movil f where email = yo;
-  if accion = 'solicitar' and not exists (select from public.dlv_retiros where email = yo and pagado is null) then
+  if accion = 'solicitar' then
+    if exists (select 1 from public.dlv_retiros where email = yo and pagado is null) then
+      raise exception 'Ya tienes una solicitud de retiro pendiente.';
+    end if;
     if ficha is null then raise exception 'Guarda tus datos de pago primero.'; end if;
     select array_agg(e.id), sum(e.envio) into ids, total from public.entregas e where repartidor = yo and estado = 'entregado' and liquidado is null;
     if coalesce(total, 0) <= 0 then raise exception 'No tienes saldo para retirar.'; end if;
     insert into public.dlv_retiros (email, monto, entregas, destino) values (yo, total, ids, ficha);
   end if;
-  return jsonb_build_object('ficha', ficha, 'retiros', coalesce((select jsonb_agg(to_jsonb(h) order by h.creado desc) from
-    (select id, monto, creado, pagado from public.dlv_retiros where email = yo order by creado desc limit 30) h), '[]'::jsonb));
+  return jsonb_build_object(
+    'ficha', ficha,
+    'pendiente_monto', coalesce((select monto from public.dlv_retiros where email = yo and pagado is null limit 1), 0),
+    'retiros', coalesce((select jsonb_agg(to_jsonb(h) order by h.creado desc) from
+      (select id, monto, creado, pagado from public.dlv_retiros where email = yo order by creado desc limit 30) h), '[]'::jsonb)
+  );
 end $$;
 
 create or replace function public.dlv_retiros_caja() returns jsonb
@@ -818,20 +873,26 @@ begin
   if exists (select from public.dlv_retiros where id = solicitud and pagado is null) then
     update public.entregas set liquidado = now(), actualizado = now() where repartidor = r.email and id = any(r.entregas) and liquidado is null;
     update public.dlv_retiros set pagado = now() where id = solicitud;
+    perform public.dlv_avisar(r.email, '¡Retiro pagado! 💸', 'La tienda confirmó tu pago de ' || replace(round(r.monto, 2)::text, '.', ',') || ' $ por tus envíos.', 'pago-' || solicitud::text);
   end if;
 end $$;
 
 create or replace function public.dlv_liquidar(quien text) returns int
 language plpgsql set search_path = '' as $$
-declare n int;
+declare n int; v_total numeric;
 begin
   if public.es_admin() is not true then raise exception 'Solo Administración puede liquidar envíos.'; end if;
   perform pg_advisory_xact_lock(hashtextextended(lower(quien), 0));
   if exists (select from public.dlv_retiros where email = lower(quien) and pagado is null) then
     raise exception 'Confirma primero la solicitud en Retiros pendientes.';
   end if;
+  select coalesce(sum(envio), 0) into v_total from public.entregas where repartidor = lower(quien) and estado = 'entregado' and liquidado is null;
   update public.entregas set liquidado = now(), actualizado = now() where repartidor = lower(quien) and estado = 'entregado' and liquidado is null;
-  get diagnostics n = row_count; return n;
+  get diagnostics n = row_count;
+  if n > 0 then
+    perform public.dlv_avisar(lower(quien), '¡Envíos pagados! 💸', 'La tienda liquidó ' || n || ' entrega(s) por ' || replace(round(coalesce(v_total, 0), 2)::text, '.', ',') || ' $.', 'pago-liq-' || extract(epoch from now())::bigint::text);
+  end if;
+  return n;
 end $$;
 
 -- WhatsApp integrado en Recibir (Evolution API en Docker + Dokploy)

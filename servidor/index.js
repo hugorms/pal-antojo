@@ -10,7 +10,7 @@ const crypto = require("node:crypto");
 const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { drenarColaPush, enviarPush, VAPID_PUBLICA_DEFECTO } = require("./push");
+const { drenarColaPush, enviarPush, endpointSeguro, VAPID_PUBLICA_DEFECTO } = require("./push");
 const { crearModuloWa } = require("./wa");
 const { crearModuloBancoAuto } = require("./banco-auto");
 
@@ -290,6 +290,7 @@ const ALLOWED_RPCS = {
   usuarios_quitar: { args: ["p_email"], cast: ["text"] },
   dlv_pedir: { args: ["p"], cast: ["jsonb"] },
   dlv_cancelar: { args: ["eid"], cast: ["text"] },
+  dlv_marcar_entregado: { args: ["eid", "efectivo"], cast: ["text", "numeric"], defaults: { efectivo: null } },
   dlv_tablero: { args: ["dias"], cast: ["int"], defaults: { dias: 35 } },
   dlv_liquidar: { args: ["quien"], cast: ["text"] },
   dlv_guardar_repartidor: { args: ["p"], cast: ["jsonb"] },
@@ -306,7 +307,7 @@ const ALLOWED_RPCS = {
   dlv_pagar_retiro: { args: ["solicitud"], cast: ["uuid"] },
 };
 
-const DELIVERY_PUSH_RPCS = new Set(["dlv_pedir", "dlv_cancelar", "dlv_rechazar", "dlv_avance", "dlv_yo", "dlv_tablero"]);
+const DELIVERY_PUSH_RPCS = new Set(["dlv_pedir", "dlv_cancelar", "dlv_aceptar", "dlv_rechazar", "dlv_avance", "dlv_yo", "dlv_tablero", "dlv_guardar_repartidor", "dlv_borrar_repartidor", "dlv_pagar_retiro", "dlv_liquidar", "dlv_marcar_entregado"]);
 
 async function manejarAuth(req, res, url) {
   if (!url.pathname.startsWith("/auth/v1/")) return false;
@@ -688,6 +689,114 @@ async function manejarMenuEstado(req, res, url) {
   return false;
 }
 
+const MAPS_HOSTS_INICIO = new Set(["maps.app.goo.gl", "goo.gl", "maps.google.com", "www.google.com"]);
+const MAPS_HOST_RE = /(?:^|\.)(?:google\.com|goo\.gl|google\.co\.ve)$/i;
+const COORDS_RE = /(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/;
+
+function extraerCoordsDeUrl(urlStr) {
+  const s = String(urlStr || "");
+  const pats = [
+    /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)(-?\d{1,3}\.\d+)/i,
+    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
+  ];
+  for (const re of pats) {
+    const m = s.match(re);
+    if (!m) continue;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      return { lat, lng };
+    }
+  }
+  return null;
+}
+
+async function resolverCoordsUbicacion(raw) {
+  const txt = String(raw || "").trim();
+  if (!txt) return txt;
+  const urlCoords = extraerCoordsDeUrl(txt);
+  if (urlCoords) return `https://maps.google.com/?q=${urlCoords.lat},${urlCoords.lng}`;
+  const directa = txt.match(COORDS_RE);
+  if (directa) {
+    const lat = Number(directa[1]);
+    const lng = Number(directa[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      return txt;
+    }
+  }
+
+  let actual;
+  try {
+    const u = new URL(txt);
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return txt;
+    if (!MAPS_HOSTS_INICIO.has(u.hostname.toLowerCase())) return txt;
+    actual = u.toString();
+  } catch {
+    return txt;
+  }
+
+  for (let i = 0; i < 3; i++) {
+    try {
+      const resp = await fetch(actual, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(4000) });
+      const loc = resp.headers.get("location") || "";
+      if (resp.body && typeof resp.body.cancel === "function") resp.body.cancel().catch(() => {});
+      if (!loc) break;
+      const nextUrl = new URL(loc, actual);
+      if (nextUrl.protocol !== "https:" || nextUrl.username || nextUrl.password || nextUrl.port) break;
+      if (!MAPS_HOST_RE.test(nextUrl.hostname.toLowerCase())) break;
+      actual = nextUrl.toString();
+      const c = extraerCoordsDeUrl(actual);
+      if (c) return `https://maps.google.com/?q=${c.lat},${c.lng}`;
+    } catch {
+      break;
+    }
+  }
+  return txt;
+}
+
+async function manejarDlvPushTest(req, res, url) {
+  if (req.method !== "POST" || url.pathname !== "/api/dlv/push-test") return false;
+  const user = extraerBearer(req);
+  if (!user) return sendJson(res, 401, { ok: false, message: "Vuelve a entrar." });
+
+  const info = await conSesionPg(user, async (c) => {
+    const { rows: okR } = await c.query("select public.es_repartidor() as ok");
+    if (!okR[0]?.ok) return { sinPermiso: true };
+    const { rows } = await c.query("select push from public.repartidores where email = $1 limit 1", [user.email]);
+    return { sinPermiso: false, sub: rows[0]?.push || null };
+  });
+  if (info.sinPermiso) return sendJson(res, 403, { ok: false, message: "Solo repartidores activos pueden probar avisos." });
+
+  const privada = (process.env.VAPID_PRIVADA || "").trim();
+  const publica = (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim();
+  const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@piramide.com.ve").trim();
+  if (!privada) {
+    return sendJson(res, 503, { ok: false, message: "Falta configurar VAPID_PRIVADA en el servidor." });
+  }
+  const sub = info.sub;
+  if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+    return sendJson(res, 400, { ok: false, message: "Primero activa los avisos en este teléfono." });
+  }
+  try {
+    const pr = await enviarPush(
+      sub,
+      { titulo: "Prueba de aviso · Pa'l Antojo 🛵", cuerpo: "Los avisos funcionan correctamente en este teléfono.", tag: "dlv-prueba" },
+      { publica, privada, contacto }
+    );
+    if (pr.status === 404 || pr.status === 410) {
+      await pool.query("update public.repartidores set push = null where email = $1 and push->>'endpoint' = $2", [user.email, sub.endpoint]).catch(() => {});
+      return sendJson(res, 410, { ok: false, expirado: true, message: "La suscripción expiró. Toca 'Activar avisos' de nuevo." });
+    }
+    if (!pr.ok) {
+      return sendJson(res, 502, { ok: false, message: `El servicio de notificaciones respondió ${pr.status}.` });
+    }
+    return sendJson(res, 200, { ok: true, message: "Aviso enviado. Deberías verlo en unos segundos." });
+  } catch (e) {
+    return sendJson(res, 502, { ok: false, message: "No se pudo conectar al servicio de notificaciones." });
+  }
+}
+
 async function manejarEstadoCaja(req, res, url) {
   if (req.method !== "GET" || url.pathname !== "/api/caja/estado") return false;
   const user = extraerBearer(req);
@@ -776,9 +885,38 @@ async function manejarRest(req, res, url) {
 
     const body = await readJsonBody(req, 4 * 1024 * 1024);
 
+    if (fnName === "dlv_pedir" && body.p && typeof body.p === "object" && typeof body.p.ubicacion === "string" && body.p.ubicacion.trim()) {
+      body.p = { ...body.p, ubicacion: await resolverCoordsUbicacion(body.p.ubicacion) };
+    }
+
     // Al guardar un usuario nuevo desde Ajustes en modo propio, crear su acceso inicial si se pasó p_clave (o clave temporal)
     let correoRevocar = "";
     let resultado = await conSesionPg(user, async (c) => {
+      if (fnName === "dlv_guardar_repartidor" && body.p && typeof body.p === "object" && body.p.email) {
+        const claveDlv = String(body.p.clave || "").trim();
+        const correoDlv = String(body.p.email || "").trim().toLowerCase();
+        if (claveDlv) {
+          const { rows: admCheck } = await c.query("select public.es_admin() as ok");
+          if (admCheck[0]?.ok) {
+            if (claveDlv.length < 6) {
+              throw Object.assign(new Error("La contraseña inicial debe tener al menos 6 caracteres."), { status: 400 });
+            }
+            const hash = await bcrypt.hash(claveDlv, 10);
+            const { rows: existeAuth } = await c.query("select id from auth_local.users where email = $1 limit 1", [correoDlv]);
+            if (!existeAuth.length) {
+              await c.query(
+                "insert into auth_local.users (email, encrypted_password, email_confirmed_at) values ($1, $2, now()) on conflict (email) do nothing",
+                [correoDlv, hash]
+              );
+            } else {
+              await c.query("update auth_local.users set encrypted_password = $1, actualizado = now() where email = $2", [hash, correoDlv]);
+              await c.query("delete from auth_local.refresh_tokens where user_id = $1", [existeAuth[0].id]);
+            }
+          }
+        }
+        const { clave: _claveOmit, ...pSinClave } = body.p;
+        body.p = pSinClave;
+      }
       if (fnName === "usuarios_guardar" && body.p_email) {
         const correo = String(body.p_email || "").trim().toLowerCase();
         const { rows: admCheck } = await c.query("select public.es_admin() as ok");
@@ -1363,6 +1501,7 @@ const server = http.createServer(async (req, res) => {
     if (await moduloWa.manejarWa(req, res, url)) return;
     if (await moduloBancoAuto.manejarBancoAuto(req, res, url)) return;
     if (await manejarEstadoCaja(req, res, url)) return;
+    if (await manejarDlvPushTest(req, res, url)) return;
     if (await manejarMenuEstado(req, res, url)) return;
     if (await manejarMenuVisitas(req, res, url)) return;
     if (await manejarRest(req, res, url)) return;
@@ -2362,7 +2501,7 @@ async function arrancar() {
       await pool.query("select public.dlv_revisar()");
       await drenarColaPush(pool);
     } catch (_) {}
-  }, 15000);
+  }, 5000);
 
   setInterval(async () => {
     try {
@@ -2952,4 +3091,4 @@ function migrarFotosJugosV157(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157 };
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157 };

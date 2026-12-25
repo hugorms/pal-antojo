@@ -18,10 +18,12 @@ function listarJs(dir) {
   return res;
 }
 
-// 1. Verificar sintaxis de todos los .js en servidor/, caja/ y menu.js
+// 1. Verificar sintaxis de todos los .js en servidor/, caja/, delivery/ y menu.js
 const archivosJs = [
   ...listarJs(path.join(ROOT, "servidor")),
   ...listarJs(path.join(ROOT, "caja")),
+  path.join(ROOT, "delivery", "cuenta.js"),
+  path.join(ROOT, "delivery", "sw.js"),
   path.join(ROOT, "menu.js"),
 ];
 
@@ -45,7 +47,8 @@ function verificarHtmlInline(relPath) {
 
 verificarHtmlInline("index.html");
 verificarHtmlInline("caja/index.html");
-console.log("PASS (2/4): Scripts inline válidos en index.html y caja/index.html.");
+verificarHtmlInline("delivery/index.html");
+console.log("PASS (2/4): Scripts inline válidos en index.html, caja/index.html y delivery/index.html.");
 
 // 3. Verificar orden exacto de carga del navegador en Caja (antes de definir LS/pedidos/tab/cfg)
 const store = new Map();
@@ -104,7 +107,7 @@ assert.strictEqual(typeof sb.pGastosNomina, "function", "pGastosNomina no se ini
 assert.strictEqual(typeof sb.pDeudas, "function", "pDeudas no se inicializó");
 console.log("PASS (3/4): Orden de carga de Caja limpio (PA_RECIBIR y PA_WA activos sin LS previo).");
 
-// 4. Verificar coincidencia de versión entre caja/index.html y caja/sw.js
+// 4. Verificar coincidencia de versión entre caja/index.html <-> caja/sw.js y delivery/index.html <-> delivery/sw.js
 const cajaHtml = fs.readFileSync(path.join(ROOT, "caja", "index.html"), "utf8");
 const swJs = fs.readFileSync(path.join(ROOT, "caja", "sw.js"), "utf8");
 const mVer = cajaHtml.match(/const APP_VERSION\s*=\s*"([^"]+)"/);
@@ -115,4 +118,14 @@ assert.strictEqual(
   `caja-${mVer[1]}`,
   `Desfase de versión: caja/index.html tiene "${mVer[1]}" pero caja/sw.js tiene "${mCache[1]}"`
 );
-console.log(`PASS (4/4): Versión sincronizada (${mVer[1]} === ${mCache[1]}).`);
+const dlvHtml = fs.readFileSync(path.join(ROOT, "delivery", "index.html"), "utf8");
+const dlvSwJs = fs.readFileSync(path.join(ROOT, "delivery", "sw.js"), "utf8");
+const mDlvVer = dlvHtml.match(/const DLV_VERSION\s*=\s*"([^"]+)"/);
+const mDlvCache = dlvSwJs.match(/const CACHE\s*=\s*"([^"]+)"/);
+assert(mDlvVer && mDlvCache, "No se encontró DLV_VERSION o CACHE en Delivery.");
+assert.strictEqual(
+  mDlvCache[1],
+  `delivery-${mDlvVer[1]}`,
+  `Desfase de versión: delivery/index.html tiene "${mDlvVer[1]}" pero delivery/sw.js tiene "${mDlvCache[1]}"`
+);
+console.log(`PASS (4/4): Versiones sincronizadas (${mVer[1]} === ${mCache[1]}, ${mDlvVer[1]} === ${mDlvCache[1]}).`);

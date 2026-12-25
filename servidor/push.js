@@ -89,7 +89,7 @@ async function drenarColaPush(pool) {
   }
   const privada = (process.env.VAPID_PRIVADA || "").trim();
   const publica = (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim();
-  const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@palantojo.app").trim();
+  const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@piramide.com.ve").trim();
   if (!privada) return;
 
   drenando = true;
@@ -103,13 +103,25 @@ async function drenarColaPush(pool) {
       for (const a of rows) {
         const sub = a.sub;
         if (!sub || !endpointSeguro(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) continue;
-        try {
-          const res = await enviarPush(sub, { titulo: a.titulo, cuerpo: a.cuerpo, tag: a.etiqueta }, { publica, privada, contacto });
-          if (res.status === 404 || res.status === 410) {
-            await pool.query("update public.repartidores set push = null where email = $1 and push->>'endpoint' = $2", [a.para, sub.endpoint]).catch(() => {});
+        let res = null;
+        let errUlt = null;
+        for (let intento = 0; intento < 2; intento++) {
+          try {
+            res = await enviarPush(sub, { titulo: a.titulo, cuerpo: a.cuerpo, tag: a.etiqueta }, { publica, privada, contacto });
+            errUlt = null;
+            if (res.status < 500 && res.status !== 429) break;
+          } catch (err) {
+            errUlt = err;
+            res = null;
           }
-        } catch (_) {
-          // Un fallo de red push nunca detiene al resto
+          if (intento === 0) await new Promise((r) => setTimeout(r, 1500));
+        }
+        if (res && (res.status === 404 || res.status === 410)) {
+          await pool.query("update public.repartidores set push = null where email = $1 and push->>'endpoint' = $2", [a.para, sub.endpoint]).catch(() => {});
+        } else if (res && !res.ok) {
+          console.warn("[push] fallo envío:", res.status, a.etiqueta);
+        } else if (errUlt) {
+          console.warn("[push] error de red:", errUlt.message || errUlt, a.etiqueta);
         }
       }
     } while (drenarPendiente);

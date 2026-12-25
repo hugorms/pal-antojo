@@ -6932,7 +6932,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v170";
+const APP_VERSION = "v171";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -7715,12 +7715,16 @@ async function dlvRpc(f, cuerpo) {
 const dlvEntrega = id => ((dlv.datos && dlv.datos.entregas) || []).find(e => e.id === id);
 const dlvNombre = email => { const r = ((dlv.datos && dlv.datos.repartidores) || []).find(x => x.email === email); return r ? r.nombre : (email || "").split("@")[0]; };
 const dlvActivas = () => ((dlv.datos && dlv.datos.entregas) || []).filter(e => ["buscando", "asignado", "en_camino", "sin_repartidor"].includes(e.estado));
-// Pedidos de delivery de hoy que todavía no tienen repartidor buscado
-const dlvPorDespachar = () => pedidosDe(ahoraCaracas().fecha).filter(p => p.entrega === "Delivery" && (p.estado === "cocina" || p.estado === "listo") && (!dlvEntrega(p.id) || dlvEntrega(p.id).estado === "cancelado") && !p.mototaxi);
+// Pedidos de delivery abiertos (hoy y ayer) que todavía no tienen repartidor buscado
+const dlvPorDespachar = () => {
+  const hoy = ahoraCaracas().fecha;
+  const ayer = ahoraCaracas(new Date(Date.now() - 864e5)).fecha;
+  return [...pedidosDe(hoy), ...pedidosDe(ayer)].filter(p => !p.devuelto && p.entrega === "Delivery" && (p.estado === "cocina" || p.estado === "listo") && (!dlvEntrega(p.id) || dlvEntrega(p.id).estado === "cancelado") && !p.mototaxi);
+};
 const dlvSolicitudes = () => ((dlv.datos && dlv.datos.repartidores) || []).filter(r => !r.aprobado && !r.borrado);
-const dlvPendientes = () => dlv.datos ? dlvPorDespachar().length + dlvActivas().filter(e => e.estado === "sin_repartidor").length + (dlv.datos.admin && esAdmin() ? dlvSolicitudes().length : 0) : 0;
+const dlvPendientes = () => dlv.datos ? dlvPorDespachar().length + dlvActivas().filter(e => e.estado === "sin_repartidor").length + (dlv.datos.admin && esAdmin() ? dlvSolicitudes().length + retirosCaja.length : 0) : 0;
 let dlvSegCorriendo = false;
-let retirosCaja = [], errorRetiros = "";
+let retirosCaja = [], errorRetiros = "", retirosCargados = false;
 async function dlvTraer(forzar) {
   if (!navigator.onLine || dlvSegCorriendo) return;
   // Rápido (cada 5 s) con el módulo abierto o con entregas en curso; si no, cada 30 s
@@ -7729,10 +7733,20 @@ async function dlvTraer(forzar) {
   dlvSegCorriendo = true;
   try {
     const d = await dlvRpc("dlv_tablero", { dias: 35 });
-    if (tab === "delivery" && esAdmin()) {
-      try { retirosCaja = await dlvRpc("dlv_retiros_caja", {}); errorRetiros = ""; }
+    if (esAdmin()) {
+      try {
+        const nuevosRet = await dlvRpc("dlv_retiros_caja", {});
+        const antesIds = new Set(retirosCaja.map(r => r.id));
+        if (retirosCargados && (nuevosRet || []).some(r => !antesIds.has(r.id))) {
+          toast("Nueva solicitud de retiro en Delivery.");
+          avisar();
+        }
+        retirosCaja = nuevosRet || [];
+        retirosCargados = true;
+        errorRetiros = "";
+      }
       catch (e) { retirosCaja = []; errorRetiros = e.message; }
-    } else if (!esAdmin()) { retirosCaja = []; errorRetiros = ""; }
+    } else { retirosCaja = []; errorRetiros = ""; retirosCargados = false; }
     dlv.desfase = Date.parse(d.ahora) - Date.now();
     // Avisos en la caja cuando cambia algo
     (d.entregas || []).forEach(e => {
@@ -7807,6 +7821,9 @@ function dlvLinea(p) {
   if (!e || e.estado === "cancelado") return p.estado === "entregado" || p.mototaxi ? "" : `<div class="acts"><button class="btn brand" data-a="dlvPedir" data-id="${esc(p.id)}">🛵 Buscar repartidor</button></div>`;
   if (e.estado === "buscando") return `<p class="msg w">🛵 Buscando repartidor: se le ofreció a ${esc(dlvNombre(e.oferta_a))} <span data-hasta="${esc(e.oferta_hasta)}"></span></p>`;
   if (e.estado === "sin_repartidor") return `<p class="msg bad">🛵 Nadie aceptó. <button class="btn link" style="padding:0" data-a="dlvPedir" data-id="${esc(p.id)}">Ofrecer de nuevo</button></p>`;
+  if (e.estado === "asignado") return `<p class="msg ok">🛵 Repartidor asignado: <b>${esc(dlvNombre(e.repartidor))}</b> (va a buscarlo)</p>`;
+  if (e.estado === "en_camino") return `<p class="msg ok">🛵 En camino con <b>${esc(dlvNombre(e.repartidor))}</b></p>`;
+  if (e.estado === "entregado") return `<p class="msg ${porCobrarDe(p) > 0.01 ? "w" : "ok"}">✅ Entregado por <b>${esc(dlvNombre(e.repartidor))}</b>${+e.cobrado > 0 ? ` · cobró ${fmt(+e.cobrado)} en efectivo` : ""}${porCobrarDe(p) > 0.01 ? " (falta marcar cobrado en Caja)" : ""}</p>`;
   return "";
 }
 function dlvTarjeta(e) {
@@ -7822,6 +7839,7 @@ function dlvTarjeta(e) {
     ${e.repartidor && (e.estado === "asignado" || e.estado === "en_camino") ? `<p><b>${esc(dlvNombre(e.repartidor))}</b>${r && r.telefono ? ` · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a>` : ""} · ${e.estado === "en_camino" ? `salió ${esc(dlvHace(e.salio))}` : `aceptó ${esc(dlvHace(e.aceptado))}`}</p>` : ""}
     <div class="acts">
       ${e.estado === "sin_repartidor" ? `<button class="btn brand" data-a="dlvPedir" data-id="${esc(e.id)}">Ofrecer de nuevo</button>` : ""}
+      ${esEncargadoOAdmin() && (e.estado === "asignado" || e.estado === "en_camino") ? `<button class="btn ok" data-a="dlvEntregadoManual" data-id="${esc(e.id)}" data-cobrar="${+e.cobrar || 0}">✓ Marcar entregado</button>` : ""}
       ${dlvSelect(e.id, e.repartidor)}
       <button class="btn link" data-a="dlvCancelar" data-id="${esc(e.id)}">Cancelar delivery</button>
     </div>
@@ -7955,9 +7973,9 @@ function pDelivery() {
       <p class="note">Avisos: ${r.avisos?"activados":"solo con la app abierta"}${r.disponible?" · "+(r.gps?dlvKm(r.km)+" del local":"Sin GPS"):""}</p>
       ${dlvAdmin ? `<span class="dlvAsig"><button class="btn ghost" data-a="dlvEditar" data-email="${esc(r.email)}">Editar</button><button class="btn ghost" data-a="dlvActivo" data-email="${esc(r.email)}">${r.activo ? "Desactivar" : "Activar"}</button><button class="btn link" data-a="dlvBorrar" data-email="${esc(r.email)}">Borrar</button></span>` : ""}</article>`).join("") : '<p class="note">Todavía no hay repartidores.</p>'}
     ${dlvAdmin ? `<details${rs.length ? "" : " open"}><summary>Agregar repartidor</summary>
-      <div class="fields" style="margin-top:10px"><label>Nombre<input id="dr-nombre" autocomplete="off"></label><label>Teléfono<input id="dr-tel" inputmode="tel" autocomplete="off"></label><label class="ancho">Correo<input id="dr-email" type="email" autocomplete="off"></label>
+      <div class="fields" style="margin-top:10px"><label>Nombre<input id="dr-nombre" autocomplete="off"></label><label>Teléfono<input id="dr-tel" inputmode="tel" autocomplete="off"></label><label class="ancho">Correo<input id="dr-email" type="email" autocomplete="off"></label><label class="ancho">Contraseña inicial (opcional, mín. 6)<input id="dr-clave" type="password" autocomplete="new-password" placeholder="Solo si creas su cuenta aquí"></label>
       <button class="btn brand" data-a="dlvRep">Agregar</button></div>
-      <p class="hint" style="margin-top:8px">Lo más fácil: que el repartidor abra <b>${esc(location.origin)}/delivery/</b>, toque "Crea tu cuenta" y tú lo apruebes aquí arriba. Para agregarlo tú, primero crea su usuario en Supabase › Authentication › Users › Add user (con Auto Confirm).</p></details>` : ""}
+      <p class="hint" style="margin-top:8px">Lo más fácil: que el repartidor abra <b>${esc(location.origin)}/delivery/</b>, toque "Crea tu cuenta" y tú lo apruebes aquí arriba. Si prefieres agregarlo tú, escribe su contraseña inicial arriba para crear su acceso de una vez.</p></details>` : ""}
   </section>`;
   else if (dlvVista === "ajustes") contenido = `<section class="card"><h3>Regla para repartir</h3>
     <p class="note">El pedido le llega primero al repartidor disponible más cerca del local. Si no acepta a tiempo o dice "No puedo", pasa al siguiente más cerca, y así. Los que ya llevan un pedido van de últimos; los que no tienen GPS, después de los que sí. Si nadie acepta, aquí sale "Sin repartidor".</p>
@@ -8025,6 +8043,15 @@ $("#main").addEventListener("click", async e => {
       if (pedidos[id] && pedidos[id].mototaxi) cambiarEstadoCallado(id, x => { x.mototaxi = ""; });
       toast("Delivery cancelado y repartidor notificado."); await dlvTraer(true);
     }
+    if (a === "dlvEntregadoManual") {
+      if (!esEncargadoOAdmin()) { toast("Solo Administración o Encargado puede marcar entregas manualmente."); return; }
+      const cobrar = Number(b.dataset.cobrar) || 0;
+      const msgConf = cobrar > 0 ? `¿Confirmas que ya entregaron este pedido y se cobró ${fmt(cobrar)} en efectivo?` : "¿Confirmas que ya se entregó este pedido?";
+      if (!confirm(msgConf)) return;
+      await dlvRpc("dlv_marcar_entregado", { eid: id, efectivo: cobrar > 0 ? cobrar : null });
+      toast("Entrega marcada como completada.");
+      await dlvTraer(true);
+    }
     if (a === "dlvPagarRetiro") {
       if (!esAdmin()) { toast("Solo Administración puede confirmar retiros."); return; }
       if (!confirm(`¿Ya transferiste ${b.dataset.bs} Bs a ${b.dataset.titular}?`)) return;
@@ -8039,9 +8066,12 @@ $("#main").addEventListener("click", async e => {
       toast("Solo Administración puede cambiar el equipo de reparto."); return;
     }
     if (a === "dlvRep") {
-      const email = $("#dr-email").value.trim(), nombre = $("#dr-nombre").value.trim();
+      const email = $("#dr-email").value.trim(), nombre = $("#dr-nombre").value.trim(), clave = ($("#dr-clave")?.value || "").trim();
       if (!email || !nombre) { toast("Pon el nombre y el correo."); return; }
-      await dlvRpc("dlv_guardar_repartidor", { p: { email, nombre, telefono: $("#dr-tel").value.trim(), activo: true } }); toast(`${nombre} agregado.`); await dlvTraer(true);
+      if (clave && clave.length < 6) { toast("La contraseña inicial debe tener al menos 6 caracteres."); return; }
+      const payload = { email, nombre, telefono: $("#dr-tel").value.trim(), activo: true };
+      if (clave) payload.clave = clave;
+      await dlvRpc("dlv_guardar_repartidor", { p: payload }); toast(`${nombre} agregado.`); await dlvTraer(true);
     }
     if (a === "dlvAprobar") {
       const r = dlv.datos.repartidores.find(x => x.email === b.dataset.email); if (!r) return;
@@ -8162,7 +8192,7 @@ const AYUDA = {
   "a:dlvAsignar": "Le da el pedido directo a la persona elegida, sin preguntarle a los demás.",
   "a:dlvCancelar": "Quita el repartidor de este pedido. Al repartidor le llega el aviso.",
   "a:dlvLiquidar": "Anota que ya le pagaste los envíos pendientes a este repartidor.",
-  "a:dlvRep": "Agrega un repartidor. Primero crea su usuario en Supabase.",
+  "a:dlvRep": "Agrega un repartidor y, si es nuevo, escribe su contraseña inicial para crear su acceso.",
   "a:dlvActivo": "Desactivado, no le llegan pedidos ni puede entrar a la app del delivery.",
   "a:dlvAprobar": "Acepta a este repartidor. Desde ya le pueden llegar pedidos.",
   "a:dlvRechazar": "Rechaza la solicitud. No le llegan pedidos.",

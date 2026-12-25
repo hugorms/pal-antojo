@@ -1,5 +1,5 @@
 // App del repartidor: abre sin internet y muestra los avisos de pedidos aunque la app esté cerrada (Web Push)
-const CACHE = "delivery-v16";
+const CACHE = "delivery-v17";
 const ARCHIVOS = ["./", "./index.html", "./cuenta.js", "./logo-interior.png", "./manifest.webmanifest", "../caja/acceso.js", "../caja/icono-192.png", "./delivery-192.png", "./delivery-512.png", "./delivery-badge.png", "./inicio-delivery-192.png", "./inicio-delivery-512.png", "./inicio-delivery-maskable.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
@@ -10,13 +10,15 @@ self.addEventListener("activate", e => {
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { cuerpo: e.data ? e.data.text() : "" }; }
+  const tag = String(d.tag || "pa-delivery");
+  const tab = /^pago-/.test(tag) ? "dinero" : "pedidos";
   e.waitUntil((async () => {
     await self.registration.showNotification(d.titulo || "Pa'l Antojo", {
-      body: d.cuerpo || "", tag: d.tag || "pa-delivery", renotify: true, requireInteraction: /^oferta-/.test(d.tag || ""),
-      vibrate: [300, 150, 300, 150, 300], icon: "./delivery-192.png", badge: "./delivery-badge.png", data: { url: "./" },
+      body: d.cuerpo || "", tag, renotify: true, requireInteraction: /^oferta-|^asig-/.test(tag),
+      vibrate: [300, 150, 300, 150, 300], icon: "./delivery-192.png", badge: "./delivery-badge.png", data: { url: "./?tab=" + tab, tab },
     });
     // Si la app está abierta, que se actualice ya
-    (await self.clients.matchAll({ type: "window" })).forEach(c => c.postMessage("latido"));
+    (await self.clients.matchAll({ type: "window" })).forEach(c => c.postMessage({ tipo: "push", tag }));
   })());
 });
 
@@ -24,10 +26,11 @@ self.addEventListener("notificationclick", e => {
   e.notification.close();
   const dest = (e.notification.data && e.notification.data.url) || "./";
   const tabDest = e.notification.data && e.notification.data.tab;
+  const msg = tabDest === "ajustes" ? "ajustes" : tabDest === "dinero" ? "dinero" : "pedidos";
   e.waitUntil((async () => {
     const ws = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const w = ws.find(c => new URL(c.url).pathname.startsWith(new URL("./", self.registration.scope).pathname));
-    if (w) { await w.focus(); w.postMessage(tabDest === "ajustes" ? "ajustes" : "latido"); } else await self.clients.openWindow(dest);
+    if (w) { await w.focus(); w.postMessage(msg); } else await self.clients.openWindow(dest);
   })());
 });
 

@@ -1058,6 +1058,8 @@ function guardarPedido() {
       recCancelarDeliverySiActivo(p.id, true).then(res => {
         if (res.cancelado) toast(res.habiaRepartidor ? "Delivery cancelado y repartidor notificado." : "Delivery cancelado.");
       });
+    } else if (anterior && recDeliveryActivo(p.id) && typeof dlvRpc === "function" && typeof dlvDatosPedido === "function") {
+      dlvRpc("dlv_pedir", { p: dlvDatosPedido(p, "") }).then(() => typeof dlvTraer === "function" && dlvTraer(true)).catch(() => {});
     }
     if (pedirDlv) dlvPedir(p.id, "").catch(() => {});
     if (avisarPago && window.PA_WA && PA_WA.avisarPagoVerificado) PA_WA.avisarPagoVerificado(waJid, p);

@@ -37,7 +37,7 @@ function miDinero() {
     <div class="fila"><button id="btnGuardarPago" class="btn brand"${guardandoPago ? " disabled" : ""}>Guardar datos</button><button type="button" class="btn ghost" onclick="editandoPago=false;falloPago='';pintar()">Cancelar</button></div></form>` :
     `<p>${ficha ? '<b>'+esc(ficha.titular)+'</b><br>'+esc(ficha.banco)+' · '+esc(ficha.cedula)+'<br>'+esc(ficha.telefono) : "Agrega la cuenta donde quieres recibir tus envíos."}</p>
     <button class="btn ghost" onclick="iniciarFicha()">${ficha?"Editar":"Agregar"} datos de pago</button>`}</section>
-    <section class="card"><h3>Retirar dinero</h3><p>${pendiente ? "Caja tiene tu solicitud por "+fmt(pendiente.monto)+" pendiente de pago." : "Caja revisa tu solicitud y realiza el pago."}</p>
+    <section class="card"><h3>Retirar dinero</h3><p>${pendiente ? "Caja tiene tu solicitud por "+fmt(pendiente.monto)+" pendiente de pago." : "Caja revisa tu solicitud y realiza el pago."}</p>${pendiente && datos.por_cobrar > Number(pendiente.monto) + 0.01 ? `<p class="hint">Además tienes ${fmt(datos.por_cobrar - Number(pendiente.monto))} acumulados después de esa solicitud.</p>` : ""}
     <button class="btn brand" ${!ficha || pendiente || guardandoPago || editandoPago || !(datos.por_cobrar>0) ? "disabled" : ""} onclick="operarBilletera('solicitar')">Solicitar retiro</button></section>
     ${retiros.length ? `<section class="card"><h3>Mis retiros</h3>${retiros.map(r=>`<div class="mov"><div><b>${fmt(r.monto)}</b><small>${fechaDlv(r.creado,{day:"numeric",month:"short",year:"numeric"})}</small></div><span class="pill ${r.pagado?"g":"w"}">${r.pagado?"Pagado":"Solicitado"}</span></div>`).join("")}</section>` : ""}`}`;
 }
@@ -63,7 +63,25 @@ function ajustesDelivery() {
     <section class="card"><h3>Mis datos</h3><b>${esc(cuenta.nombre)}</b><p>${esc(cuenta.email)}<br>${esc(cuenta.telefono || "")}</p></section>
     <section class="card"><h3>Ubicación GPS</h3><p>${permisoGps==="granted"?"Permiso activo. La ubicación se comparte durante el turno o una entrega.":permisoGps==="denied"?"Ubicación bloqueada. Abre los permisos de Delivery en el teléfono y permite la ubicación.":"Activa la ubicación para recibir pedidos por cercanía."}</p>
     <button class="btn ghost" onclick="activarGpsAjustes()">${permisoGps==="granted"?"Comprobar GPS":"Activar GPS"}</button></section>
-    <section class="card"><h3>Avisos de pedidos</h3><p>${datos.yo.avisos && avisoPermiso==="granted"?"Avisos activados en este teléfono.":"Permite los avisos para recibir pedidos con la app cerrada."}</p><button class="btn ghost" onclick="activarAvisos()">Activar avisos</button></section>`;
+    <section class="card"><h3>Avisos de pedidos</h3><p>${datos.yo.avisos && avisoPermiso==="granted"?"Avisos activados en este teléfono.":"Permite los avisos para recibir pedidos con la app cerrada."}</p><div class="fila"><button class="btn ghost" onclick="activarAvisos()">Activar avisos</button><button class="btn ghost" onclick="probarAvisoDlv(this)">Probar aviso</button></div></section>`;
+}
+async function probarAvisoDlv(b) {
+  if (b) b.disabled = true;
+  try {
+    const s = await sesion();
+    if (!s || !s.access_token) { toast("Vuelve a entrar para probar el aviso."); return; }
+    const r = await fetch(`${SB_URL}/api/dlv/push-test`, {
+      method: "POST",
+      headers: { apikey: SB_KEY, authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+    });
+    const d = await r.json().catch(() => null);
+    toast((d && d.message) || (r.ok ? "Aviso enviado." : "No se pudo enviar el aviso de prueba."));
+    if (d && d.expirado) latido(true);
+  } catch (e) {
+    toast("No se pudo probar el aviso: " + (e.message || "revisa la conexión."));
+  } finally {
+    if (b && b.isConnected) b.disabled = false;
+  }
 }
 document.addEventListener("submit", e=>{
   if(e.target.id!=="fichaPago") return;

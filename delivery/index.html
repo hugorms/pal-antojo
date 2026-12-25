@@ -173,7 +173,7 @@ details summary { cursor: pointer; font-weight: 800; }
   <p>Pa’l Antojo usa los datos de tu cuenta para identificarte como repartidor y registrar los pedidos que aceptas, los cobros y las entregas.</p>
   <p>Si solicitas un retiro, la tienda usa los datos de Pago Móvil que guardes para pagarte los envíos.</p>
   <p>Cuando estás disponible o tienes una entrega en curso y permites el acceso al GPS, la app comparte tu ubicación con el sistema de la tienda para asignarte pedidos y comprobar que estás cerca del destino al confirmar la entrega.</p>
-  <p>Si activas las notificaciones, guardamos en Supabase el registro que permite enviar avisos de pedidos a este teléfono. Delivery no lee tus contactos, fotos ni conversaciones de WhatsApp. Cuando avisas al cliente, tú envías el mensaje desde WhatsApp.</p>
+  <p>Si activas las notificaciones, guardamos en el servidor de la tienda el registro que permite enviar avisos de pedidos a este teléfono. Delivery no lee tus contactos, fotos ni conversaciones de WhatsApp. Cuando avisas al cliente, tú envías el mensaje desde WhatsApp.</p>
   <form method="dialog"><button class="btn brand" value="leido" autofocus>Entendido</button></form>
 </dialog>
 <div id="toast" hidden></div>
@@ -261,7 +261,7 @@ async function salir() {
 let finTurno = Number(LS.get("dlv.finTurno", 0));
 let horasTurno = Number(LS.get("dlv.horasTurno", 8));
 let disponible = LS.get("dlv.disponible", false);
-let sincronizarDisponible = false;
+let sincronizarDisponible = localStorage.getItem("dlv.disponible") === null;
 let datos = null, error = "", gps = null, gpsError = "", vigia = null, ultimaOferta = LS.get("dlv.ultimaOferta", ""), avisoPermiso = typeof Notification !== "undefined" ? Notification.permission : "no";
 let entregando = {}, ocupado = false, pantalla = null;
 // Cuenta del repartidor: registrado (mandó su perfil), aprobado (la tienda lo aceptó), activo, borrado
@@ -309,7 +309,8 @@ function leerEfectivo(valor) {
 function vigilarGps() {
   if (!necesitaGps() || vigia !== null || !navigator.geolocation) { if (!navigator.geolocation) gpsError = "Este teléfono no tiene GPS."; return; }
   vigia = navigator.geolocation.watchPosition(p => {
-    const primera = !gps;
+    const primera = !gps || permisoGps !== "granted";
+    permisoGps = "granted";
     gps = { lat: p.coords.latitude, lng: p.coords.longitude, precision: Math.round(p.coords.accuracy), t: Date.now() };
     gpsError = "";
     if (primera) pintar();
@@ -358,9 +359,15 @@ async function latido(forzar) {
         }
         actualizarGps(); error = "";
         if (seccion === "dinero" && !editandoPago && Date.now() - ultimaConsultaPago > 20000) operarBilletera("ver", {}, true);
+        if (datos && datos.yo && datos.yo.turno_hasta) {
+          const tSrv = Date.parse(datos.yo.turno_hasta);
+          if (Number.isFinite(tSrv) && tSrv > 0) { finTurno = tSrv; LS.set("dlv.finTurno", finTurno); }
+        }
         if (datos.yo) $("#quien").textContent = datos.yo.nombre || "";
         const o = datos.oferta;
-        if (o && o.id !== ultimaOferta) { ultimaOferta = o.id; LS.set("dlv.ultimaOferta", o.id); avisarOferta(o); }
+        const ofertaKey = o ? `${o.id}|${o.hasta || ""}` : "";
+        if (o && ofertaKey !== ultimaOferta) { ultimaOferta = ofertaKey; LS.set("dlv.ultimaOferta", ofertaKey); avisarOferta(o); }
+        if (!o) { clearInterval(pito); cerrarNotifsOferta(); }
       } while (latidoRehacer);
     } catch (e) {
       error = e.message;
@@ -400,6 +407,14 @@ async function avisarOferta(o) {
     try { const reg = await navigator.serviceWorker.ready; reg.showNotification("Pedido para llevar 🛵", { body: (o.direccion || "") + (o.envio ? ` · envío ${fmt(o.envio)}` : ""), tag: "oferta-" + o.id, renotify: true, requireInteraction: true, vibrate: [300, 150, 300], icon: "./delivery-192.png", badge: "./delivery-badge.png" }); } catch (_) { }
   }
 }
+function cerrarNotifsOferta() {
+  try {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.ready.then(reg => reg.getNotifications().then(ns => {
+      ns.forEach(n => { if (/^oferta-/.test(n.tag || "")) n.close(); });
+    })).catch(() => {});
+  } catch (_) {}
+}
 const b64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
 async function activarAvisos(callado) {
   try {
@@ -408,6 +423,10 @@ async function activarAvisos(callado) {
     if (avisoPermiso !== "granted") { toast("Sin permiso no te llegan los avisos. Actívalo en los ajustes del navegador."); pintar(); return; }
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    if (sub && (!callado || (datos && datos.yo && !datos.yo.avisos))) {
+      await sub.unsubscribe().catch(() => {});
+      sub = null;
+    }
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLICA) });
     await rpc("dlv_push", { sub: sub.toJSON() });
     if (!callado) toast("Listo. Te llegan los avisos aunque cierres la app."); latido();
@@ -449,8 +468,8 @@ async function cambiarDisponible() {
 async function accion(a, id, b) {
   if (b) b.disabled = true;
   try {
-    if (a === "aceptar") { const ok = await rpc("dlv_aceptar", { eid: id }); clearInterval(pito); toast(ok ? "¡Es tuyo! Pasa por el local a buscarlo." : "Se te pasó el tiempo. Ya se le ofreció a otro."); }
-    if (a === "rechazar") { await rpc("dlv_rechazar", { eid: id }); clearInterval(pito); toast("Listo, se le pasa al siguiente."); }
+    if (a === "aceptar") { const ok = await rpc("dlv_aceptar", { eid: id }); clearInterval(pito); cerrarNotifsOferta(); toast(ok ? "¡Es tuyo! Pasa por el local a buscarlo." : "Se te pasó el tiempo. Ya se le ofreció a otro."); }
+    if (a === "rechazar") { await rpc("dlv_rechazar", { eid: id }); clearInterval(pito); cerrarNotifsOferta(); toast("Listo, se le pasa al siguiente."); }
     if (a === "salio") {
       const pedido = datos.mias.find(m => m.id === id);
       if (!pedido || pedido.estado !== "asignado") { if (b) b.disabled = false; return; }
@@ -606,7 +625,7 @@ function pintar() {
     <div class="fila">${mp ? `<a class="btn ghost" href="${esc(mp)}" target="_blank" rel="noopener">📍 Ver destino del pedido</a>` : ""}${t ? `<a class="btn ghost" href="tel:+${t}">📞 Llamar</a>` : ""}</div>
     ${entregando[m.id] ? `<label>¿Cuánto efectivo cobraste?<input id="cob-${esc(m.id)}" inputmode="decimal" value="${esc(entregando[m.id].texto)}"></label>` : ""}
     <div class="fila">${m.estado === "asignado" ? `<button class="btn brand" data-a="salio" data-id="${esc(m.id)}">${t ? "Salí del local · avisar por WhatsApp" : "Salí del local"}</button>` : ""}${m.estado === "en_camino" ? `<button class="btn ok" ${m.cerca ? "" : "disabled"} data-a="entregado" data-id="${esc(m.id)}">${entregando[m.id] ? "Confirmar entrega" : "Entregado"}</button>${entregando[m.id] ? `<button class="btn ghost" data-a="cancelarCobro" data-id="${esc(m.id)}">Cancelar</button>` : ""}` : ""}</div>
-    ${m.estado === "en_camino" && !m.cerca ? `<p class="hint">${m.destino_gps === false ? "Falta la ubicación del cliente. Contacta a Caja." : m.metros_destino == null ? "Esperando una ubicación GPS reciente y precisa. Revisa el permiso de ubicación." : "Acércate a 200 m del destino para confirmar la entrega."}</p>` : ""}
+    ${m.estado === "en_camino" && m.destino_gps === false ? `<p class="hint">Sin pin GPS del cliente · confirma la entrega cuando entregues el pedido.</p>` : m.estado === "en_camino" && !m.cerca ? `<p class="hint">${m.metros_destino == null ? "Esperando una ubicación GPS reciente y precisa. Revisa el permiso de ubicación." : "Acércate a 300 m del destino para confirmar la entrega."}</p>` : ""}
     ${m.estado === "en_camino" && t ? `<a class="btn ghost" href="${esc(avisoCliente(m))}" target="_blank" rel="noopener">Abrir mensaje al cliente</a>` : ""}
   </section>`; }).join("")}
   <section class="card">
@@ -650,7 +669,7 @@ document.addEventListener("visibilitychange", async () => {
   if (LS.get("dlv.pantalla", false) && !pantalla && disponible && "wakeLock" in navigator) try { pantalla = await navigator.wakeLock.request("screen"); pintar(); } catch (_) { }
 });
 window.addEventListener("online", latido);
-const DLV_VERSION = "v16";
+const DLV_VERSION = "v17";
 let nuevaVerDlv = "", avisoOcultoDlv = "", avisoNatDlv = "", actualizandoDlv = false;
 function pintarAvisoVersionDlv() {
   const b = $("#avisoApp"); if (!b) return;
@@ -720,14 +739,21 @@ if ("serviceWorker" in navigator) {
   }).catch(() => { });
 }
 navigator.serviceWorker && navigator.serviceWorker.addEventListener("message", e => {
-  if (e.data === "latido") latido();
-  if (e.data === "ajustes") irAActualizarDlv();
+  const msg = e.data;
+  if (msg === "latido" || (msg && typeof msg === "object" && msg.tipo === "push")) latido(true);
+  else if (msg === "ajustes") irAActualizarDlv();
+  else if (msg === "dinero") { abrirSeccion("dinero"); latido(true); }
+  else if (msg === "pedidos") { abrirSeccion("pedidos"); latido(true); }
 });
 setTimeout(buscarVersionDlv, 2500);
 setInterval(buscarVersionDlv, 5 * 60 * 1000);
 window.addEventListener("online", buscarVersionDlv);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) buscarVersionDlv(); });
-if (new URLSearchParams(location.search).get("tab") === "ajustes") { seccion = "ajustes"; history.replaceState(null, "", location.pathname); }
+const tabInicial = new URLSearchParams(location.search).get("tab");
+if (tabInicial === "ajustes" || tabInicial === "dinero" || tabInicial === "pedidos") {
+  seccion = tabInicial;
+  history.replaceState(null, "", location.pathname);
+}
 const avisoPrivacidad = document.getElementById("privacidad");
 avisoPrivacidad.addEventListener("close", () => {
   if (avisoPrivacidad.returnValue === "leido") LS.set("dlv.privacidad.v1", true);
