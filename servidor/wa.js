@@ -885,6 +885,23 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
       });
     }
 
+    if (req.method === "POST" && url.pathname === "/api/wa/ocr-factura") {
+      const body = await readJsonBody(req, 7 * 1024 * 1024);
+      if (!body.base64) return sendJson(res, 400, { message: "Falta la foto de la factura." });
+      const catalogo = Array.isArray(body.catalogo) ? body.catalogo.slice(0, 300) : [];
+      const resOcr = await ocrMod.leerFacturaBase64(body.base64, body.mime, {
+        sinCache: Boolean(body.sinCache),
+        catalogo,
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        texto: resOcr.texto,
+        datos: resOcr.datos,
+        motor: resOcr.motor,
+        ms: resOcr.ms || 0,
+      });
+    }
+
     if (req.method === "GET" && url.pathname === "/api/wa/push-clave") {
       return sendJson(res, 200, {
         publica: (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim(),

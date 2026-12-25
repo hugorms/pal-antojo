@@ -335,9 +335,26 @@ textarea { font-weight: 600; resize: vertical; }
 .mov { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: center; }
 .mov:first-child { border-top: 0; }
 .mov b { font-weight: 800; } .mov .mq { font-weight: 800; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; }
-/* Llegó una factura: varias líneas de una vez, con su foto */
+/* Llegó una factura: varias líneas de una vez, con su foto + OCR */
 .fotofac { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
 .fotofac img { width: 64px; height: 86px; object-fit: cover; border-radius: 8px; border: 1.5px solid var(--line); }
+.facFotoBox { background: var(--bg); border: 1.5px dashed var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 10px; margin: 4px 0 10px; }
+.facFotoBox.conFoto { border-style: solid; border-color: var(--brand); }
+.facFotoTop { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.facFotoPreview { width: 88px; height: 116px; object-fit: cover; border-radius: 10px; border: 1.5px solid var(--line); cursor: zoom-in; flex: none; background: #111; }
+.facFotoInfo { flex: 1 1 200px; min-width: 0; display: grid; gap: 8px; }
+.facFotoActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.facFotoActions .btn { min-height: 36px; padding: 6px 11px; font-size: .84rem; }
+.facOcrTxt { font-size: .8rem; color: var(--muted); }
+.facOcrTxt pre { margin: 6px 0 0; padding: 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); white-space: pre-wrap; max-height: 160px; overflow: auto; font: 600 .78rem/1.35 monospace; color: var(--fg); }
+.flineCard { background: var(--bg); border: 1.5px solid var(--line); border-radius: 14px; padding: 11px 12px; display: grid; gap: 8px; margin-top: 8px; }
+.flineHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.flineNum { font: 800 .84rem var(--body); color: var(--muted); }
+.facTipoPill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: .76rem; font-weight: 800; }
+.facTipoPill.ok { background: var(--okbg); color: var(--ok); }
+.facTipoPill.warn { background: var(--warnbg); color: #9A5B00; }
+.facTipoPill.cost { background: #EAE6DA; color: #4A463B; }
+@media (prefers-color-scheme: dark) { .facTipoPill.warn { color: #FCD34D; } .facTipoPill.cost { background: #333027; color: #D8D2C0; } }
 .subir { position: relative; overflow: hidden; }
 .subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 #visor { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; }
@@ -5647,7 +5664,9 @@ function vendibles() {
 // Llegó una factura: se anotan todas sus líneas de una vez. Cada ingrediente puede tener su presentación (bulto, caja…)
 // para escribir "2 bultos" en vez de 40000 g. El borrador queda guardado en el equipo hasta sumarlo.
 let fac = Object.assign({ prov: "", mon: "$", pago: "Pago móvil", montoTotal: "", enCierre: true, lineas: [], hecho: null }, LS.get("pa.fac", {}));
-const lineaVacia = () => ({ ins: "", nombre: "", u: "g", c: "", en: "", costo: "" });
+const lineaVacia = () => ({ ins: "", nombre: "", u: "g", c: "", en: "", costo: "", modoNuevo: "basico" });
+let facOcr = { cargando: false, error: "", ms: 0, texto: "", nDetectados: 0, proveedor: "", total: 0 };
+const resetFacOcr = () => { facOcr = { cargando: false, error: "", ms: 0, texto: "", nDetectados: 0, proveedor: "", total: 0 }; };
 if (!Array.isArray(fac.lineas) || !fac.lineas.length) fac.lineas = [lineaVacia()];
 if (fac.mon !== "Bs") fac.mon = "$";
 if (!GASTO_FORMAS_VAL.includes(fac.pago)) fac.pago = "Pago móvil";
@@ -5823,15 +5842,17 @@ function resumenLinea(l) {
     }
     const c = Math.round(num(l.c) * facConv * 1e6) / 1e6;
     const como = facConv !== 1 ? `${cant(num(l.c))} ${uEntrada}` : "";
-    return { n: y.n, c, u: y.u, nuevo: false, como };
+    return { n: y.n, c, u: y.u, nuevo: false, como, modo: modoInsumo(y), grp: y.grp || "" };
   }
-  return { n: y ? y.n : n, c: num(l.c) * forma[2], u: y ? y.u : u, nuevo: !y, como: forma[2] !== 1 ? `${cant(num(l.c))} ${forma[0] === "pres" ? x.pres : forma[0]}` : "" };
+  const modo = y ? modoInsumo(y) : (l.modoNuevo || "basico");
+  return { n: y ? y.n : n, c: num(l.c) * forma[2], u: y ? y.u : u, nuevo: !y, como: forma[2] !== 1 ? `${cant(num(l.c))} ${forma[0] === "pres" ? x.pres : forma[0]}` : "", modo, grp: y ? (y.grp || "") : "" };
 }
 const sumaHTML = l => {
   const r = resumenLinea(l);
   if (!r) return "";
   if (r.errorUnidad) return `<span class="msg bad" style="display:inline-block;margin:0">${esc(r.errorUnidad)}</span>`;
-  return `Suma: <b>${cant(r.c)} ${esc(r.u)}</b> a ${esc(r.n)}${r.nuevo ? " (nuevo)" : ""}`;
+  if (r.modo === "solo_costo") return `📊 <b>${cant(r.c)} ${esc(r.u)}</b> · Solo actualiza costo en Reportes`;
+  return `✓ Suma: <b>${cant(r.c)} ${esc(r.u)}</b> a ${esc(r.n)}${r.nuevo ? " (nuevo)" : ""}`;
 };
 const resumenFac = () => fac.lineas.map(resumenLinea).filter(Boolean);
 function confirmarFactura() {
@@ -5858,7 +5879,9 @@ function confirmarFactura() {
         if (facConv === null) return;
         c = Math.round(num(l.c) * facConv * 1e6) / 1e6;
       } else {
-        x = { id: "i" + uid(), n, u: l.u, min: "" };
+        const mNuevo = ["basico", "cocina", "solo_costo"].includes(l.modoNuevo) ? l.modoNuevo : "basico";
+        const gNuevo = mNuevo === "cocina" ? "Entregas de cocina" : mNuevo === "solo_costo" ? "Solo costo" : "Otros básicos";
+        x = { id: "i" + uid(), n, u: l.u, min: "", modo: mNuevo, grp: gNuevo };
         inv.insumos.push(x); nuevos.push(x.n);
       }
     }
@@ -5867,7 +5890,7 @@ function confirmarFactura() {
       c = num(l.c) * forma[2];
     }
     const costoLineaMon = num(l.costo) > 0 ? num(l.costo) : (validas.length === 1 && num(fac.montoTotal) > 0 ? num(fac.montoTotal) : 0);
-    const m = { id: uid() + uid(), ins: x.id, tipo: "entrada", c, t: t + i, nota: "Factura" + (fac.prov.trim() ? " " + fac.prov.trim() : ""), quien: cfg.equipo || "", rev: 1 };
+    const m = { id: uid() + uid(), ins: x.id, tipo: "entrada", c, t: t + i, nota: "Factura" + (fac.prov.trim() ? " " + fac.prov.trim() : ""), quien: operadorActual(), porConfirmar: false, rev: 1 };
     if (costoLineaMon > 0) {
       m.mon = fac.mon;
       m.pago = fac.pago;
@@ -5877,7 +5900,7 @@ function confirmarFactura() {
     }
     if (gid) { m.gastoId = gid; m.gastoFecha = ah.fecha; }
     if (foto) m.foto = foto;
-    movs[m.id] = m; cola.push("mov:" + m.id); sumados.push({ n: x.n, c, u: x.u, costo: costoLineaMon > 0 ? (fac.mon === "Bs" ? fbs(costoLineaMon) : fmt(costoLineaMon)) : "" });
+    movs[m.id] = m; cola.push("mov:" + m.id); sumados.push({ n: x.n, c, u: x.u, modo: modoInsumo(x), costo: costoLineaMon > 0 ? (fac.mon === "Bs" ? fbs(costoLineaMon) : fmt(costoLineaMon)) : "" });
   });
   if (!sumados.length) { toast("Pon la cantidad de al menos una línea."); return; }
   let enCierreOk = false, cierreAviso = "";
@@ -5906,19 +5929,89 @@ function confirmarFactura() {
   if (foto) fotosDB.poner(foto, fac.foto).then(subirFotos).catch(() => toast("No se pudo guardar la foto en este equipo."));
   LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
   const totalTxt = pagoInfo.totalMon > 0 ? (fac.mon === "Bs" ? fbs(pagoInfo.totalMon) : fmt(pagoInfo.totalMon)) : "";
-  fac = { prov: "", mon: "$", pago: "Pago móvil", montoTotal: "", enCierre: true, lineas: [lineaVacia()], hecho: { nuevos, sumados, foto, enCierre: enCierreOk, cierreAviso, totalTxt, porConfirmar: soloInv } }; guardarFac();
+  resetFacOcr();
+  fac = { prov: "", mon: "$", pago: "Pago móvil", montoTotal: "", enCierre: true, lineas: [lineaVacia()], hecho: { nuevos, sumados, foto, enCierre: enCierreOk, cierreAviso, totalTxt } }; guardarFac();
+}
+async function ejecutarOcrFactura(forzar = false) {
+  if (!fac.foto || facOcr.cargando) return;
+  facOcr = { cargando: true, error: "", ms: 0, texto: "", nDetectados: 0, proveedor: "", total: 0 };
+  pintar();
+  try {
+    const s = await sesionViva();
+    if (!s || !s.access_token) throw new Error("Inicia sesión para leer la factura.");
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 18000) : null;
+    let r;
+    try {
+      const catalogo = inv.insumos
+        .filter(x => x && x.id && x.n && modoInsumo(x) !== "relleno")
+        .map(x => ({ id: x.id, n: x.n, u: x.u, modo: modoInsumo(x), grp: x.grp || "", pres: x.pres || "", presC: x.presC || "" }));
+      r = await fetch(`${SB_URL}/api/wa/ocr-factura`, {
+        method: "POST",
+        headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
+        body: JSON.stringify({ base64: fac.foto, mime: "image/jpeg", sinCache: Boolean(forzar), catalogo }),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d?.ok) throw new Error((d && d.message) || "No se pudo leer la factura.");
+    const datos = d.datos || {};
+    const items = Array.isArray(datos.items) ? datos.items : [];
+    const lineasVacias = !fac.lineas.some(l => l.ins || String(l.nombre || "").trim() || num(l.c) > 0);
+    if (datos.proveedor && (forzar || !fac.prov.trim())) fac.prov = datos.proveedor;
+    if ((datos.moneda === "Bs" || datos.moneda === "$") && fac.pago !== "Efectivo $" && (forzar || lineasVacias)) {
+      fac.mon = datos.moneda;
+    }
+    if (items.length && (forzar || lineasVacias)) {
+      fac.lineas = items.map(it => ({
+        ins: it.ins || "",
+        nombre: it.nombre || "",
+        u: it.u || "unidad",
+        c: String(it.c || ""),
+        en: it.en || "",
+        costo: String(it.costo || ""),
+        modoNuevo: "basico",
+        notaPack: it.notaPack || "",
+      }));
+    }
+    if (datos.total > 0 && !fac.lineas.some(l => num(l.costo) > 0) && (forzar || !num(fac.montoTotal))) {
+      fac.montoTotal = String(datos.total);
+    }
+    facOcr = {
+      cargando: false,
+      error: "",
+      ms: Number(d.ms) || 0,
+      texto: String(d.texto || ""),
+      nDetectados: items.length,
+      proveedor: String(datos.proveedor || ""),
+      total: Number(datos.total) || 0,
+    };
+    guardarFac();
+    pintar();
+    toast(items.length
+      ? `✓ Factura leída: ${items.length} producto${items.length === 1 ? "" : "s"} detectado${items.length === 1 ? "" : "s"}.`
+      : "Foto lista. No detecté líneas claras; llénalas abajo.");
+  } catch (err) {
+    const esTimeout = err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")));
+    facOcr = {
+      cargando: false,
+      error: esTimeout ? "Tardó demasiado en leer. Puedes llenar los datos a mano o tocar Releer OCR." : (err && err.message ? err.message : "No se pudo leer la foto."),
+      ms: 0, texto: "", nDetectados: 0, proveedor: "", total: 0,
+    };
+    pintar();
+  }
 }
 function compraHTML() {
   if (fac.hecho) {
-    const { nuevos, sumados, enCierre, cierreAviso, totalTxt, porConfirmar } = fac.hecho;
-    return `<section class="card"><h3>${porConfirmar ? "Factura enviada para confirmación" : "Listo, se sumó la factura"}</h3>
-      ${porConfirmar ? `<p class="msg w">⏳ Quedó pendiente hasta que el <b>Encargado</b> confirme exactamente cuánto recibió. Al confirmar se suma al stock.</p>` : ""}
-      ${nuevos.length ? `<p><b>Ingredientes nuevos:</b> ${nuevos.map(esc).join(", ")}</p>` : ""}
-      <div>${sumados.map(x => `<div class="mov"><div>${esc(x.n)}${x.costo ? `<br><span class="meta">Costo: ${esc(x.costo)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
+    const { nuevos, sumados, enCierre, cierreAviso, totalTxt } = fac.hecho;
+    return `<section class="card"><h3>✓ Listo, se guardó la factura</h3>
+      ${nuevos.length ? `<p><b>Productos nuevos creados:</b> ${nuevos.map(esc).join(", ")}</p>` : ""}
+      <div>${sumados.map(x => `<div class="mov"><div>${esc(x.n)}${x.modo === "solo_costo" ? ` <span class="facTipoPill cost">📊 Solo costo</span>` : ""}${x.costo ? `<br><span class="meta">Costo: ${esc(x.costo)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
       ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Costo total: <b>${esc(totalTxt)}</b>${enCierre ? " · Anotado en Cierre de hoy como <b>Compra mercancía</b>." : ""}</p>` : ""}
       ${cierreAviso ? `<p class="msg w">${esc(cierreAviso)}</p>` : ""}
       ${fac.hecho.foto ? `<p class="hint">La foto quedó guardada con la factura${navigator.onLine ? "" : " y se sube cuando vuelva el internet"}.</p>` : ""}
-      ${nuevos.length ? `<p class="hint">A los ingredientes nuevos ponles su mínimo en Ingredientes y úsalos en las recetas.</p>` : ""}
       <div class="acts"><button class="btn brand" data-iv="flisto">Listo</button></div></section>`;
   }
   const pagoInfo = facTotalPago();
@@ -5926,35 +6019,70 @@ function compraHTML() {
   const puedeCierre = tabPermitida("cierre");
   if (fac.revisar) {
     const r = resumenFac();
-    return `<section class="card" id="facRev"><h3>Revisa antes de ${puedeCierre ? "sumar" : "enviar"}</h3>
+    return `<section class="card" id="facRev"><h3>Revisa antes de guardar</h3>
       <p class="hint">Factura${fac.prov.trim() ? " de " + esc(fac.prov.trim()) : ""}. Si algo está mal, toca Corregir.</p>
       ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="btn ghost" data-iv="fverfoto">Ver foto grande</button></div>` : ""}
-      <div>${r.map(x => `<div class="mov"><div>${esc(x.n)}${x.nuevo ? ` <span class="meta">(ingrediente nuevo)</span>` : ""}${x.como ? `<br><span class="meta">${esc(x.como)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
-      ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Pago: <b>${esc(totalTxt)}</b> · ${esc(gastoFormaLabel({ pago: fac.pago, mon: fac.mon }))}${!puedeCierre ? " · Quedará pendiente para confirmación del Encargado." : fac.enCierre !== false ? " · Se anotará en Cierre de hoy como <b>Compra mercancía</b>." : " · Solo inventario (no se anota en Cierre)."}</p>` : (!puedeCierre ? `<p class="msg w" style="margin-top:8px">⏳ Quedará pendiente hasta que el Encargado confirme cuánto recibió.</p>` : "")}
-      <div class="acts"><button class="btn brand" data-iv="fconfirmar">${puedeCierre ? "Está bien, sumar" : "Enviar para confirmar"}</button><button class="btn ghost" data-iv="fcorregir">Corregir</button></div></section>`;
+      <div>${r.map(x => `<div class="mov"><div>${esc(x.n)}${x.modo === "solo_costo" ? ` <span class="facTipoPill cost">📊 Solo costo</span>` : x.modo === "cocina" ? ` <span class="facTipoPill warn">🍮 Cocina</span>` : ""}${x.nuevo ? ` <span class="meta">(nuevo)</span>` : ""}${x.como ? `<br><span class="meta">${esc(x.como)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
+      ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Pago: <b>${esc(totalTxt)}</b> · ${esc(gastoFormaLabel({ pago: fac.pago, mon: fac.mon }))}${!puedeCierre ? " · Se actualiza al instante en el inventario (sin afectar Cierre de dinero)." : fac.enCierre !== false ? " · Se anotará en Cierre de hoy como <b>Compra mercancía</b>." : " · Solo inventario (no se anota en Cierre)."}</p>` : `<p class="msg ok" style="margin-top:8px">✓ Se actualiza al instante en Básicos / Reportes.</p>`}
+      <div class="acts"><button class="btn brand" data-iv="fconfirmar">✓ Está bien, guardar</button><button class="btn ghost" data-iv="fcorregir">Corregir</button></div></section>`;
   }
   const textoIngFac = l => {
     const x = insumoDe(l.ins);
-    return x ? `${x.n} (${x.u})` : "➕ Nuevo ingrediente";
+    return x ? `${x.n} (${x.u})` : "➕ Elegir producto o crear nuevo";
   };
-  return `<section class="card" id="facRev"><h3>Llegó una factura</h3>
-    <p class="hint">Anota todo lo que llegó y al final toca Revisar y sumar. Lo que no exista se crea como ingrediente nuevo.</p>
-    <div class="fields"><label class="ancho">Proveedor<input data-fl="prov" value="${esc(fac.prov)}" placeholder="Opcional"></label></div>
-    ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="x" data-iv="fsinfoto">× Quitar foto</button></div>`
-      : `<div class="acts"><label class="btn ghost subir">${icono("camara")} Foto de la factura<input type="file" accept="image/*" capture="environment" data-fac="1"></label><label class="btn ghost subir">${icono("galeria")} Galería<input type="file" accept="image/*" data-fac="1"></label></div>
-      <p class="hint">Opcional. Queda guardada con lo que anotes, para revisarla después.</p>`}
-    <div>${fac.lineas.map((l, k) => { const x = insumoDe(l.ins), u = x ? x.u : l.u, formas = formasDe(x, u); return `<div class="fline">
+  const badgeTipoFac = (x, l) => {
+    if (!x) return `<span class="facTipoPill warn">🆕 Nuevo</span>`;
+    const m = modoInsumo(x);
+    if (m === "solo_costo") return `<span class="facTipoPill cost">📊 Solo costo (Reportes)</span>`;
+    if (m === "cocina") return `<span class="facTipoPill warn">🍮 Entrega cocina</span>`;
+    return `<span class="facTipoPill ok">✓ Básico${x.grp ? ` · ${esc(x.grp)}` : ""}</span>`;
+  };
+  const ocrEstadoHTML = !fac.foto ? ""
+    : facOcr.cargando ? `<span class="msg w icoTxt" style="margin:0">${icono("lupa")}<span>Leyendo factura con OCR… (puedes editar abajo mientras termina)</span></span>`
+    : facOcr.error ? `<span class="msg w" style="margin:0">${esc(facOcr.error)}</span>`
+    : facOcr.nDetectados > 0 ? `<span class="msg ok" style="margin:0">✓ OCR listo: ${facOcr.nDetectados} producto${facOcr.nDetectados === 1 ? "" : "s"} detectado${facOcr.nDetectados === 1 ? "" : "s"}${facOcr.proveedor ? ` · ${esc(facOcr.proveedor)}` : ""}. Revisa antes de guardar.</span>`
+    : facOcr.texto ? `<span class="hint" style="margin:0">Foto guardada. No encontré filas claras; llena los productos abajo.</span>`
+    : `<span class="hint" style="margin:0">Foto lista. Toca <b>Releer OCR</b> si quieres llenar los productos automáticamente.</span>`;
+  return `<section class="card" id="facRev">
+    <div class="oh"><div><h3>Llegó una factura</h3><p class="hint" style="margin:2px 0 0">Toma foto para leerla automático con OCR o anota las líneas abajo.</p></div></div>
+    <div class="facFotoBox${fotoSrcSegura(fac.foto) ? " conFoto" : ""}">
+      ${fotoSrcSegura(fac.foto) ? `<div class="facFotoTop">
+        <img class="facFotoPreview" src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura" data-iv="fverfoto">
+        <div class="facFotoInfo">
+          <div class="facFotoActions">
+            <button type="button" class="btn brand" data-iv="facOcrReleer"${facOcr.cargando ? " disabled" : ""}>${icono("lupa")} ${facOcr.cargando ? "Leyendo…" : "Releer OCR"}</button>
+            <label class="btn ghost subir">${icono("camara")} Cambiar<input type="file" accept="image/*" capture="environment" data-fac="1"></label>
+            <button type="button" class="btn link" data-iv="fsinfoto">× Quitar</button>
+          </div>
+          ${ocrEstadoHTML}
+          ${facOcr.texto ? `<details class="facOcrTxt"><summary>Ver texto leído por OCR</summary><pre>${esc(facOcr.texto)}</pre></details>` : ""}
+        </div>
+      </div>`
+      : `<div class="acts" style="margin:0">
+          <label class="btn brand subir">${icono("camara")} Tomar foto (OCR)<input type="file" accept="image/*" capture="environment" data-fac="1"></label>
+          <label class="btn ghost subir">${icono("galeria")} Galería (OCR)<input type="file" accept="image/*" data-fac="1"></label>
+        </div>
+        <p class="hint" style="margin:0">Al subir la foto, la app intenta leer proveedor, productos, cantidades y montos sola.</p>`}
+    </div>
+    <div class="fields"><label class="ancho">Proveedor<input data-fl="prov" value="${esc(fac.prov)}" placeholder="Ej. Distribuidora Manuel Flores"></label></div>
+    <div>${fac.lineas.map((l, k) => { const x = insumoDe(l.ins), u = x ? x.u : l.u, formas = formasDe(x, u); return `<div class="flineCard">
+      <div class="flineHead">
+        <span class="flineNum">Producto #${k + 1}</span>
+        ${badgeTipoFac(x, l)}
+        ${fac.lineas.length > 1 ? `<button type="button" class="x" data-iv="fquitar" data-k="${k}" style="padding:2px 6px">× Quitar</button>` : ""}
+      </div>
       <div class="fields">
-        <label class="ancho">Ingrediente<button type="button" class="pickBtn" data-iv="pick" data-k="fac:${k}"><span>${esc(textoIngFac(l))}</span></button></label>
-        ${x ? "" : `<label class="ancho">Nombre del nuevo<input data-fl="nombre" data-k="${k}" value="${esc(l.nombre)}" placeholder="Ej. Salsa de ajo"></label>
-        <label>Se lleva en<select data-fl="u" data-k="${k}">${UNIDADES.map(v => `<option${v === l.u ? " selected" : ""}>${v}</option>`).join("")}</select></label>`}
+        <label class="ancho">Producto del inventario<button type="button" class="pickBtn" data-iv="pick" data-k="fac:${k}"><span>${esc(textoIngFac(l))}</span></button></label>
+        ${x ? "" : `<label class="ancho">Nombre del producto nuevo<input data-fl="nombre" data-k="${k}" value="${esc(l.nombre)}" placeholder="Ej. Salsa de ajo"></label>
+        <label>Se lleva en<select data-fl="u" data-k="${k}">${UNIDADES.map(v => `<option${v === l.u ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Va en<select data-fl="modoNuevo" data-k="${k}">${[["basico", "Básico (conteo)"], ["cocina", "Entrega de cocina"], ["solo_costo", "Solo costo (Reportes)"]].map(([mv, ml]) => `<option value="${mv}"${(l.modoNuevo || "basico") === mv ? " selected" : ""}>${ml}</option>`).join("")}</select></label>`}
         <label>Cantidad<input data-fl="c" data-k="${k}" inputmode="decimal" value="${esc(l.c)}" placeholder="Ej. 2"></label>
         ${formas.length > 1 ? `<label>En<select data-fl="en" data-k="${k}">${formas.map(([v, t]) => `<option value="${v}"${v === l.en ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>` : ""}
         <label>Costo (${esc(fac.mon)})<input data-fl="costo" data-k="${k}" inputmode="decimal" value="${esc(l.costo || "")}" placeholder="Opcional"></label>
       </div>
-      <span class="meta" id="fs-${k}">${sumaHTML(l)}</span>
-      ${fac.lineas.length > 1 ? `<button class="x" data-iv="fquitar" data-k="${k}" style="justify-self:start;padding:4px 0">× Quitar línea</button>` : ""}</div>`; }).join("")}</div>
-    <div class="fline" style="margin-top:8px">
+      <span class="meta" id="fs-${k}">${sumaHTML(l)}${l.notaPack ? ` · <span class="meta">Pack: ${esc(l.notaPack)}</span>` : ""}</span>
+    </div>`; }).join("")}</div>
+    <div class="flineCard">
       <b style="font-size:.92rem">Pago de esta compra (opcional)</b>
       <div class="fields">
         <label>Moneda<select data-fl="mon">${monedaOptsHTML(fac.mon, fac.pago)}</select></label>
@@ -5966,9 +6094,9 @@ function compraHTML() {
       ${puedeCierre
         ? `<label class="chk"><input type="checkbox" data-fl="enCierre"${fac.enCierre !== false ? " checked" : ""}> Anotar también en Cierre de hoy como Compra mercancía</label>
            <p class="hint" style="margin:0">Descuenta de tu gaveta/banco en Cierre y alimenta el costo real en Reportes, sin inflar Imprevistos.</p>`
-        : `<p class="hint" style="margin:0">⏳ Todo lo que subas quedará pendiente hasta que el <b>Encargado</b> confirme cuánto recibió.</p>`}
+        : `<p class="hint" style="margin:0">✓ Entra directo al stock / costo en vivo (sin afectar el Cierre de dinero).</p>`}
     </div>
-    <div class="acts"><button class="btn ghost" data-iv="flinea">+ Otra línea</button><button class="btn brand" data-iv="frevisar">Revisar y sumar</button></div></section>`;
+    <div class="acts"><button class="btn ghost" data-iv="flinea">+ Otra línea</button><button class="btn brand" data-iv="frevisar">Revisar y guardar</button></div></section>`;
 }
 function pInventario() {
   const vistas = esRolCocina()
@@ -6222,7 +6350,7 @@ function invMovimientos() {
         <label>Cómo se pagó<select id="mv-pago">${GASTO_FORMAS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
       </div>
       <p class="msg w" id="mvEfUsdAviso" hidden style="margin:0">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>
-      ${puedeCierre ? `<label class="chk"><input type="checkbox" id="mv-cierre" checked> Anotar también en Cierre de hoy (Compra mercancía)</label>` : `<p class="hint" style="margin:0">⏳ Lo que anotes quedará pendiente hasta que el Encargado confirme cuánto recibió.</p>`}
+      ${puedeCierre ? `<label class="chk"><input type="checkbox" id="mv-cierre" checked> Anotar también en Cierre de hoy (Compra mercancía)</label>` : `<p class="hint" style="margin:0">✓ Se actualiza al instante en Caja y Menú.</p>`}
     </div>
     <p class="hint">Conteo real: lo que hay de verdad ahora. Desde ahí se vuelve a descontar lo vendido.</p>
     <div class="acts"><button class="btn brand" data-iv="mov">Guardar</button></div>
@@ -6233,7 +6361,7 @@ function invMovimientos() {
       const costoTxt = num(m.usd) > 0 ? ` · ${m.mon === "Bs" && m.bs ? fbs(m.bs) : fmt(m.usd)}` : "";
       const estPill = m.anulado ? "" : m.porConfirmar ? ` <span class="pill w">⏳ Por confirmar</span>` : m.confirmadoPor ? ` <span class="pill g">✓ Conf. ${esc(m.confirmadoPor)}</span>` : "";
       const repTxt = m.cantReportada != null ? ` · Reportado: ${cant(num(m.cantReportada))} → Recibido: ${cant(num(m.c))}` : "";
-      const puedeAnular = !m.anulado && (!soloInv || m.porConfirmar);
+      const puedeAnular = !m.anulado;
       return `<div class="mov"${m.anulado ? ` style="opacity:.45"` : ""}>
       <div><b>${tipos[m.tipo]}</b> · ${x ? esc(x.n) : "?"}${estPill}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${esc(costoTxt)}${esc(repTxt)}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}</div>
       <div class="mq"><span>${cant(num(m.c))} ${x ? esc(x.u) : ""}</span>${m.anulado ? `<span class="meta">Anulado</span>` : puedeAnular ? `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${m.id}">Anular</button>` : ""}</div></div>`;
@@ -6312,19 +6440,23 @@ function abrirBuscadorIng(spec) {
   const [modo, kStr, prepsFlag] = String(spec || "").split(":");
   const k = +kStr, conPreps = prepsFlag === "1", conNuevo = modo === "fac";
   const actual = modo === "fac" ? (fac.lineas[k]?.ins || "") : modo === "mov" ? mvIns : (recetaSel()?.partes[k]?.i || "");
-  const ings = [...inv.insumos].filter(x => x.n).sort((a, b) => a.n.localeCompare(b.n, "es"));
+  const ingsBase = [...inv.insumos].filter(x => x.n && (modo !== "fac" || modoInsumo(x) !== "relleno")).sort((a, b) => a.n.localeCompare(b.n, "es"));
+  const ingsBasicos = modo === "fac" ? ingsBase.filter(x => modoInsumo(x) !== "solo_costo") : ingsBase;
+  const ingsSoloCosto = modo === "fac" ? ingsBase.filter(x => modoInsumo(x) === "solo_costo") : [];
   const preps = conPreps ? [...inv.preps].filter(p => p.n).sort((a, b) => a.n.localeCompare(b.n, "es")) : [];
   $("#pickVelo")?.remove();
   const v = document.createElement("div"); v.id = "pickVelo";
+  const optIngHTML = x => `<button type="button" class="pickOpt${x.id === actual ? " on" : ""}" data-pid="${esc(x.id)}" data-nm="${esc(norm(x.n))} ${esc(norm(x.pres || ""))} ${esc(norm(x.grp || ""))}"><span>${esc(x.n)}</span><small>${esc(x.pres ? `${x.pres} · ${x.u}` : x.u)}</small></button>`;
   v.innerHTML = `<div id="pickCaja" role="dialog" aria-modal="true" aria-label="Elegir ingrediente">
-    <div class="oh"><h3>${conPreps ? "Elegir ingrediente o preparación" : "Elegir ingrediente"}</h3><button type="button" class="btn ghost" id="pickCerrar">Cerrar</button></div>
+    <div class="oh"><h3>${conPreps ? "Elegir ingrediente o preparación" : modo === "fac" ? "Elegir producto de factura" : "Elegir ingrediente"}</h3><button type="button" class="btn ghost" id="pickCerrar">Cerrar</button></div>
     <input type="search" id="pickBuscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre">
     <div class="pickList">
-      ${conNuevo ? `<button type="button" class="pickOpt${actual === "" ? " on" : ""}" data-pid="" data-nuevo="1"><span>➕ Nuevo ingrediente</span><small>Crear</small></button>` : ""}
-      ${preps.length ? `<div class="pickGrp">Ingredientes</div>` : ""}
-      ${ings.map(x => `<button type="button" class="pickOpt${x.id === actual ? " on" : ""}" data-pid="${esc(x.id)}" data-nm="${esc(norm(x.n))} ${esc(norm(x.pres || ""))}"><span>${esc(x.n)}</span><small>${esc(x.pres ? `${x.pres} · ${x.u}` : x.u)}</small></button>`).join("")}
+      ${conNuevo ? `<button type="button" class="pickOpt${actual === "" ? " on" : ""}" data-pid="" data-nuevo="1"><span>➕ Producto nuevo</span><small>Crear</small></button>` : ""}
+      ${modo === "fac" ? `<div class="pickGrp">Básicos y cocina</div>` : preps.length ? `<div class="pickGrp">Ingredientes</div>` : ""}
+      ${ingsBasicos.map(optIngHTML).join("")}
+      ${ingsSoloCosto.length ? `<div class="pickGrp">Solo costo (carnes, quesos, aliños)</div>` + ingsSoloCosto.map(optIngHTML).join("") : ""}
       ${preps.length ? `<div class="pickGrp">Preparaciones</div>` + preps.map(p => `<button type="button" class="pickOpt${p.id === actual ? " on" : ""}" data-pid="${esc(p.id)}" data-nm="${esc(norm(p.n))}"><span>${esc(p.n)}</span><small>Prep.</small></button>`).join("") : ""}
-      <p class="note" id="pickVacio"${ings.length || preps.length ? " hidden" : ""}>Sin ingredientes que coincidan.</p>
+      <p class="note" id="pickVacio"${ingsBase.length || preps.length ? " hidden" : ""}>Sin ingredientes que coincidan.</p>
     </div></div>`;
   const cerrar = () => { v.remove(); document.removeEventListener("keydown", onEsc); };
   const onEsc = ev => { if (ev.key === "Escape") cerrar(); };
@@ -6524,7 +6656,8 @@ $("#main").addEventListener("click", e => {
     }
     movs[m.id] = m; LS.set("pa.movs", movs); cola.push("mov:" + m.id); LS.set("pa.cola", cola); sincronizar(); toast("Anotado." + avisoCierre);
   }
-  if (a === "fsinfoto") { fac.foto = ""; guardarFac(); }
+  if (a === "fsinfoto") { fac.foto = ""; resetFacOcr(); guardarFac(); }
+  if (a === "facOcrReleer") { ejecutarOcrFactura(true); return; }
   if (a === "fverfoto") { mostrarFoto(fac.foto); return; }
   if (a === "verfoto") { verFoto(k); return; }
   if (a === "flinea") { fac.lineas.push(lineaVacia()); guardarFac(); }
@@ -6540,7 +6673,7 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "fcorregir") fac.revisar = false;
   if (a === "fconfirmar") { if (!fac.revisar) return; fac.revisar = false; confirmarFactura(); }
-  if (a === "flisto") fac.hecho = null;
+  if (a === "flisto") { fac.hecho = null; resetFacOcr(); }
   if (a === "confMov") {
     if (!esEncargadoOAdmin()) return;
     const m = movs[k]; if (!m) return;
@@ -6649,8 +6782,10 @@ $("#main").addEventListener("change", e => {
 $("#main").addEventListener("change", async e => {
   if (tab === "inventario" && e.target.dataset.fac) {
     const file = e.target.files[0]; e.target.value = ""; if (!file) return;
-    try { fac.foto = await achicarFoto(file); guardarFac(); } catch (_) { toast("No se pudo abrir la foto."); }
-    pintar(); return;
+    try { fac.foto = await achicarFoto(file, 1800, 0.85); guardarFac(); } catch (_) { toast("No se pudo abrir la foto."); return; }
+    pintar();
+    ejecutarOcrFactura(false);
+    return;
   }
   const el = e.target, f = el.dataset.fl;
   if (tab !== "inventario" || !f) return;
@@ -6797,7 +6932,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v169";
+const APP_VERSION = "v170";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {

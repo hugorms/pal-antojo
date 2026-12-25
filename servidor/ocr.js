@@ -500,9 +500,335 @@ async function correrOcrEnArchivo(imgPath, opts = {}) {
   }
 }
 
+function normalizarTxtFac(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+
+const FAC_NOISE_PROV_RE = /\b(?:rif|factura|comprobante|emitido|fecha|venc|cliente|thairys|pal\s*antojo|pa['’]l\s*antojo|seniat|pagina|p[aá]g|id\s*doc|cond\.?\s*pago|tipo\s*doc|prioridad|entrega|venta|subtotal|total|producto|categor[ií]a|cant|precio|wimi|labs|sucursal|direcci[oó]n|tel[eé]fono)\b/i;
+const FAC_PROV_SOC_RE = /\b(?:c\.?a\.?|s\.?a\.?|s\.?r\.?l\.?|f\.?p\.?|distribuidora|inversiones|panificadora|frigor[ií]fico|carnicer[ií]a|charcuter[ií]a|abasto|supermercado|comercial|repostero|market|mayor|importadora|alimentos|l[aá]cteos|av[ií]cola|pescader[ií]a|bodeg[oó]n)\b/i;
+const FAC_HEADER_LINE_RE = /^(?:producto|descripci[oó]n|art[ií]culo|concepto|categor[ií]a|cant(?:idad)?|precio|total|subtotal|iva|exento|base\s+imponible|descuento|rif|fecha|venc|direcci[oó]n|tel[eé]fono|cliente|comentarios|observaciones|venta\s+va|desea\s+recibir|cond\.?\s*pago|prioridad|entrega|tipo\s+doc|id\s+doc|id\s+cliente|emitido|comprobante)/i;
+const FAC_STOP_WORD_RE = /^(?:de|del|la|las|el|los|con|sin|para|por|en|y|o|a|un|una|cp|pet|bot|botella|lata|lat|unid|unidad|unidades|und|pza|pz)$/i;
+
+function capitalizarFac(s) {
+  return String(s || "").trim().toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
+}
+
+function detectarPackEnDesc(desc) {
+  const s = String(desc || "");
+  let m = s.match(/(?:^|[\s0-9/]|ml|gr?|kg|lt?)[xX*]\s*(\d{1,3})\s*(?:unid(?:ades)?|und|un|pzas?|bot(?:ellas)?|lat(?:as)?)?\b/i);
+  if (m && Number(m[1]) >= 2 && Number(m[1]) <= 200) return Number(m[1]);
+  m = s.match(/\b(\d{1,3})\s*(?:unid(?:ades)?|und|un|pzas?)\b/i);
+  if (m && Number(m[1]) >= 2 && Number(m[1]) <= 200) return Number(m[1]);
+  return 0;
+}
+
+function detectarUnidadEnDesc(desc) {
+  const n = normalizarTxtFac(desc);
+  if (/\b(?:\d+\s*)?(?:kg|kilo|kilos|kilogramo|kilogramos)\b/.test(n)) return "kg";
+  if (/\b(?:\d+\s*)?(?:l|lt|lts|litro|litros)\b/.test(n) && !/\b(?:ml|cc)\b/.test(n)) return "L";
+  if (/\b(?:galon|galones)\b/.test(n)) return "galon";
+  if (/\b(?:caja|cajas|bulto|bultos|paq|paquete|paquetes)\b/.test(n)) return "pres";
+  if (/\b(?:g|gr|gramo|gramos)\b/.test(n) && !/\b\d+\s*gr\b/.test(n)) return "g";
+  if (/\b(?:ml|cc)\b/.test(n)) return "ml";
+  return "unidad";
+}
+
+function sinonimoDirectoInsumo(descNorm, catalogo) {
+  const has = (...w) => w.every(k => descNorm.includes(k));
+  const byId = id => catalogo.find(x => x.id === id) || null;
+  if (has("maltin") && (has("1/4") || has("bot") || has("222"))) return byId("i-malta-botella");
+  if (has("maltin") && has("250")) return byId("i-malta");
+  if (has("maltin") && has("355")) return byId("i-malta-355");
+  if (has("yukery") && (has("355") || has("lat"))) return byId("i-yukery-lata-355");
+  if (has("yukery") && (has("250") || has("durazno") || has("naranjada") || has("manzana") || has("pera"))) return byId("i-yukery-durazno");
+  if (has("minalba") && has("spark")) return byId("i-minalba-spark");
+  if (has("minalba")) return byId("i-agua-minalba");
+  if (has("bonao") || (has("agua") && has("mineral"))) return byId("i-agua");
+  if (has("gatorade")) return byId("i-gatorade");
+  if (has("rockstar")) return byId("i-rockstar");
+  if (has("glup")) return byId("i-glup-400");
+  if (has("justy") || has("yusty")) return byId("i-yusty-peq");
+  if (has("coca") && has("355")) return byId("i-cocacola-lata");
+  if (has("coca")) return byId("i-cocacola-peq");
+  if (has("pepsi") && has("355")) return byId("i-pepsi-lata");
+  if (has("golden") && has("355")) return byId("i-golden-kolita-lata");
+  if (has("harina") && (has("pan") || has("maiz"))) return byId("i-harina-maiz");
+  if (has("harina") && has("trigo")) return byId("i-harina-trigo");
+  if (has("vatel") || (has("aceite") && !has("oliva"))) return byId("i-aceite");
+  if (has("maicena")) return byId("i-maicena");
+  if (has("falda")) return byId("i-falda");
+  if (has("pechuga")) return byId("i-pechuga");
+  if (has("molida")) return byId("i-carne-molida");
+  if (has("tocineta")) return byId("i-tocineta");
+  if (has("cheddar") || (has("queso") && has("amarillo"))) return byId("i-queso-amarillo");
+  if (has("mozzarella")) return byId("i-mozzarella");
+  if (has("queso") && has("blanco")) return byId("i-queso-blanco");
+  if (has("mayonesa")) return byId("i-mayonesa");
+  if (has("guantes")) return byId("i-guantes-negros");
+  if (has("bolsa") && has("empanada")) return byId("i-bolsa-empanada");
+  if (has("vaso") && has("12")) return byId("i-vaso-12");
+  if (has("vaso") && (has("14") || has("16"))) return byId("i-vaso-16");
+  if (has("vaso") && has("4")) return byId("i-vaso-4");
+  if (has("vaso") && (has("6") || has("8"))) return byId("i-vaso-8");
+  return null;
+}
+
+function matchInsumoFactura(desc, catalogo) {
+  const eligibles = (Array.isArray(catalogo) ? catalogo : []).filter(x => x && x.id && x.n && x.modo !== "relleno" && !String(x.id).startsWith("r-"));
+  if (!eligibles.length) return null;
+  const descNorm = normalizarTxtFac(desc);
+  const sin = sinonimoDirectoInsumo(descNorm, eligibles);
+  if (sin) return sin;
+
+  const tokens = descNorm.replace(/[^a-z0-9/]+/g, " ").split(" ").filter(w => w.length >= 2 && !FAC_STOP_WORD_RE.test(w));
+  if (!tokens.length) return null;
+
+  let best = null, bestScore = 0;
+  for (const x of eligibles) {
+    const xNorm = normalizarTxtFac(x.n);
+    const xTokens = xNorm.replace(/[^a-z0-9/]+/g, " ").split(" ").filter(w => w.length >= 2 && !FAC_STOP_WORD_RE.test(w));
+    if (!xTokens.length) continue;
+    let hits = 0;
+    for (const xt of xTokens) {
+      if (tokens.some(dt => dt === xt || (dt.length >= 4 && xt.startsWith(dt)) || (xt.length >= 4 && dt.startsWith(xt)))) hits++;
+    }
+    const score = hits / Math.max(xTokens.length, 1);
+    if (hits >= 1 && (score > bestScore || (score === bestScore && hits > (best?._hits || 0)))) {
+      best = { ...x, _hits: hits, _score: score };
+      bestScore = score;
+    }
+  }
+  return best && (best._hits >= 2 || best._score >= 0.6) ? best : null;
+}
+
+function parseLineaItemFactura(linea) {
+  const s = String(linea || "").replace(/\s+/g, " ").trim();
+  if (s.length < 4 || FAC_HEADER_LINE_RE.test(s)) return null;
+  if (/\b(?:subtotal|total|iva|exento|base\s+imponible|descuento|saldo|vuelto|pago\s+m[oó]vil)\b/i.test(s)) return null;
+
+  // Patron 1: columnas numericas al final: DESC [CAT] CANT PRECIO TOTAL  o  DESC CANT TOTAL
+  const numTok = "\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,3})|\\d+(?:[.,]\\d{1,3})?";
+  const mCols3 = s.match(new RegExp(`^(.+?)\\s+(${numTok})\\s+(${numTok})\\s+(${numTok})\\s*(?:[$]|bs\\.?|usd)?$`, "i"));
+  if (mCols3) {
+    const descRaw = mCols3[1].trim();
+    const n1 = parsearNumeroVe(mCols3[2]);
+    const n2 = parsearNumeroVe(mCols3[3]);
+    const n3 = parsearNumeroVe(mCols3[4]);
+    if (/[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(descRaw) && n1 > 0 && n3 > 0) {
+      return { descRaw, cant: n1, costo: n3 || Math.round(n1 * n2 * 100) / 100 };
+    }
+  }
+
+  // Patron 2: DESC CANT x UNIT = TOTAL  o  CANT x DESC TOTAL
+  const mCross = s.match(new RegExp(`^(.+?)\\s+(${numTok})\\s*(?:kg|kilos?|g|gr|l|lts?|und|unid|cajas?)?\\s*[xX*]\\s*(${numTok})(?:\\s*=?\\s*(${numTok}))?\\s*(?:[$]|bs\\.?|usd)?$`, "i"));
+  if (mCross && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(mCross[1])) {
+    const c = parsearNumeroVe(mCross[2]);
+    const u = parsearNumeroVe(mCross[3]);
+    const tot = mCross[4] ? parsearNumeroVe(mCross[4]) : Math.round(c * u * 100) / 100;
+    if (c > 0 && tot > 0) return { descRaw: mCross[1].trim(), cant: c, costo: tot };
+  }
+
+  const mCols2 = s.match(new RegExp(`^(.+?)\\s+(${numTok})\\s+(${numTok})\\s*(?:[$]|bs\\.?|usd)?$`, "i"));
+  if (mCols2 && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(mCols2[1])) {
+    const n1 = parsearNumeroVe(mCols2[2]);
+    const n2 = parsearNumeroVe(mCols2[3]);
+    if (n1 > 0 && n1 <= 500 && n2 > 0) {
+      return { descRaw: mCols2[1].trim(), cant: n1, costo: n2 };
+    }
+  }
+
+  // Patron 3: linea simple con monto al final
+  const mSimple = s.match(new RegExp(`^(.+?)\\s+(?:[$]|bs\\.?s?|usd)?\\s*(${numTok})\\s*(?:[$]|bs\\.?s?|usd)?$`, "i"));
+  if (mSimple && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{4}/.test(mSimple[1]) && !/^(?:rif|nro|ref|tel|factura|comprobante)/i.test(mSimple[1])) {
+    const costo = parsearNumeroVe(mSimple[2]);
+    if (costo > 0) return { descRaw: mSimple[1].trim(), cant: 1, costo };
+  }
+  return null;
+}
+
+function limpiarDescItem(raw, match) {
+  let s = String(raw || "").replace(/\s+/g, " ").trim();
+  if (match) {
+    // Quita palabra de categoria repetida al final (ej. "MALTIN POLAR 1/4 36 UNID MALTIN")
+    const parts = s.split(" ");
+    if (parts.length >= 3 && parts[parts.length - 1].length >= 4 && parts[0].toLowerCase().startsWith(parts[parts.length - 1].toLowerCase().slice(0, 4))) {
+      parts.pop();
+      s = parts.join(" ");
+    }
+  }
+  return capitalizarFac(s);
+}
+
+function extraerDatosFacturaTexto(texto, catalogo = []) {
+  const raw = String(texto || "").replace(/\r/g, "");
+  const lineas = raw.split("\n").map(l => l.trim()).filter(Boolean);
+
+  // 1. Proveedor
+  let proveedor = "";
+  for (const l of lineas.slice(0, 8)) {
+    if (FAC_NOISE_PROV_RE.test(l) && !FAC_PROV_SOC_RE.test(l)) continue;
+    if (FAC_PROV_SOC_RE.test(l) && /[A-Za-z]{4}/.test(l)) {
+      proveedor = capitalizarFac(l.replace(/\s+rif.*$/i, "").trim());
+      break;
+    }
+  }
+  if (!proveedor) {
+    for (const l of lineas.slice(0, 6)) {
+      if (FAC_NOISE_PROV_RE.test(l) || /^\d/.test(l)) continue;
+      if ((l.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g) || []).length >= 5) {
+        proveedor = capitalizarFac(l);
+        break;
+      }
+    }
+  }
+
+  // 2. Moneda
+  let ptsUsd = 0, ptsBs = 0;
+  if (/\b(?:usd|us\$|precio\s*usd|d[oó]lares)\b/i.test(raw) || /\$\s*\d|\d\s*\$/.test(raw)) ptsUsd += 2;
+  if (/\b(?:bs\.?s?|ves|bol[ií]vares)\b/i.test(raw)) ptsBs += 2;
+  const moneda = ptsBs > ptsUsd ? "Bs" : "$";
+
+  // 3. Total
+  let total = 0;
+  for (let i = lineas.length - 1; i >= 0; i--) {
+    const l = lineas[i];
+    if (/\bsubtotal\b|\biva\b/i.test(l)) continue;
+    if (/\btotal(?:\s+(?:general|factura|a\s+pagar))?\b/i.test(l)) {
+      const nums = l.match(/\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})|\d+(?:[.,]\d{1,2})/g) || [];
+      if (nums.length) {
+        const val = parsearNumeroVe(nums[nums.length - 1]);
+        if (val > 0) { total = val; break; }
+      }
+    }
+  }
+
+  // 4. Items
+  const items = [];
+  for (const l of lineas) {
+    const parsed = parseLineaItemFactura(l);
+    if (!parsed) continue;
+    const match = matchInsumoFactura(parsed.descRaw, catalogo);
+    const pack = detectarPackEnDesc(parsed.descRaw);
+    const uDesc = detectarUnidadEnDesc(parsed.descRaw);
+    let c = parsed.cant;
+    let en = "";
+    let u = "unidad";
+    let notaPack = "";
+
+    if (match) {
+      u = match.u || "unidad";
+      if (u === "g" && uDesc === "kg") en = "kg";
+      else if (u === "ml" && uDesc === "L") en = "L";
+      else if (u === "unidad" && pack > 1 && c <= 20 && !(match.pres && Number(match.presC) > 0)) {
+        notaPack = `${c} × ${pack} und`;
+        c = Math.round(c * pack * 100) / 100;
+      } else if (match.pres && Number(match.presC) > 0 && (uDesc === "pres" || pack > 1)) {
+        en = "pres";
+      }
+    } else {
+      if (uDesc === "kg") { u = "g"; en = "kg"; }
+      else if (uDesc === "L") { u = "ml"; en = "L"; }
+      else if (uDesc === "g" || uDesc === "ml") { u = uDesc; }
+      else if (pack > 1 && c <= 20) {
+        notaPack = `${c} × ${pack} und`;
+        c = Math.round(c * pack * 100) / 100;
+      }
+    }
+
+    items.push({
+      ins: match ? match.id : "",
+      nombre: match ? "" : limpiarDescItem(parsed.descRaw, false),
+      u,
+      c: String(c),
+      en,
+      costo: parsed.costo > 0 ? String(parsed.costo) : "",
+      matchNombre: match ? match.n : "",
+      matchModo: match ? (match.modo || "basico") : "",
+      matchGrp: match ? (match.grp || "") : "",
+      notaPack,
+      raw: parsed.descRaw,
+    });
+  }
+
+  if (!total && items.length) {
+    total = Math.round(items.reduce((a, it) => a + (parseFloat(it.costo) || 0), 0) * 100) / 100;
+  }
+
+  return { proveedor, moneda, total, items };
+}
+
+async function correrOcrFacturaEnArchivo(imgPath, opts = {}) {
+  const t0 = Date.now();
+  const maxMs = Math.max(4000, Number(opts.maxMs) || 14000);
+  const deadline = t0 + maxMs;
+  const tiempoRestante = () => deadline - Date.now();
+  const catalogo = Array.isArray(opts.catalogo) ? opts.catalogo : [];
+
+  const imgFrame0 = `${imgPath}[0]`;
+  let tmpDir = "";
+  let modoOscuro = false;
+  let magickOk = true;
+  try {
+    const meanRaw = await execMagick(
+      [imgFrame0, "-auto-orient", "-thumbnail", "128x128", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"],
+      2500
+    );
+    const mean = parseFloat(String(meanRaw || "").trim());
+    modoOscuro = Number.isFinite(mean) && mean < 0.35;
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pa-fac-"));
+  } catch (_) {
+    magickOk = false;
+  }
+
+  let mejorTexto = "";
+  let mejorDatos = { proveedor: "", moneda: "$", total: 0, items: [] };
+  const evaluar = (txt) => {
+    const s = String(txt || "").trim();
+    if (!s) return;
+    const d = extraerDatosFacturaTexto(s, catalogo);
+    const scoreNew = d.items.length * 10 + (d.total > 0 ? 3 : 0) + (d.proveedor ? 2 : 0);
+    const scoreOld = mejorDatos.items.length * 10 + (mejorDatos.total > 0 ? 3 : 0) + (mejorDatos.proveedor ? 2 : 0);
+    if (scoreNew > scoreOld || (scoreNew === scoreOld && s.length > mejorTexto.length)) {
+      mejorTexto = s;
+      mejorDatos = d;
+    }
+  };
+
+  try {
+    if (magickOk && tmpDir) {
+      const pStd = path.join(tmpDir, "fac.pgm");
+      const args = [imgFrame0, "-auto-orient", "-resize", "1800x1800>", "-colorspace", "Gray"];
+      if (modoOscuro) args.push("-negate");
+      args.push("-contrast-stretch", "1%x1%", "-sharpen", "0x1", pStd);
+      await execMagick(args, Math.min(4500, Math.max(1500, tiempoRestante()))).catch(() => {});
+      if (fs.existsSync(pStd) && tiempoRestante() > 1500) {
+        evaluar(await leerTesseract(pStd, 6, Math.min(7500, Math.max(2000, tiempoRestante()))).catch(err => {
+          if (err && err.status === 503) throw err;
+          return "";
+        }));
+        if (mejorDatos.items.length < 2 && tiempoRestante() > 2500) {
+          evaluar(await leerTesseract(pStd, 4, Math.min(5500, Math.max(2000, tiempoRestante()))).catch(() => ""));
+        }
+      }
+    }
+    if (!mejorDatos.items.length && (!magickOk || tiempoRestante() > 2500)) {
+      evaluar(await leerTesseract(imgPath, 6, Math.min(5500, Math.max(2000, tiempoRestante()))).catch(err => {
+        if (err && err.status === 503) throw err;
+        return "";
+      }));
+    }
+    return { ok: true, texto: mejorTexto, datos: mejorDatos, motor: "tesseract", ms: Date.now() - t0 };
+  } finally {
+    if (tmpDir) {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  }
+}
+
 function crearModuloOcr(waDir) {
   const cache = new Map();
   const cacheB64 = new Map();
+  const cacheFacB64 = new Map();
 
   function rutaSeguraWa(nombre) {
     const base = path.basename(String(nombre || ""));
@@ -566,7 +892,45 @@ function crearModuloOcr(waDir) {
     }
   }
 
-  return { leerImagenArchivo, leerImagenBase64 };
+  async function leerFacturaBase64(base64, mime, opts = {}) {
+    let cleanMime = String(mime || "").trim().toLowerCase();
+    let rawB64 = String(base64 || "").trim();
+    const m = rawB64.match(/^data:([^;]+);base64,(.+)$/i);
+    if (m) {
+      if (!cleanMime) cleanMime = m[1].toLowerCase();
+      rawB64 = m[2];
+    }
+    const ext = MIME_PERMITIDOS[cleanMime] || ".png";
+    if (!rawB64) throw Object.assign(new Error("Falta la foto de la factura."), { status: 400 });
+    const buf = Buffer.from(rawB64, "base64");
+    if (buf.length < MIN_OCR_BYTES || buf.length > MAX_OCR_BYTES) {
+      throw Object.assign(new Error("La imagen debe pesar entre 100 bytes y 5 MB."), { status: 400 });
+    }
+    const catalogo = Array.isArray(opts.catalogo) ? opts.catalogo : [];
+    const hash = crypto.createHash("sha256").update(buf).digest("hex");
+    if (!opts.sinCache && cacheFacB64.has(hash)) {
+      const hit = cacheFacB64.get(hash);
+      cacheFacB64.delete(hash);
+      cacheFacB64.set(hash, hit);
+      const datos = catalogo.length ? extraerDatosFacturaTexto(hit.texto, catalogo) : { ...hit.datos };
+      return { ok: true, texto: hit.texto, datos, motor: hit.motor, ms: 0 };
+    }
+    const tmpFile = path.join(os.tmpdir(), `pa-fac-${Date.now()}-${crypto.randomBytes(5).toString("hex")}${ext}`);
+    fs.writeFileSync(tmpFile, buf);
+    try {
+      const res = await correrOcrFacturaEnArchivo(tmpFile, { catalogo });
+      if (cacheFacB64.size >= 30) {
+        const firstKey = cacheFacB64.keys().next().value;
+        cacheFacB64.delete(firstKey);
+      }
+      cacheFacB64.set(hash, res);
+      return { ok: true, texto: res.texto, datos: res.datos, motor: res.motor, ms: res.ms };
+    } finally {
+      try { fs.unlinkSync(tmpFile); } catch (_) {}
+    }
+  }
+
+  return { leerImagenArchivo, leerImagenBase64, leerFacturaBase64 };
 }
 
-module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr, limpiarDigitosOcr, correrOcrEnArchivo };
+module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr, limpiarDigitosOcr, correrOcrEnArchivo, extraerDatosFacturaTexto };
