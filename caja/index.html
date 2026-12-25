@@ -115,7 +115,49 @@ main.ancho { max-width: 1200px; }
 .vprod small { color: var(--muted); font-size: .8rem; }
 .vprod .vp { font: 700 1rem var(--display); margin-top: 4px; }
 .vprod:active, .vcard:active { transform: scale(.97); }
-.vprod.agot { opacity: .45; }
+.vprod.agot { opacity: .68; background: var(--badbg); border: 1.5px solid rgba(179,38,30,.28); cursor: not-allowed; }
+.vprod.agot b { text-decoration: line-through; color: var(--muted); }
+.vprodBadge { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 800; line-height: 1.1; margin-top: 2px; }
+.vprodBadge.ok { background: var(--okbg); color: var(--ok); }
+.vprodBadge.warn { background: var(--warnbg); color: #9A5B00; }
+.vprodBadge.bad { background: var(--badbg); color: var(--bad); border: 1px solid rgba(179,38,30,.28); }
+@media (prefers-color-scheme: dark) { .vprodBadge.warn { color: #FCD34D; } }
+/* Rellenos 60 g, Entregas de cocina y Merma */
+.relModeSeg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg); border: 1px solid var(--line); padding: 4px; border-radius: 12px; }
+.relModeSeg button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: 800 .86rem var(--body); cursor: pointer; padding: 6px 8px; }
+.relModeSeg button.on { background: var(--brand); color: var(--onbrand); box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+.relKpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; }
+.relKpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; text-align: center; }
+.relKpi b { display: block; font: 700 1.25rem/1.1 var(--display); color: var(--fg); }
+.relKpi.ok b { color: var(--ok); } .relKpi.bad b { color: var(--bad); } .relKpi.warn b { color: #9A5B00; }
+@media (prefers-color-scheme: dark) { .relKpi.warn b { color: #FCD34D; } }
+.relKpi small { display: block; font-size: .74rem; font-weight: 700; color: var(--muted); margin-top: 2px; }
+.relList { display: grid; gap: 7px; }
+.relRow { display: grid; grid-template-columns: minmax(0, 1fr) 74px auto; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.relRow.low { border-color: #E5C158; background: var(--warnbg); }
+.relRow.zero { border-color: rgba(179,38,30,.38); background: var(--badbg); }
+.relRow.edit { border-color: var(--brand); box-shadow: 0 0 0 1.5px var(--brand); }
+.relInfo { min-width: 0; display: grid; gap: 2px; }
+.relInfo b { display: flex; align-items: center; gap: 6px; font-size: .95rem; overflow-wrap: anywhere; }
+.relDot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); }
+.relDot.ok { background: var(--ok); } .relDot.warn { background: #D97706; } .relDot.bad { background: var(--bad); }
+.relInfo small { font-size: .77rem; color: var(--muted); font-weight: 700; }
+.relNum { width: 74px !important; min-height: 38px !important; text-align: center; font: 800 1rem var(--body) !important; padding: 6px !important; border-radius: 9px !important; }
+.relQBtns { display: flex; gap: 4px; }
+.relQBtn { min-width: 34px; min-height: 36px; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: 800 .8rem var(--body); cursor: pointer; }
+.relQBtn.z { color: var(--bad); border-color: rgba(179,38,30,.28); background: var(--badbg); }
+.relSaveBar { position: sticky; bottom: calc(var(--navH, 0px) + 8px); z-index: 2; padding: 10px 12px; border-radius: 14px; background: var(--ink); color: #FBF8EF; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; box-shadow: 0 10px 24px rgba(0,0,0,.28); }
+.relSaveBar .btn.brand { min-height: 44px; flex: 1 1 200px; }
+.basGrp { display: grid; gap: 6px; }
+.basGrp h4 { margin: 8px 0 0; font: 800 .8rem var(--body); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.basEditBtn { min-height: 32px; padding: 4px 9px; font-size: .78rem; }
+#mermaVelo { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 14px; }
+.mermaCard { width: 100%; max-width: 440px; max-height: 92dvh; overflow-y: auto; background: var(--surface); color: var(--fg); border-radius: 18px; padding: 16px; display: grid; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+.mermaTipos { display: grid; gap: 8px; }
+.mermaTipoBtn { text-align: left; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 12px; padding: 11px 12px; cursor: pointer; display: grid; gap: 3px; font: inherit; }
+.mermaTipoBtn.on { border-color: var(--brand); background: var(--warnbg); box-shadow: 0 0 0 1.5px var(--brand); }
+.mermaTipoBtn b { font-size: .95rem; } .mermaTipoBtn small { font-size: .8rem; color: var(--muted); }
+@media (max-width: 420px) { .relRow { grid-template-columns: minmax(0, 1fr) 68px; } .relQBtns { grid-column: 1 / -1; justify-content: flex-end; } }
 .velegir { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); margin-bottom: 10px; }
 .velegir small { color: var(--muted); font: 700 .85rem var(--body); }
 .vfac h2 { margin-bottom: 4px; }
@@ -1028,21 +1070,24 @@ const TABS = [
 ];
 const ROLES = {
   caja: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "delivery", "ajustes"]),
-  inventario: new Set(["inventario", "reportes", "ajustes"]),
+  cocina: new Set(["inventario", "cocina", "ajustes"]),
   encargado: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "ajustes"]),
   admin: new Set(["vender", "nuevo", "cocina", "banco", "deudas", "cierre", "reportes", "inventario", "delivery", "personal", "menu", "pantallas", "ajustes"]),
 };
-const ROL_ETIQUETAS = { caja: "Facturar / Caja", inventario: "Inventario y Compras", encargado: "Encargado", admin: "Administración" };
+const ROL_ETIQUETAS = { caja: "Facturar / Caja", cocina: "Cocina", encargado: "Encargado", admin: "Administración" };
 let rolState = LS.get("pa.rol", null);
+function normRol(r) { return r === "inventario" ? "cocina" : r; }
 function rolActual() {
   const ses = LS.get("pa.admin.ses", null);
   const email = (ses && ses.email ? String(ses.email) : "").toLowerCase();
-  if (rolState && rolState.email === email && ROLES[rolState.rol]) return rolState.rol;
+  const rr = rolState && rolState.email === email ? normRol(rolState.rol) : "";
+  if (rr && ROLES[rr]) return rr;
   return email ? "caja" : (LS.get("pa.modoSync", "") === "v2" ? "caja" : "admin");
 }
 const esAdmin = () => rolActual() === "admin";
 const esEncargadoOAdmin = () => rolActual() === "encargado" || rolActual() === "admin";
-const esSoloInventario = () => rolActual() === "inventario";
+const esRolCocina = () => rolActual() === "cocina";
+const esSoloInventario = () => esRolCocina();
 function operadorActual() {
   const eq = String((cfg && cfg.equipo) || "").trim();
   if (eq) return eq;
@@ -1057,7 +1102,7 @@ function operadorActual() {
 const tabPermitida = k => (ROLES[rolActual()] || ROLES.caja).has(k);
 const tabsVisibles = () => TABS.filter(([k]) => tabPermitida(k));
 const rolPuedeEditarId = (rol, id) => (rol === "admin" || rol === "encargado") ? true
-  : rol === "inventario" ? (id === "inv" || id.startsWith("mov:"))
+  : (rol === "cocina" || rol === "inventario") ? (id === "inv" || id.startsWith("mov:"))
   : (id !== "personal" && !id.startsWith("per:") && !id.startsWith("gf:") && id !== "inv" && !id.startsWith("mov:") && !id.startsWith("dia:"));
 
 let rolCargando = false, rolVerificado = false;
@@ -1077,7 +1122,7 @@ async function cargarRol(forzar) {
       const ra = await fetch(`${SB_URL}/rest/v1/rpc/es_admin`, { method: "POST", headers: H, body: "{}" });
       if (ra.ok) nuevoRol = (await ra.json()) === true ? "admin" : "caja";
     } else if (r.ok) {
-      const val = await r.json();
+      const val = normRol(await r.json());
       if (val && ROLES[val]) nuevoRol = val;
       else if (val === null) {
         if (typeof salirApp === "function") salirApp();
@@ -1180,7 +1225,7 @@ const ICONOS = {
 };
 const icono = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[k] || ""}</svg>`;
 window.icono = icono;
-if (!TABS.some(t => t[0] === tab) || !tabPermitida(tab)) tab = tabPermitida("nuevo") ? "nuevo" : (tabsVisibles()[0]?.[0] || "ajustes");
+if (!TABS.some(t => t[0] === tab) || !tabPermitida(tab)) tab = tabPermitida("nuevo") ? "nuevo" : tabPermitida("inventario") ? "inventario" : (tabsVisibles()[0]?.[0] || "ajustes");
 let ultimoTab = tab === "menu" ? "nuevo" : tab; // a dónde vuelve el teléfono desde un módulo abierto aparte
 function abrirLado(si) {
   $("#lado").classList.toggle("abierto", si); $("#velo").hidden = !si; $("#menuBtn").setAttribute("aria-expanded", String(si));
@@ -1196,10 +1241,10 @@ function actualizarNavMovil(conteos) {
   const mostrarEditor = !!borrador && !(window.PA_RECIBIR && PA_RECIBIR.estaPausado());
   const chatAbierto = Boolean(tab === "nuevo" && !mostrarEditor && waOk && !(PA_WA.enManual && PA_WA.enManual()) && PA_WA.chatAbierto && PA_WA.chatAbierto());
   const mov = typeof matchMedia === "function" && matchMedia("(max-width: 899px)").matches;
-  const items = (esSoloInventario()
+  const items = (esRolCocina()
     ? [
         ["inventario", "Inventario", "inventario", "red"],
-        ["reportes", "Reportes", "reportes", ""],
+        ["cocina", "Pedidos", "cocina", ""],
         ["ajustes", "Ajustes", "ajustes", ""],
       ]
     : [
@@ -1360,8 +1405,9 @@ function invAlertas() {
     return { neg: [], bajos: [], total: 0, firma: "", hay: {} };
   }
   const hay = existencias();
-  const neg = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] < -1e-6).sort((a, b) => hay[a.id] - hay[b.id]);
-  const bajos = inv.insumos.filter(x => hay[x.id] != null && hay[x.id] > 0 && num(x.min) > 0 && hay[x.id] <= num(x.min));
+  const activos = inv.insumos.filter(x => (typeof modoInsumo === "function" ? modoInsumo(x) : (x.modo || "basico")) !== "solo_costo");
+  const neg = activos.filter(x => hay[x.id] != null && hay[x.id] < -1e-6).sort((a, b) => hay[a.id] - hay[b.id]);
+  const bajos = activos.filter(x => hay[x.id] != null && hay[x.id] > 0 && num(x.min) > 0 && hay[x.id] <= num(x.min));
   const firma = neg.map(x => `${x.id}:${Math.floor(hay[x.id])}`).join("|");
   return { neg, bajos, total: neg.length + bajos.length, firma, hay };
 }
@@ -1749,19 +1795,37 @@ function venderElegirHTML(c, fs, hayV, enCarrito) {
     }).join("")}</div>
     <button class="btn link" data-v="cancelar">Cancelar</button></div>`;
 }
+function puedeSumarEnVenta(n, d, hayV = existencias()) {
+  const est = typeof stockEstrictoDe === "function" ? stockEstrictoDe(n, d, hayV) : null;
+  if (est === null) return { ok: true, est: null };
+  const enCar = venta.items.filter(i => i.n === n && (!d || i.d === d || i.d.startsWith(d + " · "))).reduce((a, i) => a + i.q, 0);
+  if (est <= 0) return { ok: false, disp: 0 };
+  if (enCar >= est) return { ok: false, disp: est };
+  return { ok: true, est, rest: est - enCar };
+}
 function venCatalogoHTML(cats, c, hayV) {
   const enCarrito = (n, d) => venta.items.filter(i => i.n === n && (!d || i.d === d || i.d.startsWith(d + " · "))).reduce((a, i) => a + i.q, 0);
   const tarjetaProd = (catObj, f, conCat = false) => {
     const op = opcionesVenta(f.it, f.f), n = nombreVenta(catObj, f.it);
+    const estBase = typeof stockEstrictoDe === "function" ? stockEstrictoDe(n, f.f || "", hayV) : null;
+    const estRest = estBase === null ? null : estBase - enCarrito(n, f.f || "");
+    const bloqStock = estBase !== null && estBase <= 0;
     const baseQ = alcanza(n, f.f || "", hayV), q = baseQ === null ? null : baseQ - enCarrito(n, f.f || "");
-    const sinInv = !!f.it.agotado;
-    const precioTxt = sinInv ? "Agotado"
+    const sinInv = !!f.it.agotado || bloqStock;
+    const precioTxt = sinInv ? (bloqStock ? "Bloqueada" : "Agotado")
       : op.every(o => o.bsFijo > 0)
         ? `${op.length > 1 ? "desde " : ""}${fbs(Math.min(...op.map(o => o.bsFijo)))} · ${fmt(Math.min(...op.map(o => o.p)))}`
         : `${op.length > 1 ? "desde " : ""}${fmt(Math.min(...op.map(o => o.p)))}`;
-    const stockAviso = !sinInv && q !== null && q <= 5
-      ? `<small class="low">${q < 0 ? `Stock ${q}` : q === 0 ? "Stock 0" : `Quedan ${q}`}</small>`
-      : "";
+    let stockAviso = "";
+    if (bloqStock) {
+      stockAviso = `<small class="vprodBadge bad">🔒 Agotado (0)</small>`;
+    } else if (estRest !== null) {
+      const cls = estRest <= 0 ? "bad" : estRest <= 5 ? "warn" : "ok";
+      const txt = estRest <= 0 ? "Límite en factura" : estRest <= 5 ? `⚠️ Quedan ${estRest}` : `Quedan ${estRest}`;
+      stockAviso = `<small class="vprodBadge ${cls}">${txt}</small>`;
+    } else if (!sinInv && q !== null && q <= 5) {
+      stockAviso = `<small class="low">${q < 0 ? `Stock ${q}` : q === 0 ? "Stock 0" : `Quedan ${q}`}</small>`;
+    }
     return `<button class="vprod${sinInv ? " agot" : ""}" data-v="prod" data-c="${esc(catObj.cat)}" data-ii="${f.ii}" data-fi="${f.fi}"${sinInv ? " disabled" : ""}>
       ${catObj.fotoPorProducto ? fotoHTML(foto(catObj, f.it, f.f), catObj.icono, "mini") : ""}
       ${conCat ? `<small class="vprodCat">${esc(catObj.cat)}</small>` : ""}
@@ -1795,7 +1859,10 @@ function venCatalogoHTML(cats, c, hayV) {
   if (!c) {
     return `${elegirHTML}<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`;
   }
-  return `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
+  const btnRell = c && c.prefijo === "Empanada" && tabPermitida("inventario")
+    ? `<button type="button" class="btn ghost" style="margin-left:auto" data-v="irRellenos">🥟 Actualizar 60 g</button>`
+    : "";
+  return `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2>${btnRell}</div>
     ${elegirHTML}
     <div class="vprods">${fsCat.map(f => tarjetaProd(c, f, false)).join("")}</div>`;
 }
@@ -3159,20 +3226,32 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "cat") { ventaQ = ""; venta.cat = b.dataset.c; venta.elegir = null; window.scrollTo(0, 0); }
   if (a === "volver") { ventaQ = ""; venta.cat = null; venta.elegir = null; }
+  if (a === "irRellenos") { if (tabPermitida("inventario")) { tab = "inventario"; invVista = "rellenos"; LS.set("pa.tab", tab); LS.set("pa.invVista", invVista); pintar(); } return; }
   if (a === "prod" && c) {
     const ii = +b.dataset.ii, fi = +b.dataset.fi, it = c.items[ii], f = it.flavors && it.flavors.length ? it.flavors[fi] : null;
     const op = opcionesVenta(it, f);
-    if (op.length === 1) { agregarVenta(nombreVenta(c, it), op[0].d, op[0].p, op[0].bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`); }
-    else { venta.cat = c.cat; venta.elegir = { ii, fi }; window.scrollTo(0, 0); }
+    const nm = nombreVenta(c, it);
+    if (op.length === 1) {
+      const chk = puedeSumarEnVenta(nm, op[0].d);
+      if (!chk.ok) { toast(chk.disp <= 0 ? `Agotado: no quedan ${nm}.` : `Solo quedan ${chk.disp} de ${nm}.`); return; }
+      agregarVenta(nm, op[0].d, op[0].p, op[0].bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`);
+    } else { venta.cat = c.cat; venta.elegir = { ii, fi }; window.scrollTo(0, 0); }
   }
   if (a === "addop" && c && venta.elegir) {
     const it = c.items[venta.elegir.ii], f = it.flavors && it.flavors.length ? it.flavors[venta.elegir.fi] : null, o = opcionesVenta(it, f)[k];
-    agregarVenta(nombreVenta(c, it), o.d, o.p, o.bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`);
+    const nm = nombreVenta(c, it);
+    const chk = puedeSumarEnVenta(nm, o.d);
+    if (!chk.ok) { toast(chk.disp <= 0 ? `Agotado: no quedan ${nm}.` : `Solo quedan ${chk.disp} de ${nm}.`); return; }
+    agregarVenta(nm, o.d, o.p, o.bsFijo || 0); venta.elegir = null; toast(`+1 ${f || it.name}`);
   }
   if (a === "cancelar") venta.elegir = null;
   if (a === "mas") {
     const it = venta.items[k];
-    if (it) it.q++;
+    if (it) {
+      const chk = puedeSumarEnVenta(it.n, it.d);
+      if (!chk.ok) { toast(chk.disp <= 0 ? `Agotado: no quedan ${it.n}.` : `Solo quedan ${chk.disp} de ${it.n}.`); return; }
+      it.q++;
+    }
   }
   if (a === "menos") { venta.items[k].q--; if (venta.items[k].q <= 0) venta.items.splice(k, 1); }
   if (a === "vaciar") {
@@ -5502,7 +5581,10 @@ function aplicarLimpiezaMovs() {
   }
 }
 aplicarLimpiezaMovs();
-let invVista = LS.get("pa.invVista", "hay"), invSel = "", mvIns = "", invQ = { hay: "", ing: "", rec: "" };
+let invVista = LS.get("pa.invVista", "rellenos"), invSel = "", mvIns = "", invQ = { hay: "", ing: "", rec: "" };
+let relModo = "conteo", relDraft = {}, mermaAbierta = false, mermaTipo = "rota_total", mermaSabor = "", mermaCant = "1", mermaNota = "";
+const modoInsumo = x => !x ? "basico" : (x.modo || (String(x.id || "").startsWith("r-") ? "relleno" : "basico"));
+const nombreCortoRelleno = n => String(n || "").replace(/\s*\(60\s*g\)\s*/i, "").trim();
 const cant = n => (Math.round(n * 100) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 });
 const insumoDe = id => inv.insumos.find(x => x.id === id);
 const prepDe = id => inv.preps.find(x => x.id === id);
@@ -5540,9 +5622,15 @@ function existencias() {
   ins.forEach(x => { if (desde[x.id] === Infinity) hay[x.id] = null; });
   return hay;
 }
-// Para cuántos alcanza lo que hay; null si el producto no tiene receta o ninguno de sus ingredientes tiene stock anotado
+// Para cuántos alcanza lo que hay; excluye insumos solo_costo para que nunca generen negativos falsos
 function alcanza(n, d, hay = existencias()) {
-  const c = Object.entries(consumoDe(n, d)).filter(([id, q]) => q > 0 && hay[id] != null); if (!c.length) return null;
+  const c = Object.entries(consumoDe(n, d)).filter(([id, q]) => q > 0 && hay[id] != null && modoInsumo(insumoDe(id)) !== "solo_costo"); if (!c.length) return null;
+  return Math.min(...c.map(([id, q]) => Math.floor((hay[id] || 0) / q + 1e-9)));
+}
+// Stock estricto (solo bolsitas de relleno 60 g): bloquea en 0 en Caja › Vender
+function stockEstrictoDe(n, d, hay = existencias()) {
+  const c = Object.entries(consumoDe(n, d)).filter(([id, q]) => q > 0 && hay[id] != null && modoInsumo(insumoDe(id)) === "relleno");
+  if (!c.length) return null;
   return Math.min(...c.map(([id, q]) => Math.floor((hay[id] || 0) / q + 1e-9)));
 }
 // Todo lo que se puede vender, con los mismos nombres del pedido, y los detalles (sabores, tamaños, extras)
@@ -5780,7 +5868,6 @@ function confirmarFactura() {
     }
     const costoLineaMon = num(l.costo) > 0 ? num(l.costo) : (validas.length === 1 && num(fac.montoTotal) > 0 ? num(fac.montoTotal) : 0);
     const m = { id: uid() + uid(), ins: x.id, tipo: "entrada", c, t: t + i, nota: "Factura" + (fac.prov.trim() ? " " + fac.prov.trim() : ""), quien: cfg.equipo || "", rev: 1 };
-    if (soloInv) m.porConfirmar = true;
     if (costoLineaMon > 0) {
       m.mon = fac.mon;
       m.pago = fac.pago;
@@ -5884,43 +5971,164 @@ function compraHTML() {
     <div class="acts"><button class="btn ghost" data-iv="flinea">+ Otra línea</button><button class="btn brand" data-iv="frevisar">Revisar y sumar</button></div></section>`;
 }
 function pInventario() {
-  const vistas = [["hay", "Existencias"], ["movimientos", "Movimientos"], ["recetas", "Recetas"], ["ingredientes", "Ingredientes"]];
-  if (!vistas.some(([k]) => k === invVista)) invVista = "hay";
+  const vistas = esRolCocina()
+    ? [["rellenos", "Rellenos 60 g"], ["hay", "Básicos"], ["movimientos", "Movimientos"]]
+    : [["rellenos", "Rellenos 60 g"], ["hay", "Básicos"], ["movimientos", "Movimientos"], ["recetas", "Recetas"], ["ingredientes", "Ingredientes"]];
+  if (!vistas.some(([k]) => k === invVista)) invVista = "rellenos";
   const cab = `<nav class="moduloMenu invMenu" aria-label="Secciones de Inventario">${vistas.map(([k,t]) => `<button data-iv="vista" data-k="${k}" aria-current="${k === invVista ? "page" : "false"}">${t}</button>`).join("")}</nav>`;
   if (!inv.insumos.length && invVista !== "ingredientes")
     return cab + `<section class="card"><p>Primero anota los ingredientes (carne, harina, queso…) con su unidad. Después le pones a cada producto cuánto lleva de cada uno, y la caja descuenta sola con cada venta.</p>
       <div class="acts"><button class="btn brand" data-iv="vista" data-k="ingredientes">Anotar ingredientes</button></div></section>`;
   const borrador = !fac.hecho && (fac.revisar || fac.foto || fac.prov || fac.lineas.some(l => l.ins || l.nombre || l.c));
   const aviso = invVista === "hay" && borrador ? `<div class="acts"><button class="btn ghost" data-iv="vista" data-k="movimientos">Continuar factura en Movimientos</button></div>` : "";
-  return cab + aviso + { hay: invHay, movimientos: invMovimientos, recetas: invRecetas, ingredientes: invIngredientes }[invVista]();
+  return cab + aviso + { rellenos: invRellenos, hay: invHay, movimientos: invMovimientos, recetas: invRecetas, ingredientes: invIngredientes }[invVista]() + mermaModalHTML();
+}
+function mermasEmpanadaHoy() {
+  const hoy = ahoraCaracas().fecha;
+  let total = 0, soloMasa = 0;
+  Object.values(movs).forEach(m => {
+    if (!m || m.anulado || m.tipo !== "merma" || !m.t) return;
+    const f = ahoraCaracas(new Date(m.t)).fecha;
+    if (f !== hoy) return;
+    if (m.subtipo === "rota_total") total += num(m.c);
+    else if (m.subtipo === "solo_masa") soloMasa += num(m.mermaCant || 1);
+  });
+  return { total: Math.round(total), soloMasa: Math.round(soloMasa) };
+}
+function relRowHTML(x, hay, esRelleno) {
+  const h = hay[x.id];
+  const draftVal = Object.prototype.hasOwnProperty.call(relDraft, x.id) ? relDraft[x.id] : "";
+  const hasDraft = draftVal !== "";
+  const low = h != null && h > 0 && h <= (num(x.min) > 0 ? num(x.min) : 5);
+  const zero = h != null && h <= 0;
+  const dotCls = h == null ? "" : zero ? "bad" : low ? "warn" : "ok";
+  const rowCls = `relRow${hasDraft ? " edit" : zero ? " zero" : low ? " low" : ""}`;
+  const stockTxt = h == null ? "Sin anotar" : zero ? `Agotado (${cant(h)})` : `Hay: ${cant(h)}${esRelleno ? "" : " " + (x.u || "und")}`;
+  return `<div class="${rowCls}" data-rel-row="${esc(x.id)}">
+    <div class="relInfo">
+      <b><span class="relDot ${dotCls}"></span>${esc(esRelleno ? nombreCortoRelleno(x.n) : x.n)}</b>
+      <small>${esc(stockTxt)}${hasDraft ? ` · <b>${relModo === "sumar" ? "+" : "="} ${esc(draftVal)}</b>` : ""}</small>
+    </div>
+    <input class="relNum" type="number" inputmode="numeric" min="0" step="1" data-rel-inp="${esc(x.id)}" value="${esc(draftVal)}" placeholder="${h == null ? "0" : cant(Math.max(0, h))}">
+    <div class="relQBtns">
+      <button type="button" class="relQBtn" data-iv="relQ" data-id="${esc(x.id)}" data-q="5">+5</button>
+      <button type="button" class="relQBtn" data-iv="relQ" data-id="${esc(x.id)}" data-q="10">+10</button>
+      <button type="button" class="relQBtn z" data-iv="relQ" data-id="${esc(x.id)}" data-q="0">0</button>
+    </div>
+  </div>`;
+}
+function invRellenos() {
+  const hay = existencias();
+  const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
+  const cocs = inv.insumos.filter(x => modoInsumo(x) === "cocina");
+  const totBols = rells.reduce((a, x) => a + (hay[x.id] != null && hay[x.id] > 0 ? Math.floor(hay[x.id]) : 0), 0);
+  const conStock = rells.filter(x => hay[x.id] != null && hay[x.id] > 0).length;
+  const enCero = rells.filter(x => hay[x.id] != null && hay[x.id] <= 0).length;
+  const mermas = mermasEmpanadaHoy();
+  const nEdits = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)) && (relModo === "conteo" ? Number(v) >= 0 : Number(v) > 0)).length;
+  return `
+  <section class="card" style="display:grid;gap:10px">
+    <div class="oh"><div><h2>Rellenos 60 g y entregas</h2><p class="hint" style="margin:2px 0 0">Al guardar se actualiza al instante en Caja y Menú delivery.</p></div>
+      <button type="button" class="btn ghost" data-iv="mermaAbrir">⚠️ Anotar merma</button></div>
+    <div class="relModeSeg" role="group" aria-label="Modo de carga">
+      <button type="button" class="${relModo === "conteo" ? "on" : ""}" data-iv="relModo" data-m="conteo">Conteo real (reemplazar)</button>
+      <button type="button" class="${relModo === "sumar" ? "on" : ""}" data-iv="relModo" data-m="sumar">Sumar lote (+)</button>
+    </div>
+    <div class="relKpis">
+      <div class="relKpi"><b>${totBols}</b><small>bolsitas listas</small></div>
+      <div class="relKpi ok"><b>${conStock}</b><small>sabores con stock</small></div>
+      <div class="relKpi bad"><b>${enCero}</b><small>en 0 (agot.)</small></div>
+      <div class="relKpi warn"><b>${mermas.total} / ${mermas.soloMasa}</b><small>merma total / solo masa</small></div>
+    </div>
+  </section>
+  <section class="card" style="display:grid;gap:8px">
+    <h3>Empanadas · Bolsitas de 60 g</h3>
+    <div class="relList">${rells.map(x => relRowHTML(x, hay, true)).join("") || `<p class="note">Sin sabores de relleno configurados.</p>`}</div>
+  </section>
+  <section class="card" style="display:grid;gap:8px">
+    <div class="oh"><h3>Entregas de cocina (Quesillo, tortitas…)</h3><button type="button" class="btn ghost" data-iv="cocinaNuevo">+ Nuevo producto</button></div>
+    <p class="hint" style="margin:0">Todo lo que cocina prepara y entrega al encargado o caja (se suma o reemplaza junto con los rellenos).</p>
+    <div class="relList">${cocs.map(x => relRowHTML(x, hay, false)).join("") || `<p class="note">Aún no hay productos de cocina. Toca + Nuevo producto.</p>`}</div>
+  </section>
+  <div class="relSaveBar">
+    <span>${nEdits ? `<b>${nEdits}</b> cambio${nEdits === 1 ? "" : "s"} listo${nEdits === 1 ? "" : "s"} para guardar` : "Escribe las cantidades que tienes o sumas"}</span>
+    <button type="button" class="btn brand" data-iv="relGuardar"${nEdits ? "" : " disabled"}>✓ Guardar cambios (actualiza Caja y Menú)</button>
+  </div>`;
+}
+function mermaModalHTML() {
+  if (!mermaAbierta) return "";
+  const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
+  if (!mermaSabor && mermaTipo === "rota_total" && rells[0]) mermaSabor = rells[0].id;
+  return `<div id="mermaVelo" role="dialog" aria-modal="true" aria-label="Anotar merma de empanada">
+    <div class="mermaCard">
+      <div class="oh"><h3>⚠️ Anotar merma</h3><button type="button" class="btn ghost" data-iv="mermaCerrar">Cerrar</button></div>
+      <div class="mermaTipos">
+        <button type="button" class="mermaTipoBtn${mermaTipo === "rota_total" ? " on" : ""}" data-iv="mermaTipo" data-m="rota_total">
+          <b>🥟 Empanada rota (pérdida total)</b>
+          <small>Descuenta 1 bolsita del sabor + 1 bolita de masa (harina y maicena).</small>
+        </button>
+        <button type="button" class="mermaTipoBtn${mermaTipo === "solo_masa" ? " on" : ""}" data-iv="mermaTipo" data-m="solo_masa">
+          <b>🫓 Rota · relleno reutilizado (solo masa)</b>
+          <small>NO descuenta bolsitas de relleno. Solo resta la masa perdida.</small>
+        </button>
+      </div>
+      <div class="fields">
+        <label class="ancho">${mermaTipo === "rota_total" ? "Sabor *" : "Sabor (opcional, solo nota)"}
+          <select id="merma-sabor">
+            ${mermaTipo === "solo_masa" ? `<option value=""${!mermaSabor ? " selected" : ""}>Cualquiera / sin especificar</option>` : ""}
+            ${rells.map(r => `<option value="${esc(r.id)}"${mermaSabor === r.id ? " selected" : ""}>${esc(nombreCortoRelleno(r.n))}</option>`).join("")}
+          </select>
+        </label>
+        <label>Cantidad<input id="merma-cant" type="number" inputmode="numeric" min="1" step="1" value="${esc(mermaCant)}"></label>
+        <label>Nota (opcional)<input id="merma-nota" value="${esc(mermaNota)}" placeholder="Ej. se abrió al freír"></label>
+      </div>
+      <div class="acts" style="margin:0">
+        <button type="button" class="btn brand" style="flex:1" data-iv="mermaGuardar">Guardar merma</button>
+        <button type="button" class="btn ghost" data-iv="mermaCerrar">Cancelar</button>
+      </div>
+    </div>
+  </div>`;
 }
 function invHay() {
-  const hay = existencias(), { prods } = vendibles(), nq = norm(invQ.hay), oculto = n => (nq && !norm(n).includes(nq) ? " hidden" : "");
-  const alc = prods.map(p => ({ ...p, a: alcanza(p.n, "", hay) })).filter(p => p.a !== null).sort((a, b) => a.a - b.a);
-  const sinReceta = new Set();
-  pedidosDe(ahoraCaracas().fecha).forEach(p => (p.items || []).forEach(i => { if (!Object.keys(consumoDe(i.n, i.d)).length) sinReceta.add(i.n); }));
+  const hay = existencias(), nq = norm(invQ.hay), oculto = n => (nq && !norm(n).includes(nq) ? " hidden" : "");
+  const basicos = inv.insumos.filter(x => { const m = modoInsumo(x); return m === "basico" || m === "cocina"; });
+  const soloCosto = inv.insumos.filter(x => modoInsumo(x) === "solo_costo");
   const al = typeof invAlertas === "function" ? invAlertas() : { neg: [], bajos: [] };
-  const hayIngs = inv.insumos.some(x => !nq || norm(x.n).includes(nq)), hayAlc = alc.some(p => !nq || norm(p.n).includes(nq));
-  const ingOrden = [...inv.insumos].sort((a, b) => {
-    const ha = hay[a.id], hb = hay[b.id];
-    const pa = ha == null ? 2 : ha < -1e-6 ? 0 : 1, pb = hb == null ? 2 : hb < -1e-6 ? 0 : 1;
-    return pa - pb || (pa === 0 ? ha - hb : 0);
+  const ordenGrp = ["Entregas de cocina", "Bebidas", "Masa y cocina", "Café y jugos", "Desechables"];
+  const gruposMap = new Map();
+  basicos.forEach(x => {
+    const g = x.grp || (modoInsumo(x) === "cocina" ? "Entregas de cocina" : "Otros básicos");
+    if (!gruposMap.has(g)) gruposMap.set(g, []);
+    gruposMap.get(g).push(x);
+  });
+  const grupos = [...gruposMap.entries()].sort((a, b) => {
+    const ia = ordenGrp.indexOf(a[0]), ib = ordenGrp.indexOf(b[0]);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a[0].localeCompare(b[0], "es");
   });
   return `
   ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low icoTxt">${icono("alerta")}<span>Stock en negativo (${al.neg.length})</span></h3>
     <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p>
-    <p class="hint">Las ventas siguen descontando sin bloquear Caja. Anota el conteo real o la compra en <b>Movimientos</b>.</p></section>` : ""}
-  ${sinReceta.size ? `<p class="msg w">Hoy se vendió sin receta (no descuenta nada): ${[...sinReceta].map(esc).join(", ")}.</p>` : ""}
-  <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar ingrediente o producto…" aria-label="Buscar en existencias">
-  <section class="card hayTbl"><h3>Ingredientes</h3><div class="tbl"><table><thead><tr><th>Ingrediente</th><th class="n">Hay</th><th class="n">Mínimo</th></tr></thead><tbody>
-    ${ingOrden.map(x => { const h = hay[x.id], neg = h != null && h < -1e-6, bajo = h != null && h > 0 && num(x.min) > 0 && h <= num(x.min); return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${neg || bajo ? " low" : ""}"${neg ? ` style="font-weight:800"` : ""}>${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))} ${esc(x.u)}` : ""}</td></tr>`; }).join("")}
-  </tbody></table></div><p class="note hayVacio"${hayIngs ? " hidden" : ""}>Sin coincidencias en ingredientes.</p></section>
-  <section class="card hayTbl"><h3>Alcanza para</h3>
-    ${alc.length ? `<div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Quedan</th></tr></thead><tbody>
-      ${alc.map(p => `<tr data-nm="${esc(norm(p.n))}"${oculto(p.n)}><td>${esc(p.n)}</td><td class="n${p.a <= 5 ? " low" : ""}"${p.a <= 0 ? ` style="font-weight:800"` : ""}>${p.a < 0 ? `−${Math.abs(p.a)}` : p.a}</td></tr>`).join("")}</tbody></table></div>
-      <p class="note hayVacio"${hayAlc ? " hidden" : ""}>Sin coincidencias en productos.</p>
-      <p class="hint">Sin sabores ni extras. Si dos productos usan el mismo ingrediente, al vender uno bajan los dos.</p>` : `<p class="note">Todavía no hay stock anotado. Haz un conteo real de los ingredientes y aquí aparece para cuántos alcanza cada producto.</p>`}
-  </section>`;
+    <p class="hint">Solo muestra Rellenos 60 g y Básicos. Las materias primas de Solo costo ya no dan falsas alertas.</p></section>` : ""}
+  <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar bebida, masa, quesillo, vaso…" aria-label="Buscar en básicos">
+  <section class="card hayTbl" style="display:grid;gap:10px">
+    <div><h3>Inventario básico</h3><p class="hint" style="margin:2px 0 0">Los rellenos de 60 g se cuentan en la pestaña <b>Rellenos 60 g</b>. Aquí quedan solo productos fáciles de contar.</p></div>
+    ${grupos.map(([gNom, items]) => {
+      const vis = items.some(x => !nq || norm(x.n).includes(nq));
+      return `<div class="basGrp"${vis ? "" : " hidden"}>
+        <h4>${esc(gNom)} (${items.length})</h4>
+        <div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Hay</th><th class="n">Mín.</th><th class="n"></th></tr></thead><tbody>
+        ${items.map(x => {
+          const h = hay[x.id], neg = h != null && h < -1e-6, bajo = h != null && h > 0 && num(x.min) > 0 && h <= num(x.min);
+          return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${neg || bajo ? " low" : ""}"${neg ? ` style="font-weight:800"` : ""}>${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))}` : ""}</td><td class="n"><button type="button" class="btn ghost basEditBtn" data-iv="basEdit" data-id="${esc(x.id)}">✏️</button></td></tr>`;
+        }).join("")}
+        </tbody></table></div>
+      </div>`;
+    }).join("")}
+  </section>
+  ${soloCosto.length ? `<section class="card"><details><summary><b>Ver ingredientes de Solo costo (${soloCosto.length})</b> · ocultos del conteo diario</summary>
+    <p class="hint" style="margin:8px 0">Carnes crudas, quesos sueltos, aliños, condimentos e inactivos. No generan alertas ni negativos, pero siguen calculando el costo real en <b>Reportes</b>.</p>
+    <p class="note">${soloCosto.map(x => esc(x.n)).join(" · ")}</p>
+  </details></section>` : ""}`;
 }
 function pendientesConfirmarHTML() {
   const pend = invPendientesConfirmar();
@@ -6085,6 +6293,7 @@ function invIngredientes() {
     ${inv.insumos.map((x, k) => `<div class="irow c4" data-nm="${esc(norm(x.n))}"${oculto(x.n)}>
       <label class="ancho">Nombre<input data-ii="n" data-k="${k}" value="${esc(x.n)}" placeholder="Ej. Carne de res"></label>
       <label>Unidad<select data-ii="u" data-k="${k}">${UNIDADES.map(u => `<option${u === x.u ? " selected" : ""}>${u}</option>`).join("")}</select></label>
+      <label>Tipo<select data-ii="modo" data-k="${k}">${[["relleno", "Relleno 60 g"], ["cocina", "Entrega de cocina"], ["basico", "Básico"], ["solo_costo", "Solo costo"]].map(([mv, ml]) => `<option value="${mv}"${modoInsumo(x) === mv ? " selected" : ""}>${ml}</option>`).join("")}</select></label>
       <label>Mínimo<span class="ucant"><input data-ii="min" data-k="${k}" inputmode="decimal" value="${esc(x.min ?? "")}"><span>${esc(x.u)}</span></span></label>
       <button class="x" data-iv="qins" data-k="${k}" aria-label="Quitar ingrediente">× Quitar</button>
       <div class="fields" style="grid-column:1/-1"><label>Viene en (opcional)<input data-ii="pres" data-k="${k}" value="${esc(x.pres || "")}" placeholder="Ej. bulto, caja"></label>
@@ -6145,6 +6354,119 @@ $("#main").addEventListener("click", e => {
   const b = e.target.closest("[data-iv]"); if (!b || tab !== "inventario" || !tabPermitida("inventario")) return;
   const a = b.dataset.iv, k = b.dataset.k;
   if (a === "vista") { invVista = k; invSel = ""; LS.set("pa.invVista", k); }
+  if (a === "relModo") { relModo = b.dataset.m === "sumar" ? "sumar" : "conteo"; relDraft = {}; }
+  if (a === "relQ") {
+    const id = b.dataset.id, q = Number(b.dataset.q);
+    if (q === 0) relDraft[id] = "0";
+    else {
+      const prev = relDraft[id] !== undefined && relDraft[id] !== "" ? Number(relDraft[id]) : (relModo === "conteo" ? Math.max(0, Number(existencias()[id]) || 0) : 0);
+      relDraft[id] = String(Math.max(0, Math.round(prev + q)));
+    }
+    pintar(); return;
+  }
+  if (a === "cocinaNuevo") {
+    const nom = (prompt("Nombre del producto de cocina (ej. Tortitas, Quesillo grande):") || "").trim();
+    if (!nom) return;
+    const minStr = prompt("Stock mínimo para aviso (opcional, ej. 3):", "3");
+    const minVal = minStr !== null && minStr.trim() !== "" ? Math.max(0, Math.round(num(minStr))) : "";
+    const nuevo = { id: "c-" + uid(), n: nom, u: "unidad", min: minVal, modo: "cocina", grp: "Entregas de cocina" };
+    inv.insumos.push(nuevo);
+    tocarInv();
+    pintar();
+    toast(`Agregado "${nom}" en Entregas de cocina.`);
+    return;
+  }
+  if (a === "relGuardar") {
+    const entradas = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)));
+    let nOk = 0;
+    const tBase = ahoraReal().getTime();
+    entradas.forEach(([insId, rawVal], idx) => {
+      const val = Math.round(Number(rawVal));
+      if (relModo === "conteo" ? val < 0 : val <= 0) return;
+      const m = {
+        id: uid() + uid(),
+        ins: insId,
+        tipo: relModo === "sumar" ? "entrada" : "conteo",
+        c: val,
+        t: tBase + idx,
+        nota: relModo === "sumar" ? "Lote entregado por cocina" : "Conteo cocina/rellenos",
+        quien: operadorActual(),
+        porConfirmar: false,
+        rev: 1,
+      };
+      movs[m.id] = m;
+      cola.push("mov:" + m.id);
+      nOk++;
+    });
+    if (!nOk) { toast("Escribe al menos una cantidad válida para guardar."); return; }
+    relDraft = {};
+    LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
+    pintar();
+    toast(`✓ ${nOk} actualizado${nOk === 1 ? "" : "s"} en vivo en Caja y Menú.`);
+    return;
+  }
+  if (a === "mermaAbrir") {
+    mermaAbierta = true;
+    const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
+    if (!mermaSabor && mermaTipo === "rota_total" && rells[0]) mermaSabor = rells[0].id;
+    pintar(); return;
+  }
+  if (a === "mermaCerrar") { mermaAbierta = false; pintar(); return; }
+  if (a === "mermaTipo") {
+    mermaTipo = b.dataset.m === "solo_masa" ? "solo_masa" : "rota_total";
+    const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
+    if (mermaTipo === "rota_total" && !mermaSabor && rells[0]) mermaSabor = rells[0].id;
+    pintar(); return;
+  }
+  if (a === "mermaGuardar") {
+    const sab = $("#merma-sabor") ? $("#merma-sabor").value : mermaSabor;
+    const qty = Math.max(0, Math.round(num($("#merma-cant") ? $("#merma-cant").value : mermaCant)));
+    const extra = ($("#merma-nota") ? $("#merma-nota").value : mermaNota).trim();
+    if (!(qty > 0)) { toast("Pon una cantidad válida mayor que 0."); return; }
+    if (mermaTipo === "rota_total" && !sab) { toast("Elige el sabor de la empanada rota."); return; }
+    const ingSab = sab ? insumoDe(sab) : null;
+    const tBase = ahoraReal().getTime();
+    const quien = operadorActual();
+    const notaExtra = extra ? ` · ${extra}` : "";
+    const pushMov = (obj) => {
+      const m = Object.assign({ id: uid() + uid(), tipo: "merma", quien, porConfirmar: false, rev: 1 }, obj);
+      movs[m.id] = m; cola.push("mov:" + m.id);
+    };
+    if (mermaTipo === "rota_total") {
+      pushMov({ ins: sab, c: qty, t: tBase, subtipo: "rota_total", mermaSabor: ingSab ? nombreCortoRelleno(ingSab.n) : "", nota: `Empanada rota (pérdida total)${notaExtra}` });
+      if (insumoDe("i-harina-maiz")) pushMov({ ins: "i-harina-maiz", c: 50 * qty, t: tBase + 1, subtipo: "masa_de_total", nota: `Masa de empanada rota (${qty})${notaExtra}` });
+      if (insumoDe("i-maicena")) pushMov({ ins: "i-maicena", c: 2.5 * qty, t: tBase + 2, subtipo: "masa_de_total", nota: `Maicena de empanada rota (${qty})${notaExtra}` });
+      toast(`Merma total guardada: −${qty} ${ingSab ? nombreCortoRelleno(ingSab.n) : "empanada"} y masa.`);
+    } else {
+      const refSab = ingSab ? ` · relleno ${nombreCortoRelleno(ingSab.n)} reutilizado` : " · relleno reutilizado";
+      if (insumoDe("i-harina-maiz")) {
+        pushMov({ ins: "i-harina-maiz", c: 50 * qty, t: tBase, subtipo: "solo_masa", mermaCant: qty, mermaSabor: ingSab ? nombreCortoRelleno(ingSab.n) : "", nota: `Empanada rota (solo masa${refSab})${notaExtra}` });
+      }
+      if (insumoDe("i-maicena")) {
+        pushMov({ ins: "i-maicena", c: 2.5 * qty, t: tBase + 1, subtipo: "masa_de_solo", nota: `Maicena rota (solo masa${refSab})${notaExtra}` });
+      }
+      toast(`Merma solo masa guardada (${qty}). Las bolsitas de relleno NO se descontaron.`);
+    }
+    mermaAbierta = false; mermaCant = "1"; mermaNota = "";
+    LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
+    pintar(); return;
+  }
+  if (a === "basEdit") {
+    const x = insumoDe(b.dataset.id); if (!x) return;
+    const h = existencias()[x.id];
+    const raw = prompt(`Conteo real de "${x.n}" (${x.u})\nActual: ${h == null ? "Sin anotar" : cant(h)}\nEscribe un número (o +cantidad para sumar, ej. +12):`, h == null ? "" : String(Math.max(0, h)));
+    if (raw === null || !raw.trim()) return;
+    const s = raw.trim();
+    const esSuma = s.startsWith("+");
+    const val = num(esSuma ? s.slice(1) : s);
+    if (esSuma ? !(val > 0) : val < 0) { toast("Pon una cantidad válida."); return; }
+    const m = { id: uid() + uid(), ins: x.id, tipo: esSuma ? "entrada" : "conteo", c: val, t: ahoraReal().getTime(), nota: esSuma ? "Entrada rápida (Básicos)" : "Conteo rápido (Básicos)", quien: operadorActual(), porConfirmar: false, rev: 1 };
+    movs[m.id] = m; cola.push("mov:" + m.id);
+    LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
+    pintar();
+    toast(`✓ ${x.n} actualizado en vivo (${esSuma ? "+" : "="} ${cant(val)} ${x.u}).`);
+    return;
+  }
   if (a === "pick") { abrirBuscadorIng(k); return; }
   if (a === "sel") { invSel = invSel === k ? "" : k; if (k.startsWith("prep:")) invVista = "recetas"; window.scrollTo(0, 0); }
   if (a === "cerrar") invSel = "";
@@ -6169,8 +6491,7 @@ $("#main").addEventListener("click", e => {
     const t = tasaHoy(), red2 = n => Math.round(n * 100) / 100;
     if (monto > 0 && mon === "Bs" && !t) { toast("Pon la tasa del día arriba para guardar el costo en Bs."); return; }
     const ah = ahoraCaracas();
-    const m = { id: uid() + uid(), ins: insId, tipo, c, t: ahoraReal().getTime(), nota, quien: cfg.equipo || "", rev: 1 };
-    if (soloInv) m.porConfirmar = true;
+    const m = { id: uid() + uid(), ins: insId, tipo, c, t: ahoraReal().getTime(), nota, quien: cfg.equipo || "", porConfirmar: false, rev: 1 };
     if (monto > 0) {
       m.mon = mon;
       m.pago = pago;
@@ -6178,10 +6499,8 @@ $("#main").addEventListener("click", e => {
       m.bs = mon === "Bs" ? red2(monto) : (t ? red2(monto * t) : 0);
       if (t) m.tasa = t;
     }
-    let avisoCierre = "";
-    if (soloInv) {
-      avisoCierre = " Enviado para confirmación del Encargado.";
-    } else if (enCierre) {
+    let avisoCierre = " Actualizado en vivo en Caja y Menú.";
+    if (enCierre) {
       const d = diaDe(ah.fecha);
       if (d.estado === "cerrado") {
         avisoCierre = " Día cerrado: se sumó el stock, sin anotar en Cierre.";
@@ -6257,7 +6576,7 @@ $("#main").addEventListener("click", e => {
   // Anular pide el motivo, queda escrito, y deja el formulario listo para anotarlo bien
   if (a === "anular") {
     const m = movs[k]; if (!m) return;
-    if (esSoloInventario() && !m.porConfirmar) { toast("Solo el Encargado puede anular movimientos ya confirmados."); return; }
+    if (false && esSoloInventario() && !m.porConfirmar) { toast("Solo el Encargado puede anular movimientos ya confirmados."); return; }
     const motivo = (prompt("¿Por qué lo anulas? Ej. puse 2000 y eran 200") || "").trim();
     if (!motivo) { toast("Para anular escribe el motivo."); return; }
     Object.assign(m, { anulado: true, motivo, anuladoPor: cfg.equipo || "", anuladoT: Date.now(), rev: (m.rev || 1) + 1 });
@@ -6283,6 +6602,23 @@ $("#main").addEventListener("click", e => {
 });
 $("#main").addEventListener("input", e => {
   const el = e.target; if (tab !== "inventario" || !tabPermitida("inventario")) return;
+  if (el.dataset.relInp) {
+    const id = el.dataset.relInp;
+    if (el.value.trim() === "") delete relDraft[id];
+    else relDraft[id] = el.value.trim();
+    const row = el.closest(".relRow");
+    if (row) row.classList.toggle("edit", el.value.trim() !== "");
+    const btn = document.querySelector('[data-iv="relGuardar"]');
+    if (btn) {
+      const nEd = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)) && (relModo === "conteo" ? Number(v) >= 0 : Number(v) > 0)).length;
+      btn.disabled = !nEd;
+      const barSpan = btn.closest(".relSaveBar")?.querySelector("span");
+      if (barSpan) barSpan.innerHTML = nEd ? `<b>${nEd}</b> cambio${nEd === 1 ? "" : "s"} listo${nEd === 1 ? "" : "s"} para guardar` : "Escribe las cantidades que tienes o sumas";
+    }
+    return;
+  }
+  if (el.id === "merma-cant") { mermaCant = el.value; return; }
+  if (el.id === "merma-nota") { mermaNota = el.value; return; }
   const k = +el.dataset.k;
   if (el.dataset.ii) { inv.insumos[k][el.dataset.ii] = el.value; if (el.dataset.ii === "n") { const row = el.closest(".irow"); if (row) row.dataset.nm = norm(el.value); } }
   else if (el.dataset.ipr) { inv.preps[k][el.dataset.ipr] = el.value; if (el.dataset.ipr === "n") { const row = el.closest(".irow"); if (row) row.dataset.nm = norm(el.value); } }
@@ -6291,6 +6627,7 @@ $("#main").addEventListener("input", e => {
   tocarInv();
 });
 $("#main").addEventListener("change", e => {
+  if (tab === "inventario" && e.target.id === "merma-sabor") { mermaSabor = e.target.value; return; }
   if (tab === "inventario" && e.target.id === "mv-tipo") {
     const box = $("#mvPagoBox");
     if (box) box.style.display = e.target.value === "entrada" ? "grid" : "none";
@@ -6460,7 +6797,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v168";
+const APP_VERSION = "v169";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -6722,7 +7059,7 @@ function pAjustes() {
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
   </section>` : "";
   const bloqueUsuarios = admin ? `<section class="card"><h3 class="icoTxt">${icono("personal")}<span>Usuarios y permisos</span></h3>
-    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Inventario y Compras</b> (inventario, recetas, movimientos por confirmar y lo más vendido en cantidades), <b>Encargado</b> (+ cierre, confirmar inventario y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
+    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Cocina</b> (Rellenos 60 g, entregas como quesillo/tortitas, básicos, mermas y Pedidos — actualiza Caja y Menú en vivo), <b>Encargado</b> (+ cierre, reportes y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
     ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles y la gestión de usuarios.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
     <div class="usrLista">${(usrLista || []).map(u => {
@@ -6733,7 +7070,7 @@ function pAjustes() {
       return `<article class="usrFila">
       <header><div><b>${esc(u.nombre || u.email)}</b>${u.es_yo ? ` <span class="pill g">Tú</span>` : ""}${!u.activo ? ` <span class="pill r">Desactivado</span>` : ""}<br><span class="meta">${esc(u.email)} · ${est}</span></div>
       <select data-usr-rol="1" data-email="${esc(u.email)}"${u.es_yo ? " disabled" : ""}>
-        ${[["caja", "Facturar / Caja"], ["inventario", "Inventario y Compras"], ["encargado", "Encargado"], ["admin", "Administración"]].map(([k, l]) => `<option value="${k}"${u.rol === k ? " selected" : ""}>${l}</option>`).join("")}
+        ${[["caja", "Facturar / Caja"], ["cocina", "Cocina"], ["encargado", "Encargado"], ["admin", "Administración"]].map(([k, l]) => `<option value="${k}"${normRol(u.rol) === k ? " selected" : ""}>${l}</option>`).join("")}
       </select></header>
       ${u.es_yo ? "" : `<div class="acts">
         <button class="btn ghost" data-a="usrToggle" data-email="${esc(u.email)}" data-activo="${u.activo ? "1" : "0"}">${u.activo ? "Desactivar acceso" : "Activar acceso"}</button>
@@ -6744,7 +7081,7 @@ function pAjustes() {
       <div class="fields" style="margin-top:10px">
         <label class="ancho">Correo<input id="usr-email" type="email" autocomplete="off" placeholder="ej. encargado@palantojo.com"></label>
         <label>Nombre<input id="usr-nombre" autocomplete="off" placeholder="Ej. Manuel"></label>
-        <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="inventario">Inventario y Compras</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
+        <label>Permiso<select id="usr-rol"><option value="caja">Facturar / Caja</option><option value="cocina">Cocina</option><option value="encargado">Encargado</option><option value="admin">Administración</option></select></label>
         ${ES_LOCAL ? `<label class="ancho">Contraseña inicial (para usuario nuevo o restablecer)<input id="usr-clave" type="text" autocomplete="off" minlength="6" placeholder="Mínimo 6 caracteres (opcional si ya tiene)"></label>` : ""}
       </div>
       <div class="acts" style="margin-top:8px"><button class="btn brand" data-a="usrGuardar">Guardar usuario</button><button class="btn ghost" data-a="usrRecargar">Actualizar lista</button></div>

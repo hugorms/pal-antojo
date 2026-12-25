@@ -757,7 +757,7 @@ async function manejarRest(req, res, url) {
                  order by ${orderCol} ${orderDir}
                  limit $${params.length - 1} offset $${params.length}`;
       const r = await c.query(q, params);
-      if (rol === "inventario") {
+      if (rol === "cocina" || rol === "inventario") {
         return r.rows.map((row) => (
           row.id === "inv" || String(row.id || "").startsWith("mov:")
             ? row
@@ -975,6 +975,7 @@ async function revisarAlertasInventarioPush() {
     const ahora = Date.now();
     const neg = [];
     for (const x of stock.inv.insumos) {
+      if (x.modo === "solo_costo") continue;
       const q = stock.hay[x.id];
       if (q == null) continue;
       if (q >= -1e-6) {
@@ -1033,15 +1034,38 @@ function alcanzaStock(stock, n, d) {
   return Math.min(...c.map(([id, q]) => Math.floor((stock.hay[id] || 0) / q + 1e-9)));
 }
 
+function stockControladoItem(stock, cat, it) {
+  if (!stock || !stock.hay || !stock.inv || !stock.consumoDe || !cat || !it) return null;
+  const insMap = new Map((stock.inv.insumos || []).map(x => [x.id, x]));
+  const n = nombreVentaMenu(cat, it);
+  const cons = stock.consumoDe(n, "");
+  const entries = Object.entries(cons).filter(([id, q]) => {
+    const ins = insMap.get(id);
+    if (!ins) return false;
+    const modo = ins.modo || (String(ins.id || "").startsWith("r-") ? "relleno" : "basico");
+    return (modo === "relleno" || modo === "cocina") && q > 0 && stock.hay[id] != null;
+  });
+  if (!entries.length) return null;
+  return Math.max(0, Math.min(...entries.map(([id, q]) => Math.floor((stock.hay[id] || 0) / q + 1e-9))));
+}
+
 async function filtrarMenuPublicoPorStock(cats) {
   if (!Array.isArray(cats)) return cats;
+  const stock = await obtenerStockActual().catch(() => null);
   return cats.map(c => {
     if (!c || typeof c !== "object" || !Array.isArray(c.items)) return c;
-    const items = c.items.filter(it => it && typeof it === "object" && !it.agotado);
+    const items = c.items.map(it => {
+      if (!it || typeof it !== "object") return it;
+      if (it.agotado) return { ...it, agotado: true, stockMax: 0 };
+      const disp = stockControladoItem(stock, c, it);
+      if (disp === 0) return { ...it, agotado: true, agotadoStock: true, stockMax: 0 };
+      if (disp !== null && disp > 0) return { ...it, agotado: false, stockMax: disp };
+      return it;
+    });
     return {
       ...c,
       items,
-      oculta: Boolean(c.oculta || items.length === 0),
+      oculta: Boolean(c.oculta),
     };
   });
 }
@@ -1109,9 +1133,9 @@ async function manejarStorage(req, res, url) {
 
   if (req.method === "GET" && sub.startsWith("authenticated/facturas/")) {
     const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
-    if (!["admin", "encargado", "inventario"].includes(rol)) return sendJson(res, 403, { message: "Solo Inventario, Encargado o Administración puede ver facturas." });
+    if (!["admin", "encargado", "cocina", "inventario"].includes(rol)) return sendJson(res, 403, { message: "Solo Cocina, Encargado o Administración puede ver facturas." });
     const ruta = decodeURIComponent(sub.slice("authenticated/facturas/".length));
-    if (rol === "inventario" && ruta.replace(/\\/g, "/").startsWith("cierre/")) {
+    if ((rol === "cocina" || rol === "inventario") && ruta.replace(/\\/g, "/").startsWith("cierre/")) {
       return sendJson(res, 403, { message: "No tienes permiso para ver fotos de cierre." });
     }
     const file = safeJoin(path.join(DATA_DIR, "facturas"), ruta);
@@ -1183,9 +1207,9 @@ async function manejarStorage(req, res, url) {
 
   if ((req.method === "POST" || req.method === "PUT") && sub.startsWith("facturas/")) {
     const rol = await conSesionPg(user, async (c) => (await c.query("select public.mi_rol() as rol")).rows[0]?.rol);
-    if (!["admin", "encargado", "inventario"].includes(rol)) return sendJson(res, 403, { message: "Solo Inventario, Encargado o Administración puede subir facturas." });
+    if (!["admin", "encargado", "cocina", "inventario"].includes(rol)) return sendJson(res, 403, { message: "Solo Cocina, Encargado o Administración puede subir facturas." });
     const ruta = decodeURIComponent(sub.slice("facturas/".length));
-    if (rol === "inventario" && ruta.replace(/\\/g, "/").startsWith("cierre/")) {
+    if ((rol === "cocina" || rol === "inventario") && ruta.replace(/\\/g, "/").startsWith("cierre/")) {
       return sendJson(res, 403, { message: "No tienes permiso para subir fotos de cierre." });
     }
     const file = safeJoin(path.join(DATA_DIR, "facturas"), ruta);

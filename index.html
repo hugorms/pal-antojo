@@ -117,6 +117,15 @@ label.check { display: inline-flex; gap: 6px; align-items: center; font-weight: 
 .rows { display: grid; gap: 8px; margin-top: 12px; }
 .row { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; transition: box-shadow .15s; }
 .row.open { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
+.row.agot { background: #FAF3F3; border-color: #EBBABA; opacity: .78; }
+@media (prefers-color-scheme: dark) { .row.agot { background: #2B1D1C; border-color: #5C302D; } }
+.row.agot .rn b { text-decoration: line-through; color: var(--muted); }
+.row.agot .price { color: #B3261E; font-family: var(--body); font-size: .88rem; font-weight: 800; background: #FBEAEA; border: 1px solid #EBBABA; padding: 4px 10px; border-radius: 999px; }
+@media (prefers-color-scheme: dark) { .row.agot .price { color: #F08A82; background: #3A1E1C; border-color: #5C302D; } }
+.stockWarn { display: block; color: #B45309 !important; font-weight: 800 !important; font-size: .8rem !important; margin-top: 2px; }
+@media (prefers-color-scheme: dark) { .stockWarn { color: #FCD34D !important; } }
+#menuToast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; background: #1A1A1A; color: #FBF8EF; border: 1px solid #F2B705; padding: 10px 16px; border-radius: 999px; font-weight: 800; font-size: .9rem; box-shadow: 0 10px 26px rgba(0,0,0,.35); max-width: calc(100vw - 32px); text-align: center; }
+#menuToast[hidden] { display: none !important; }
 .rh {
   width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px;
   border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; border-radius: 14px;
@@ -805,14 +814,37 @@ function nombreCarrito(g, it) {
   if (g.prefijo === "Hamburguesa") return `Hamburguesa ${it.name}`;
   return it.name;
 }
+let menuToastT = null;
+function avisarStockMenu(msg) {
+  let el = $("#menuToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "menuToast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(menuToastT);
+  menuToastT = setTimeout(() => { el.hidden = true; }, 2600);
+}
 function cambiar(g, f, d) {
   const sel = selFila[f.key];
   const { key, parts } = claveCarrito(f, sel);
   const found = cart.find(l => l.key === key);
   if (d > 0) {
+    const maxS = typeof f.it.stockMax === "number" ? f.it.stockMax : null;
+    if (f.it.agotado || (maxS !== null && maxS <= 0)) {
+      avisarStockMenu(`${f.label} está agotado hoy.`);
+      return;
+    }
+    if (maxS !== null && qtyFila(f) >= maxS) {
+      avisarStockMenu(`Solo quedan ${maxS} disponibles de ${f.label}.`);
+      return;
+    }
     if (!pedidoId) pedidoId = crearPedidoId();
-    if (found) found.qty++;
-    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it, f.fi != null && f.it.flavors ? f.it.flavors[f.fi] : ""), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), unitBs: itemBsFijo(f.it, sel), itRef: f.it, selSnap: { size: sel.size, extras: [...(sel.extras || [])] }, qty: 1, turno: siempre(g) ? null : turno });
+    if (found) { found.qty++; if (maxS !== null) found.stockMax = maxS; }
+    else cart.push({ key, id: f.it.id, fi: f.fi, cat: g.cat, icono: g.icono, foto: fotoDe(g, f.it, f.fi != null && f.it.flavors ? f.it.flavors[f.fi] : ""), name: nombreCarrito(g, f.it), detail: parts.join(" · "), unit: itemPrice(f.it, sel), unitBs: itemBsFijo(f.it, sel), itRef: f.it, selSnap: { size: sel.size, extras: [...(sel.extras || [])] }, qty: 1, stockMax: maxS, turno: siempre(g) ? null : turno });
   } else if (found) {
     found.qty--;
     if (found.qty <= 0) cart.splice(cart.indexOf(found), 1);
@@ -865,15 +897,19 @@ function renderMenu() {
       const sel = selFila[f.key] || (selFila[f.key] = { size: 0, extras: [] });
       if (Array.isArray(f.it.sizes) && f.it.sizes.length && sel.size >= f.it.sizes.length) sel.size = 0;
       const agotado = !!f.it.agotado;
+      const maxS = typeof f.it.stockMax === "number" ? f.it.stockMax : null;
       const abre = abierta === f.key && !off && !agotado;
       const n = qtyFila(f);
-      const precio = agotado ? `<span class="price">Agotado</span>` : f.sub ? "" : esFijoBs(f.it)
+      const precio = agotado ? `<span class="price">Agotado hoy</span>` : f.sub ? "" : esFijoBs(f.it)
         ? `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fbs(minBs(f.it))} <small style="opacity:.75;font-weight:600">(${fmt(minPrice(f.it))})</small></span>`
         : `<span class="price">${f.it.sizes && f.it.sizes.length ? "desde " : ""}${fmt(minPrice(f.it))}</span>`;
-      html += `<div class="row${abre ? " open" : ""}">
+      const ultAviso = !agotado && maxS !== null && maxS > 0 && maxS <= 5
+        ? `<span class="stockWarn">Últimas ${maxS} disponibles</span>`
+        : "";
+      html += `<div class="row${abre ? " open" : ""}${agotado ? " agot" : ""}">
         <button type="button" class="rh" data-k="${esc(f.key)}" data-f="r${esc(f.key)}" aria-expanded="${abre}" ${off || agotado ? "disabled" : ""}>
           ${g.fotoPorProducto ? foto(fotoDe(g, f.it, f.label), g.icono, "rt") : ""}
-          <span class="rn"><b>${esc(f.label)}</b>${f.desc ? `<span>${esc(f.desc)}</span>` : ""}</span>
+          <span class="rn"><b>${esc(f.label)}</b>${f.desc ? `<span>${esc(f.desc)}</span>` : ""}${ultAviso}</span>
           <span class="re">${precio}${off || agotado ? "" : (n ? `<span class="cnt" aria-label="${n} en tu pedido">${n}</span>` : `<span class="plus" aria-hidden="true">+</span>`)}</span>
         </button>`;
       if (abre) {
@@ -886,11 +922,12 @@ function renderMenu() {
           opts += `<label class="check"><input type="checkbox" data-extra="${esc(f.key)}" data-i="${i}" ${sel.extras[i] ? "checked" : ""}> ${esc(e.label)}${extraTxt}</label>`;
         });
         const q = qtyKey(claveCarrito(f, sel).key), unit = itemPrice(f.it, sel), uBs = itemBsFijo(f.it, sel);
+        const sinMas = maxS !== null && qtyFila(f) >= maxS;
         const ttTxt = uBs > 0 ? (q ? `${q} × ${fbs(uBs)} = ${fbs(q * uBs)} (${fmt(q * unit)})` : `${fbs(uBs)} c/u (${fmt(unit)})`) : (q ? `${q} × ${fmt(unit)} = ${fmt(q * unit)}` : fmt(unit) + " c/u");
         html += `<div class="rb${recien ? " nueva" : ""}">
           ${opts ? `<div class="opts">${opts}</div>` : ""}
           <div class="step"><span class="tt">${ttTxt}</span>
-            <span class="stepper"><button type="button" data-menos="${esc(f.key)}" data-f="m${esc(f.key)}" aria-label="Quitar uno" ${q ? "" : "disabled"}>−</button><span aria-live="polite">${q}</span><button type="button" data-mas="${esc(f.key)}" data-f="p${esc(f.key)}" aria-label="Agregar uno">+</button></span>
+            <span class="stepper"><button type="button" data-menos="${esc(f.key)}" data-f="m${esc(f.key)}" aria-label="Quitar uno" ${q ? "" : "disabled"}>−</button><span aria-live="polite">${q}</span><button type="button" data-mas="${esc(f.key)}" data-f="p${esc(f.key)}" aria-label="Agregar uno" ${sinMas ? "disabled" : ""}>+</button></span>
           </div>
         </div>`;
       }
@@ -979,7 +1016,7 @@ function renderCart(bump) {
     <div class="line">
       ${thHtml}
       <span class="nm">${esc(l.name)} · ${l.unitBs > 0 ? `${fbs(l.unitBs * l.qty)} (${fmt(l.unit * l.qty)})` : fmt(l.unit * l.qty)}</span>
-      <span class="qty"><button type="button" aria-label="Quitar uno" data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button type="button" aria-label="Agregar uno" data-i="${i}" data-d="1">+</button></span>
+      <span class="qty"><button type="button" aria-label="Quitar uno" data-i="${i}" data-d="-1">−</button><span>${l.qty}</span><button type="button" aria-label="Agregar uno" data-i="${i}" data-d="1"${typeof l.stockMax === "number" && l.qty >= l.stockMax ? " disabled" : ""}>+</button></span>
       ${l.detail ? `<span class="sub">${esc(l.detail)}</span>` : ""}
       ${l.turno && !puedePedir(l.turno) ? `<span class="sub off">Ya no está disponible: se pide ${HORARIO[l.turno]}</span>` : (l.turno === "noche" && enEsperaNoche() ? `<span class="sub">En espera: sale desde las 3:00 pm</span>` : "")}
     </div>`;
@@ -987,7 +1024,12 @@ function renderCart(bump) {
   const qf = $("#quitarFuera");
   if (qf) qf.addEventListener("click", () => { for (let i = cart.length - 1; i >= 0; i--) if (cart[i].turno && !puedePedir(cart[i].turno)) cart.splice(i, 1); renderCart(); });
   $("#lines").querySelectorAll(".qty button").forEach(b => b.addEventListener("click", () => {
-    const l = cart[+b.dataset.i]; l.qty += +b.dataset.d;
+    const l = cart[+b.dataset.i], delta = +b.dataset.d;
+    if (delta > 0 && typeof l.stockMax === "number" && l.qty >= l.stockMax) {
+      avisarStockMenu(`Solo quedan ${l.stockMax} disponibles.`);
+      return;
+    }
+    l.qty += delta;
     if (l.qty <= 0) cart.splice(+b.dataset.i, 1);
     renderCart();
   }));
