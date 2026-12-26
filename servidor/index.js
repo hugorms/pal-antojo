@@ -2494,6 +2494,7 @@ async function arrancar() {
   migrarCocaPeq150V150();
   migrarQuesillo16UsdV151();
   migrarFotosJugosV157();
+  migrarQuesillo13UsdV172();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3091,4 +3092,73 @@ function migrarFotosJugosV157(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157 };
+function migrarQuesillo13UsdV172(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v172_quesillo_13usd_tv.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const pos = cats.find(c => c && c.id === "postres");
+        if (pos) {
+          let cambio = false;
+          if (pos.oculta) { delete pos.oculta; cambio = true; }
+          if (Array.isArray(pos.items)) {
+            const que = pos.items.find(x => x && x.id === "quesillo");
+            if (que && (que.price !== 1.3 || que.priceBs !== undefined)) {
+              que.price = 1.3;
+              delete que.priceBs;
+              cambio = true;
+            }
+          }
+          if (cambio) {
+            fs.writeFileSync(menuFile, JSON.stringify(cats));
+            stockCache.ts = 0;
+            console.log("Menú live (menu.json) actualizado: Quesillo a $1,30 v172.");
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarQuesillo13UsdV172 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        let cambio = false;
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach(p => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const q = p.laminas.find(l => l && (l.id === "base-quesillo" || String(l.url || "").endsWith("4c_Quesillo.png")));
+            if (q && (q.titulo !== "Quesillo casero ($1,30)" || q.activa !== true)) {
+              q.titulo = "Quesillo casero ($1,30)";
+              q.activa = true;
+              cambio = true;
+            }
+          });
+        }
+        if (cambio) {
+          cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+          cfg.actualizado = Date.now();
+          fs.writeFileSync(panFile, JSON.stringify(cfg));
+          console.log("Pantallas TV (pantalla.json) actualizadas: Quesillo casero ($1,30) activo en todas las pantallas v172.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarQuesillo13UsdV172 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172 };

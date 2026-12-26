@@ -102,6 +102,6 @@ const MENU_BASE = [
   {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
  ]},
  {"id":"postres","cat":"Postres","icono":"🍮","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"], "items": [
-  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":1.6}
+  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":1.3}
  ]}
 ];
