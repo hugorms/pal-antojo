@@ -891,7 +891,20 @@ async function manejarRest(req, res, url) {
 
     // Al guardar un usuario nuevo desde Ajustes en modo propio, crear su acceso inicial si se pasó p_clave (o clave temporal)
     let correoRevocar = "";
+    const prevPorCobrar = new Map();
+    const candidatosPorCobrar = (fnName === "guardar_registros" && Array.isArray(body.filas))
+      ? body.filas.filter(f => {
+          const fid = String(f && f.id || "");
+          const d = f && f.datos;
+          return fid && !fid.includes(":") && fid !== "inv" && fid !== "personal" && d && typeof d === "object" && d.estado === "por_cobrar" && !d.devuelto;
+        })
+      : [];
     let resultado = await conSesionPg(user, async (c) => {
+      if (candidatosPorCobrar.length) {
+        const ids = candidatosPorCobrar.map(f => String(f.id));
+        const { rows: prevRows } = await c.query("select id, datos from public.registros where id = any($1::text[])", [ids]);
+        prevRows.forEach(r => prevPorCobrar.set(String(r.id), r.datos));
+      }
       if (fnName === "dlv_guardar_repartidor" && body.p && typeof body.p === "object" && body.p.email) {
         const claveDlv = String(body.p.clave || "").trim();
         const correoDlv = String(body.p.email || "").trim().toLowerCase();
@@ -995,6 +1008,11 @@ async function manejarRest(req, res, url) {
         }
       }
       if (idsPmAuto.length) moduloBancoAuto.cruzarRegistrosGuardados(idsPmAuto).catch(() => {});
+      if (candidatosPorCobrar.length) {
+        const rechazados = new Set((resultado && Array.isArray(resultado.rechazados) ? resultado.rechazados : []).map(x => String(x && x.id || "")));
+        const eventosPc = detectarEventosPorCobrar(candidatosPorCobrar, prevPorCobrar, rechazados);
+        if (eventosPc.length) notificarCuentasPorCobrarPush(eventosPc, user.email).catch(() => {});
+      }
     }
     if (DELIVERY_PUSH_RPCS.has(fnName)) {
       drenarColaPush(pool).catch(() => {});
@@ -1099,6 +1117,68 @@ async function obtenerStockActual() {
 
 const invPushSent = new Map();
 let invPushUltGlobal = 0;
+
+function totalItemsOrden(o) {
+  return (o && Array.isArray(o.items) ? o.items : []).reduce((s, i) => s + (numVal(i && i.q) || 0), 0);
+}
+function totalUsdOrden(o) {
+  return Math.round((o && Array.isArray(o.items) ? o.items : []).reduce((s, i) => s + (numVal(i && i.q) || 0) * (numVal(i && i.p) || 0), 0) * 100) / 100;
+}
+function detectarEventosPorCobrar(candidatos, prevMap, rechazadosSet) {
+  const eventos = [];
+  for (const f of (candidatos || [])) {
+    const fid = String(f && f.id || "");
+    const d = f && f.datos;
+    if (!fid || !d || (rechazadosSet && rechazadosSet.has(fid))) continue;
+    const prev = prevMap ? prevMap.get(fid) : null;
+    if (!prev || prev.estado !== "por_cobrar" || prev.devuelto) {
+      eventos.push({ tipo: "nueva", id: fid, datos: d });
+    } else if (totalItemsOrden(d) > totalItemsOrden(prev) || totalUsdOrden(d) > totalUsdOrden(prev) + 0.005) {
+      eventos.push({ tipo: "actualizada", id: fid, datos: d });
+    }
+  }
+  return eventos;
+}
+async function notificarCuentasPorCobrarPush(eventos, emailEmisor) {
+  try {
+    const privada = (process.env.VAPID_PRIVADA || "").trim();
+    const publica = (process.env.VAPID_PUBLICA || VAPID_PUBLICA_DEFECTO).trim();
+    const contacto = (process.env.VAPID_CONTACTO || "mailto:avisos@piramide.com.ve").trim();
+    if (!privada || !Array.isArray(eventos) || !eventos.length) return;
+    const { rows } = await pool.query(
+      `select s.endpoint, s.sub
+       from public.wa_push_subs s
+       where lower(s.email) <> lower($1)
+         and exists (select 1 from public.personal p where lower(p.email) = lower(s.email) and p.activo and p.rol = 'caja')`,
+      [String(emailEmisor || "")]
+    );
+    if (!rows.length) return;
+    const fmtUsd = n => `${(Math.round((Number(n) || 0) * 100) / 100).toFixed(2).replace(".", ",")} $`;
+    for (const ev of eventos.slice(0, 5)) {
+      const d = ev.datos || {};
+      const cli = String(d.cliente || ev.id).trim();
+      const quien = String(d.atendio || d.por || "Equipo").trim();
+      const tot = totalUsdOrden(d);
+      const resumen = (Array.isArray(d.items) ? d.items : []).slice(0, 3).map(i => `${numVal(i.q)}× ${i.n}`).join(", ");
+      const extra = Array.isArray(d.items) && d.items.length > 3 ? ` +${d.items.length - 3}` : "";
+      const payload = JSON.stringify({
+        titulo: ev.tipo === "actualizada" ? `Cuenta actualizada en Caja · ${cli}` : `Cuenta nueva en Caja · ${cli}`,
+        cuerpo: `${quien} ${ev.tipo === "actualizada" ? "agregó a" : "pasó"} ${cli} (${fmtUsd(tot)})${resumen ? `: ${resumen}${extra}` : ""}`,
+        tag: `pa-por-cobrar-${ev.id}`,
+        url: "./?modulo=vender",
+      });
+      for (const row of rows) {
+        const sub = typeof row.sub === "string" ? JSON.parse(row.sub) : row.sub;
+        try {
+          const res = await enviarPush(sub, payload, { publica, privada, contacto });
+          if (res.status === 404 || res.status === 410) {
+            await pool.query("delete from public.wa_push_subs where endpoint = $1", [row.endpoint]).catch(() => {});
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
 
 async function revisarAlertasInventarioPush() {
   try {

@@ -775,19 +775,33 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .pcBusqClear[hidden] { display: none !important; }
 .pcGrid { display: grid; gap: 10px; grid-template-columns: 1fr; }
 @media (min-width: 720px) { .pcGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.pcCard { display: grid; gap: 7px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
+.pcCard { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; transition: border-color .2s, box-shadow .2s; }
+.pcCard.nueva { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(242,183,5,.24); animation: pcPulso 1.8s ease-out 2; }
+@keyframes pcPulso { 0% { box-shadow: 0 0 0 0 rgba(242,183,5,.48); } 100% { box-shadow: 0 0 0 8px rgba(242,183,5,0); } }
 .pcCardTop { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .pcCardTitleRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pcCardTop b { font: 700 1.02rem/1.2 var(--display); overflow-wrap: anywhere; }
 .pcCardTot { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pcCardTot b { display: block; font: 700 1.08rem/1.1 var(--display); color: var(--fg); }
+.pcCardTot b { display: block; font: 700 1.12rem/1.1 var(--display); color: var(--fg); }
 .pcCardTot small { display: block; font-size: .78rem; color: var(--muted); }
-.pcItems { font-size: .86rem; color: var(--fg); line-height: 1.35; display: grid; gap: 2px; }
-.pcNota { padding: 6px 9px; border-radius: 8px; background: var(--surface); border-left: 3px solid var(--brand); font-size: .84rem; overflow-wrap: anywhere; }
+.pcItems { font-size: .86rem; color: var(--fg); line-height: 1.35; display: grid; gap: 3px; max-height: 150px; overflow-y: auto; padding-right: 2px; }
+.pcItemRow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pcItemRow .pcItemP { white-space: nowrap; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.pcNota { display: flex; align-items: flex-start; gap: 6px; padding: 6px 9px; border-radius: 8px; background: var(--surface); border-left: 3px solid var(--brand); font-size: .84rem; overflow-wrap: anywhere; }
+.pcNota .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--brand); }
 .pcActs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
 .pcActs .btn.brand { flex: 1 1 140px; min-height: 40px; font-weight: 800; }
 .pcActs .btn.ghost { min-height: 40px; padding: 6px 11px; }
-.pcActs .btn.link { min-height: 40px; padding: 6px 10px; font-size: 1.1rem; }
+.pcDelBtn { flex: none !important; width: 40px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; color: var(--bad) !important; }
+.pcDelBtn .ico { width: 17px; height: 17px; }
+.pcHeadActs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.pcHeadActs .btn.ghost { padding: 5px 10px; font-size: .82rem; min-height: 34px; }
+.pcSoloPasoBar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--brand); background: var(--warnbg, rgba(242,183,5,.14)); font-size: .88rem; margin-bottom: 10px; }
+.pcSoloPasoBar .ico { width: 18px; height: 18px; flex: none; color: var(--brand); }
+.pcExistentes { display: grid; gap: 6px; }
+.pcExistentes .meta { font-weight: 700; }
+.pcExistChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pcExistChips .btn { padding: 6px 10px; font-size: .82rem; min-height: 34px; border-radius: 999px; }
 .pcEmpty { display: grid; justify-items: center; gap: 8px; padding: 16px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--bg); text-align: center; }
 .pcEmpty p { margin: 0; font-size: .88rem; color: var(--muted); }
 .pcDupBox { display: grid; gap: 7px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--brand); background: var(--warnbg, rgba(242,183,5,.14)); font-size: .84rem; }
@@ -848,6 +862,11 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
     <span id="avisoInvTxt" class="icoTxt"></span>
     <button type="button" class="btn brand" id="btnIrInvAviso">Ver Inventario</button>
     <button type="button" class="x" id="btnCerrarAvisoInv" aria-label="Ocultar aviso">×</button>
+  </div>
+  <div id="avisoPorCobrar" class="avisoApp" hidden>
+    <span id="avisoPcTxt" class="icoTxt"></span>
+    <button type="button" class="btn brand" id="btnIrPcAviso">Ir a cobrar</button>
+    <button type="button" class="x" id="btnCerrarAvisoPc" aria-label="Ocultar aviso">×</button>
   </div>
   <div id="avisoIos" class="avisoApp" hidden>
     <span class="icoTxt"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect class="a" x="7" y="4" width="10" height="16" rx="2"/><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M10.5 17.5h3"/></svg><span>Instala <b>Pa'l Antojo</b> en tu iPhone (pantalla completa y sin barra del navegador).</span></span>
@@ -1120,6 +1139,7 @@ const esAdmin = () => rolActual() === "admin";
 const esEncargadoOAdmin = () => rolActual() === "encargado" || rolActual() === "admin";
 const esRolCocina = () => rolActual() === "cocina";
 const esSoloInventario = () => esRolCocina();
+const puedeFacturar = () => rolActual() === "caja";
 function operadorActual() {
   const eq = String((cfg && cfg.equipo) || "").trim();
   if (eq) return eq;
@@ -1187,6 +1207,9 @@ async function cargarRol(forzar) {
       LS.set("pa.dias", {}); LS.set("pa.movs", {}); LS.set("pa.inv", inv);
       try { localStorage.removeItem("pa.perTrn"); localStorage.removeItem("pa.fac"); localStorage.removeItem("pa.dlv"); localStorage.removeItem("pa.tv.borrador"); } catch (_) {}
       dlv.datos = null;
+      if (typeof Notification !== "undefined" && Notification.permission === "granted" && typeof suscribirPushCaja === "function") {
+        setTimeout(() => suscribirPushCaja(true), 800);
+      }
     }
     if (typeof tvState !== "undefined") tvState.puedeEditar = esAdmin();
     if (cambio) {
@@ -1329,6 +1352,7 @@ function pintarTabs() {
   document.title = `${titulo} · Pa'l Antojo`;
   if (typeof pintarAvisoVersion === "function") pintarAvisoVersion();
   if (typeof pintarAvisoInv === "function") pintarAvisoInv(true);
+  if (typeof pintarAvisoPorCobrar === "function") pintarAvisoPorCobrar();
   if (typeof pintarAvisoIos === "function") pintarAvisoIos();
 }
 function pintar() {
@@ -1627,7 +1651,7 @@ function traerMenu(forzar) {
 traerMenu(); setInterval(traerMenu, 10 * 60 * 1000);
 
 const esCuentaPorCobrar = p => Boolean(p && !p.devuelto && p.estado === "por_cobrar");
-const cuentasPorCobrarLista = () => Object.values(pedidos).filter(esCuentaPorCobrar).sort((a, b) => (a.creado || 0) - (b.creado || 0));
+const cuentasPorCobrarLista = () => Object.values(pedidos).filter(esCuentaPorCobrar).sort((a, b) => (b.actualizado || b.creado || 0) - (a.actualizado || a.creado || 0));
 function ventaVacia(extra = {}) {
   return {
     items: [], pagos: [], paso: "agregar", cat: null, elegir: null,
@@ -1818,6 +1842,91 @@ function erroresCobro() {
 
 let ventaQ = "";
 let cuentaQ = "";
+let pcPlegado = false;
+let avisoPcOculto = "";
+const cuentasRecien = new Map();
+function firmaCuentasPorCobrar(lista) {
+  return lista.map(p => `${p.id}:${p.rev || 1}`).join("|");
+}
+function pintarAvisoPorCobrar() {
+  const bar = $("#avisoPorCobrar"), txt = $("#avisoPcTxt");
+  if (!bar || !txt) return;
+  if (!puedeFacturar()) { bar.hidden = true; return; }
+  const lista = cuentasPorCobrarLista();
+  const firma = firmaCuentasPorCobrar(lista);
+  const mostrar = lista.length > 0 && tab !== "vender" && firma !== avisoPcOculto;
+  bar.hidden = !mostrar;
+  if (mostrar) {
+    const ult = lista[0];
+    const lbl = lista.length === 1 ? "1 cuenta por cobrar en Caja" : `${lista.length} cuentas por cobrar en Caja`;
+    txt.innerHTML = `${icono("campana")}<span><b>${esc(lbl)}</b> · Última: ${esc(ult.cliente || "Cliente")} (${esc(fmt(totalDe(ult)))})</span>`;
+  }
+}
+function avisarTimbreCaja() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const c = new Ctx();
+    const tocar = (freq, delay, dur) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = freq;
+      o.connect(g); g.connect(c.destination);
+      const t0 = c.currentTime + delay;
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      o.start(t0); o.stop(t0 + dur + 0.02);
+    };
+    tocar(880, 0, 0.24);
+    tocar(1174.66, 0.16, 0.34);
+  } catch (_) {}
+}
+function avisarCuentaCaja(nuevas, actualizadas) {
+  const ahora = Date.now();
+  (nuevas || []).forEach(p => { if (p && p.id) cuentasRecien.set(p.id, { tipo: "nueva", ts: ahora }); });
+  (actualizadas || []).forEach(p => { if (p && p.id) cuentasRecien.set(p.id, { tipo: "actualizada", ts: ahora }); });
+  if (!puedeFacturar()) return;
+  const total = (nuevas || []).length + (actualizadas || []).length;
+  if (!total) return;
+  avisoPcOculto = "";
+  avisarTimbreCaja();
+  try { navigator.vibrate && navigator.vibrate([180, 80, 180]); } catch (_) {}
+  const ult = (nuevas && nuevas[0]) || (actualizadas && actualizadas[0]);
+  const esNueva = !!(nuevas && nuevas.length);
+  const quien = ult ? (ult.atendio || ult.por || "Equipo") : "Equipo";
+  const cli = ult ? (ult.cliente || ult.id) : "";
+  const totTxt = ult ? fmt(totalDe(ult)) : "";
+  const titulo = esNueva
+    ? (nuevas.length === 1 ? `Cuenta nueva en Caja · ${cli}` : `${nuevas.length} cuentas nuevas en Caja`)
+    : (actualizadas.length === 1 ? `Cuenta actualizada · ${cli}` : `${actualizadas.length} cuentas actualizadas`);
+  const cuerpo = total === 1
+    ? `${quien} ${esNueva ? "pasó" : "agregó productos a"} ${cli} (${totTxt}).`
+    : `${quien} · Última: ${cli} (${totTxt}).`;
+  toast(`${titulo} (${totTxt})`, {
+    accionLabel: tab !== "vender" ? "Ir a cobrar" : undefined,
+    onAccion: () => { tab = "vender"; pcPlegado = false; LS.set("pa.tab", tab); pintar(); setTimeout(() => $("#pcPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); },
+    ms: 6000,
+  });
+  try {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      const opts = {
+        body: cuerpo,
+        icon: "./inicio-caja-192.png",
+        badge: "./icono-192.png",
+        tag: "pa-por-cobrar-" + (ult ? ult.id : "lote"),
+        renotify: true,
+        vibrate: [200, 100, 200],
+        data: { url: "./?modulo=vender" },
+      };
+      if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(titulo, opts)).catch(() => {});
+      } else {
+        const n = new Notification(titulo, opts);
+        n.onclick = () => { try { window.focus(); } catch (_) {} tab = "vender"; pcPlegado = false; LS.set("pa.tab", tab); pintar(); };
+      }
+    }
+  } catch (_) {}
+}
 function venderElegirHTML(c, fs, hayV, enCarrito) {
   const el = venta.elegir && c && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
   if (!el) return "";
@@ -1930,7 +2039,10 @@ function tiempoCuentaTxt(p) {
 function filtrarCuentasPorCobrar(lista, q) {
   const nq = norm(q);
   if (!nq) return lista;
-  return lista.filter(p => norm(p.cliente || "").includes(nq) || norm(p.nota || "").includes(nq) || norm(p.id || "").includes(nq));
+  return lista.filter(p => {
+    const prods = (p.items || []).map(i => `${i.n || ""} ${i.d || ""}`).join(" ");
+    return norm(`${p.cliente || ""} ${p.nota || ""} ${p.id || ""} ${p.atendio || ""} ${p.por || ""} ${prods}`).includes(nq);
+  });
 }
 function coincidenciasCuentaNombre(nombre, excluirId = "") {
   const q = norm(nombre);
@@ -1949,28 +2061,36 @@ function pcCardsHTML(lista, q) {
       <button type="button" class="btn brand" data-v="limpiarBusqCuentas">Ver todas (${lista.length})</button>
     </div>`;
   }
-  const t = tasaHoy();
+  const t = tasaHoy(), caja = puedeFacturar(), ahora = Date.now();
   return `<div class="pcGrid">${filtradas.map(p => {
     const tot = totalDe(p);
     const qTot = (p.items || []).reduce((a, i) => a + num(i.q), 0);
     const horaTxt = h12(p.atendioHora || p.hora || "");
     const haceTxt = tiempoCuentaTxt(p);
     const quienTxt = p.atendio || p.por || "Equipo";
-    return `<article class="pcCard" data-pc-id="${esc(p.id)}">
+    const rec = cuentasRecien.get(p.id);
+    const esRec = rec && (ahora - rec.ts < 120000);
+    const pillHTML = esRec
+      ? `<span class="pill g">${rec.tipo === "actualizada" ? "¡Actualizada!" : "¡Nueva!"}</span>`
+      : `<span class="pill w">${caja ? "Por cobrar" : "En Caja"}</span>`;
+    const actsHTML = caja
+      ? `<button type="button" class="btn brand" data-v="cobrarCuenta" data-id="${esc(p.id)}">Cobrar ${fmt(tot)}</button>
+         <button type="button" class="btn ghost" data-v="editarCuenta" data-id="${esc(p.id)}">+ Agregar</button>
+         <button type="button" class="btn ghost pcDelBtn" data-v="cancelarCuenta" data-id="${esc(p.id)}" aria-label="Cancelar cuenta" title="Cancelar cuenta">${icono("basura")}</button>`
+      : `<button type="button" class="btn brand" data-v="editarCuenta" data-id="${esc(p.id)}">+ Agregar productos</button>
+         <button type="button" class="btn ghost" data-v="editarDatosCuenta" data-id="${esc(p.id)}">Editar nombre</button>
+         <button type="button" class="btn ghost pcDelBtn" data-v="cancelarCuenta" data-id="${esc(p.id)}" aria-label="Cancelar cuenta" title="Cancelar cuenta">${icono("basura")}</button>`;
+    return `<article class="pcCard${esRec ? " nueva" : ""}" data-pc-id="${esc(p.id)}">
       <div class="pcCardTop">
-        <div>
-          <div class="pcCardTitleRow"><b>${esc(p.cliente || "Sin nombre")}</b><span class="pill w">Por pagar</span></div>
-          <div class="meta">${[haceTxt, horaTxt].filter(Boolean).join(" · ")}${haceTxt || horaTxt ? " · " : ""}Atendió: <b>${esc(quienTxt)}</b> · ${esc(p.id)}</div>
+        <div style="min-width:0">
+          <div class="pcCardTitleRow"><b>${esc(p.cliente || "Sin nombre")}</b>${pillHTML}</div>
+          <div class="meta">De: <b>${esc(quienTxt)}</b>${haceTxt ? ` · ${haceTxt}` : ""}${horaTxt ? ` (${horaTxt})` : ""} · ${esc(p.id)}</div>
         </div>
         <div class="pcCardTot"><b>${fmt(tot)}</b>${t > 0 ? `<small>${fbs(tot * t)}</small>` : ""}<small>${qTot} prod.</small></div>
       </div>
-      <div class="pcItems">${(p.items || []).map(i => `<div><b>${num(i.q)}×</b> ${esc(i.n)}${i.d ? ` <span class="meta">(${esc(i.d)})</span>` : ""}</div>`).join("")}</div>
-      ${p.nota ? `<div class="pcNota">${esc(p.nota)}</div>` : ""}
-      <div class="pcActs">
-        <button type="button" class="btn brand" data-v="cobrarCuenta" data-id="${esc(p.id)}">Cobrar ${fmt(tot)}</button>
-        <button type="button" class="btn ghost" data-v="editarCuenta" data-id="${esc(p.id)}">+ Agregar</button>
-        <button type="button" class="btn link" data-v="cancelarCuenta" data-id="${esc(p.id)}" aria-label="Cancelar cuenta">×</button>
-      </div>
+      <div class="pcItems">${(p.items || []).map(i => `<div class="pcItemRow"><span><b>${num(i.q)}×</b> ${esc(i.n)}${i.d ? ` <span class="meta">(${esc(i.d)})</span>` : ""}</span><span class="pcItemP">${fmt(num(i.q) * num(i.p))}</span></div>`).join("")}</div>
+      ${p.nota ? `<div class="pcNota">${icono("nota")}<span>${esc(p.nota)}</span></div>` : ""}
+      <div class="pcActs">${actsHTML}</div>
     </article>`;
   }).join("")}</div>`;
 }
@@ -1994,31 +2114,47 @@ function pcDupHTML() {
 function cuentasPorCobrarHTML() {
   const lista = cuentasPorCobrarLista();
   if (!lista.length) return "";
-  const t = tasaHoy();
+  const t = tasaHoy(), caja = puedeFacturar();
   const totPend = lista.reduce((a, p) => a + totalDe(p), 0);
+  const tit = caja ? `Por cobrar en Caja (${lista.length})` : `Pasadas a Caja (${lista.length})`;
+  const btnAvisos = caja && typeof Notification !== "undefined" && Notification.permission === "default"
+    ? `<button type="button" class="btn ghost" onclick="activarAvisosCaja()">${icono("campana")} Activar avisos</button>`
+    : "";
+  const mostrarBusq = lista.length >= 2 || !!cuentaQ;
   return `<section class="card pcPanel" id="pcPanel">
     <div class="oh">
       <div class="pcHead">
-        <h3>Por pagar luego (${lista.length})</h3>
+        <h3>${tit}</h3>
         <span class="pcTotalBadge">${fmt(totPend)}${t > 0 ? ` · ${fbs(totPend * t)}` : ""}</span>
       </div>
-      <span class="meta">Busca por nombre cuando venga a pagar</span>
+      <div class="pcHeadActs">
+        ${btnAvisos}
+        <button type="button" class="btn ghost" data-v="togglePcPanel">${pcPlegado ? `Ver (${lista.length})` : "Ocultar"}</button>
+      </div>
     </div>
-    <div class="pcBusqBox">
+    ${pcPlegado ? "" : `${mostrarBusq ? `<div class="pcBusqBox">
       <span class="venBusqIco">${icono("lupa")}</span>
-      <input type="search" id="pcBuscar" value="${esc(cuentaQ)}" placeholder="Buscar cliente por nombre…" aria-label="Buscar cuenta por nombre" autocomplete="off" enterkeyhint="search">
+      <input type="search" id="pcBuscar" value="${esc(cuentaQ)}" placeholder="Buscar cliente, producto o quién atendió…" aria-label="Buscar cuenta por nombre, producto o vendedor" autocomplete="off" enterkeyhint="search">
       <button type="button" class="pcBusqClear" id="pcBuscarLimpiar" data-v="limpiarBusqCuentas" aria-label="Limpiar búsqueda"${cuentaQ ? "" : " hidden"}>×</button>
-    </div>
-    <div id="pcGridWrap">${pcCardsHTML(lista, cuentaQ)}</div>
+    </div>` : ""}
+    <div id="pcGridWrap">${pcCardsHTML(lista, cuentaQ)}</div>`}
   </section>`;
 }
 function pasarCajaModalHTML() {
   if (!venta.pasarCaja || !venta.items.length) return "";
-  const tot = totalVenta(), t = tasaHoy();
-  return `<div id="pasarCajaVelo" role="dialog" aria-modal="true" aria-label="Pagar luego">
+  const tot = totalVenta(), t = tasaHoy(), caja = puedeFacturar();
+  const abiertas = !venta.cuentaId ? cuentasPorCobrarLista().slice(0, 6) : [];
+  const existentesHTML = abiertas.length ? `<div class="pcExistentes">
+    <span class="meta">¿Sumar a una cuenta ya abierta?</span>
+    <div class="pcExistChips">${abiertas.map(p => `<button type="button" class="btn ghost" data-v="sumarCuenta" data-id="${esc(p.id)}">+ ${esc(p.cliente || "Sin nombre")} · ${fmt(totalDe(p))}</button>`).join("")}</div>
+  </div>` : "";
+  const tituloModal = venta.cuentaId ? "Editar nombre o nota" : (caja ? "Guardar para pagar luego" : "Pasar pedido a Caja");
+  const btnTxt = venta.cuentaId ? "Guardar datos ✓" : (caja ? "Guardar para pagar luego ✓" : "Pasar a Caja ✓");
+  return `<div id="pasarCajaVelo" role="dialog" aria-modal="true" aria-label="${esc(tituloModal)}">
     <div class="pcModal">
-      <div class="oh" style="margin:0"><h3>${venta.cuentaId ? "Editar nombre o nota" : "Guardar para pagar luego"}</h3><b>${fmt(tot)}</b></div>
-      <p class="hint" style="margin:0">Atendió: <b>${esc(venta.atendio || operadorActual())}</b>${t > 0 ? ` · ${fbs(tot * t)}` : ""}. Después se busca por nombre para cobrar.</p>
+      <div class="oh" style="margin:0"><h3>${tituloModal}</h3><b>${fmt(tot)}</b></div>
+      <p class="hint" style="margin:0">Atendió: <b>${esc(venta.atendio || operadorActual())}</b>${t > 0 ? ` · ${fbs(tot * t)}` : ""}. ${caja ? "Después se busca por nombre para cobrar." : "Le llegará el aviso a Caja para que facturen."}</p>
+      ${existentesHTML}
       <div class="fields">
         <label class="ancho">Nombre del cliente *<input id="pcCliente" value="${esc(venta.cliente || "")}" placeholder="Ej. Carlos, María o V-20123456" autocomplete="off" maxlength="60"></label>
         <div class="ancho" id="pcDupBox">${pcDupHTML()}</div>
@@ -2026,7 +2162,7 @@ function pasarCajaModalHTML() {
       </div>
       <div class="pcModalItems">${venta.items.map(i => `<div class="row" style="display:flex;justify-content:space-between;gap:8px"><span><b>${i.q}×</b> ${esc(i.n)}${i.d ? ` (${esc(i.d)})` : ""}</span><span>${fmt(i.q * precioItemVenta(i))}</span></div>`).join("")}</div>
       <div class="acts" style="margin:0">
-        <button type="button" class="btn brand big" style="flex:1" data-v="enviarCaja">${venta.cuentaId ? "Guardar datos ✓" : "Guardar para pagar luego ✓"}</button>
+        <button type="button" class="btn brand big" style="flex:1" data-v="enviarCaja">${btnTxt}</button>
         <button type="button" class="btn ghost" data-v="cerrarPasarCaja">Volver</button>
       </div>
     </div>
@@ -2150,8 +2286,17 @@ function pVender() {
   if (infoCaja.estado !== "abierto") {
     return `${cajaCerradaBloqHTML(infoCaja)}${ventasRefHTML}`;
   }
+  const caja = puedeFacturar();
+  if (venta.paso === "cobrar" && !caja) {
+    venta.paso = "agregar";
+    guardarVenta();
+  }
   if (venta.paso === "cobrar") return vCobrar();
-  return `${cuentasPorCobrarHTML()}<div class="vender">
+  const soloPasoBar = !caja ? `<div class="pcSoloPasoBar">${icono("campana")}<span><b>Modo tomar pedido:</b> arma la cuenta y pásala a <b>Caja</b> para que facturen.</span></div>` : "";
+  const vpieBtns = caja
+    ? `${venta.cuentaId ? `<button type="button" class="btn ghost big" data-v="guardarCuentaRapido">Guardar ✓</button>` : `<button type="button" class="btn ghost big" data-v="abrirPasarCaja">Pagar luego</button>`}<button type="button" class="btn brand big" data-v="cobrar">Cobrar</button>`
+    : `${venta.cuentaId ? `<button type="button" class="btn brand big" data-v="guardarCuentaRapido">Guardar ✓</button>` : `<button type="button" class="btn brand big" data-v="abrirPasarCaja">Pasar a Caja →</button>`}`;
+  return `${soloPasoBar}${cuentasPorCobrarHTML()}<div class="vender">
     <section class="vizq">
       <div class="venBusqBox">
         <span class="venBusqIco">${icono("lupa")}</span>
@@ -2163,7 +2308,7 @@ function pVender() {
     <aside class="card vfac" id="vfac">${facturaHTML(true)}</aside>
   </div>
   ${ventasRefHTML}
-  ${venta.items.length ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} prod.</span><div class="vpieBtns">${venta.cuentaId ? `<button type="button" class="btn ghost big" data-v="guardarCuentaRapido">Guardar ✓</button>` : `<button type="button" class="btn ghost big" data-v="abrirPasarCaja">Pagar luego</button>`}<button type="button" class="btn brand big" data-v="cobrar">Cobrar</button></div></div>` : ""}
+  ${venta.items.length ? `<div class="vpie"><span><b>${fmt(totalVenta())}</b> · ${venta.items.reduce((a, i) => a + i.q, 0)} prod.</span><div class="vpieBtns">${vpieBtns}</div></div>` : ""}
   ${pasarCajaModalHTML()}`;
 }
 function abonoDeudaMostradorCard({ d, a }) {
@@ -2216,8 +2361,10 @@ function facturaHTML(editable) {
       <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${i.bsFijo ? `${fbs(i.q * i.bsFijo)} · ` : ""}${fmt(i.q * precioItemVenta(i))}</span></div>`).join("") || `<p class="hint">Toca los productos para agregarlos aquí.</p>`}</div>
     <div class="vtot"><span>Total</span><span>${fmt(tot)}${t ? `<small>${fbs(tot * t)}</small>` : ""}</span></div>
     ${editable && venta.items.length ? `<div class="vfacActs">
-      <button class="btn brand big vcobrar" data-v="cobrar">Cobrar ${fmt(tot)}</button>
-      ${venta.cuentaId ? `<button type="button" class="btn ghost big" data-v="guardarCuentaRapido">Guardar cambios ✓</button>` : `<button type="button" class="btn ghost big" data-v="abrirPasarCaja">Pagar luego</button>`}
+      ${puedeFacturar()
+        ? `<button class="btn brand big vcobrar" data-v="cobrar">Cobrar ${fmt(tot)}</button>
+           ${venta.cuentaId ? `<button type="button" class="btn ghost big" data-v="guardarCuentaRapido">Guardar cambios ✓</button>` : `<button type="button" class="btn ghost big" data-v="abrirPasarCaja">Pagar luego</button>`}`
+        : `${venta.cuentaId ? `<button type="button" class="btn brand big vcobrar" data-v="guardarCuentaRapido">Guardar cambios en Caja ✓</button>` : `<button type="button" class="btn brand big vcobrar" data-v="abrirPasarCaja">Pasar a Caja →</button>`}`}
       <button class="btn link" data-v="vaciar">${venta.cuentaId ? "Salir sin guardar" : "Vaciar factura"}</button>
     </div>` : ""}`;
 }
@@ -3155,7 +3302,8 @@ function enviarCuentaACaja() {
   sincronizar();
   pintar();
   window.scrollTo(0, 0);
-  toast(eraEdicion ? `✓ Cuenta actualizada · ${p.cliente} (${fmt(totalDe(p))})` : `✓ Guardado para pagar luego · ${p.cliente} (${fmt(totalDe(p))})`);
+  const caja = puedeFacturar();
+  toast(eraEdicion ? `✓ Cuenta actualizada · ${p.cliente} (${fmt(totalDe(p))})` : caja ? `✓ Guardado para pagar luego · ${p.cliente} (${fmt(totalDe(p))})` : `✓ Enviado a Caja · ${p.cliente} (${fmt(totalDe(p))})`);
   return true;
 }
 function sumarACuentaExistente(id) {
@@ -3193,10 +3341,15 @@ function sumarACuentaExistente(id) {
   sincronizar();
   pintar();
   window.scrollTo(0, 0);
-  toast(`✓ Sumado a la cuenta de ${p.cliente} (${fmt(totalDe(p))})`);
+  toast(puedeFacturar() ? `✓ Sumado a la cuenta de ${p.cliente} (${fmt(totalDe(p))})` : `✓ Sumado y enviado a Caja · ${p.cliente} (${fmt(totalDe(p))})`);
   return true;
 }
 function confirmarVenta() {
+  if (!puedeFacturar()) {
+    toast("Solo el usuario de Caja puede cobrar y facturar. Pásalo a Caja.");
+    venta.paso = "agregar"; guardarVenta(); pintar();
+    return;
+  }
   if (!cajaAbiertaHoy()) { toast(msgCajaCerrada()); venta.paso = "agregar"; pintar(); return; }
   if (erroresCobro().length) return refrescarCobro();
   const c = cuentaVenta(), ah = ahoraCaracas(), quien = operadorActual(), t = tasaHoy();
@@ -3420,6 +3573,11 @@ $("#main").addEventListener("click", e => {
     actualizarBusqCuentas();
     return;
   }
+  if (a === "togglePcPanel") {
+    pcPlegado = !pcPlegado;
+    pintar();
+    return;
+  }
   if (a === "guardarCuentaRapido") {
     if (venta.cuentaId && String(venta.cliente || "").trim().length >= 2) return enviarCuentaACaja();
     venta.pasarCaja = true;
@@ -3429,7 +3587,12 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "sumarCuenta") return sumarACuentaExistente(b.dataset.id);
   if (a === "enviarCaja") return enviarCuentaACaja();
-  if (a === "cobrarCuenta" || a === "editarCuenta") {
+  if (a === "cobrarCuenta" || a === "editarCuenta" || a === "editarDatosCuenta") {
+    if (a === "cobrarCuenta" && !puedeFacturar()) {
+      toast("Solo el usuario de Caja puede cobrar y facturar. Pásalo a Caja.");
+      venta.paso = "agregar"; guardarVenta(); pintar();
+      return;
+    }
     const p = pedidos[b.dataset.id];
     if (!esCuentaPorCobrar(p)) { toast("Esta cuenta ya fue cobrada o cancelada."); pintar(); return; }
     if (venta.items.length && venta.cuentaId !== p.id && !confirm("Tienes una factura abierta. ¿Reemplazarla por esta cuenta?")) return;
@@ -3439,9 +3602,15 @@ $("#main").addEventListener("click", e => {
       cliente: p.cliente || "",
       nota: p.nota || "",
       atendio: p.atendio || p.por || "",
+      pasarCaja: a === "editarDatosCuenta",
       items: (p.items || []).map(i => ({ ...i })),
     });
     ventaQ = "";
+    if (a === "editarDatosCuenta") {
+      guardarVenta(); pintar();
+      setTimeout(() => { const inp = $("#pcCliente"); if (inp) { inp.focus(); inp.select(); } }, 30);
+      return;
+    }
     window.scrollTo(0, 0);
   }
   if (a === "salirCuenta") { venta = ventaVacia(); }
@@ -3466,7 +3635,14 @@ $("#main").addEventListener("click", e => {
     sincronizar();
     toast("Cuenta cancelada.");
   }
-  if (a === "cobrar") { venta.paso = "cobrar"; window.scrollTo(0, 0); }
+  if (a === "cobrar") {
+    if (!puedeFacturar()) {
+      toast("Solo el usuario de Caja puede cobrar y facturar. Pásalo a Caja.");
+      venta.paso = "agregar"; guardarVenta(); pintar();
+      return;
+    }
+    venta.paso = "cobrar"; window.scrollTo(0, 0);
+  }
   if (a === "atras") venta.paso = "agregar";
   if (a === "pago") {
     let cu = cuentaVenta();
@@ -3543,7 +3719,14 @@ $("#main").addEventListener("click", e => {
     x._montoManual = true;
     ajustarPmMixtoVenta(k);
   }
-  if (a === "confirmar") return confirmarVenta();
+  if (a === "confirmar") {
+    if (!puedeFacturar()) {
+      toast("Solo el usuario de Caja puede cobrar y facturar. Pásalo a Caja.");
+      venta.paso = "agregar"; guardarVenta(); pintar();
+      return;
+    }
+    return confirmarVenta();
+  }
   if (a === "reimprimir") { const p = pedidos[b.dataset.id]; if (p) imprimir([p]); return; }
   if (a === "nueva") { ventaQ = ""; venta = ventaVacia(); }
   guardarVenta(); pintar();
@@ -7083,7 +7266,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v173";
+const APP_VERSION = "v174";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -7150,17 +7333,51 @@ function pintarAvisoVersion() {
   if (mostrar && $("#avisoAppVer")) $("#avisoAppVer").textContent = ver;
   pintarModalActualizacion();
 }
+const paB64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function suscribirPushCaja(silencioso) {
+  if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+  if (Notification.permission !== "granted") return false;
+  try {
+    if (window.PA_WA && PA_WA.activarPush) {
+      const ok = await PA_WA.activarPush(true);
+      if (ok) return true;
+    }
+    const ses = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
+    if (!ses || !ses.access_token) return false;
+    const rc = await fetch(`${SB_URL}/api/wa/push-clave`, { headers: { authorization: "Bearer " + ses.access_token }, cache: "no-store" });
+    if (!rc.ok) return false;
+    const cfgPush = await rc.json().catch(() => null);
+    if (!cfgPush || !cfgPush.publica) return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: paB64u(cfgPush.publica),
+      });
+    }
+    const rs = await fetch(`${SB_URL}/api/wa/push-sub`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + ses.access_token, "content-type": "application/json" },
+      body: JSON.stringify({ sub: sub.toJSON() }),
+    });
+    return rs.ok;
+  } catch (_) {
+    if (!silencioso) toast("No se pudieron activar las notificaciones push en este equipo.");
+    return false;
+  }
+}
 async function activarAvisosCaja() {
   if (typeof Notification === "undefined") { toast("Este navegador no admite notificaciones del sistema; igual verás el aviso dentro de la app."); return; }
   try {
     const perm = await Notification.requestPermission();
     if (perm === "granted") {
-      if (window.PA_WA && PA_WA.activarPush) await PA_WA.activarPush(true);
+      await suscribirPushCaja(true);
       toast("Avisos activados en este equipo.");
-      if ("serviceWorker" in navigator) navigator.serviceWorker.ready.then(reg => reg.showNotification("Avisos activos · Pa'l Antojo", { body: "Te avisaremos cuando lleguen mensajes nuevos o haya una versión nueva.", icon: "inicio-caja-192.png", tag: "pa-test" })).catch(() => {});
+      if ("serviceWorker" in navigator) navigator.serviceWorker.ready.then(reg => reg.showNotification("Avisos activos · Pa'l Antojo", { body: "Te avisaremos cuando pasen cuentas a Caja, mensajes nuevos o haya una versión nueva.", icon: "inicio-caja-192.png", tag: "pa-test" })).catch(() => {});
     } else toast("Permiso de notificaciones no concedido. Igual verás la barra amarilla dentro de la app.");
   } catch (_) {}
-  if (tab === "ajustes") pintar();
+  if (tab === "ajustes" || tab === "vender") pintar();
 }
 function marcarNuevaVersion(ver) {
   if (!ver || numVersion(ver) <= numVersion(APP_VERSION)) return;
@@ -7758,7 +7975,7 @@ async function traer(H) {
   ajustarReloj(r.headers.get("Date"));
   if (r.status === 401 || r.status === 403) { const e = new Error("sesion"); e.sesion = true; throw e; }
   if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 160));
-  const filas = await r.json(); let cambios = false; const porImprimir = []; const nuevasCuentas = [];
+  const filas = await r.json(); let cambios = false; const porImprimir = []; const nuevasCuentas = []; const cuentasActualizadas = [];
   // Un equipo nuevo trae también las recetas y todos los movimientos de inventario, no solo los de 3 días (de a 1000)
   if (!estadoSync.ultimo) {
     for (let desdeN = 0; desdeN < 100000; desdeN += 1000) {
@@ -7790,6 +8007,11 @@ async function traer(H) {
       ponerLocal(id, d); ponerBase(id, d); cambios = true;
       if (!id.includes(":") && id !== "inv" && !extraDe(id) && pedidos[id] && d.estado === "por_cobrar" && !d.devuelto && (!l || l.estado !== "por_cobrar")) {
         nuevasCuentas.push(pedidos[id]);
+      } else if (!id.includes(":") && id !== "inv" && !extraDe(id) && pedidos[id] && d.estado === "por_cobrar" && !d.devuelto && l && l.estado === "por_cobrar") {
+        const cantItems = o => (o && Array.isArray(o.items) ? o.items : []).reduce((s, i) => s + (num(i && i.q) || 0), 0);
+        if (cantItems(d) > cantItems(l) || totalDe(d) > totalDe(l) + 0.005) {
+          cuentasActualizadas.push(pedidos[id]);
+        }
       } else if (!id.includes(":") && id !== "inv" && !extraDe(id) && pedidos[id] && cfg.imprime && !d.impreso && (!l || !l.impreso || (d.cambio || 0) > (l.cambio || 0)) && d.estado !== "devuelto" && d.estado !== "por_cobrar") {
         porImprimir.push(pedidos[id]); recienLlego = id;
         if (!borrador && tab === "nuevo" && !(window.PA_WA && PA_WA.activo())) { tab = "cocina"; LS.set("pa.tab", tab); }
@@ -7802,7 +8024,7 @@ async function traer(H) {
   if (cambios) {
     guardarTodo();
     if (porImprimir.length) { avisar(); imprimir(porImprimir); porImprimir.forEach(d => { d.impreso = true; d.rev = revDe(d) + 1; d.actualizado = Date.now(); cola.push(d.id); }); guardarTodo(); toast(porImprimir.length === 1 ? `Llegó ${porImprimir[0].id}.` : `Llegaron ${porImprimir.length} pedidos.`); }
-    else if (nuevasCuentas.length) { avisar(); toast(nuevasCuentas.length === 1 ? `Por pagar luego: ${nuevasCuentas[0].cliente || nuevasCuentas[0].id}` : `${nuevasCuentas.length} cuentas nuevas por pagar luego.`); }
+    if (nuevasCuentas.length || cuentasActualizadas.length) { avisarCuentaCaja(nuevasCuentas, cuentasActualizadas); }
     if (tab === "nuevo" && window.PA_WA && PA_WA.estaMontado && PA_WA.estaMontado()) {
       pintarTabs();
       PA_WA.refrescarEstados();
@@ -8300,6 +8522,29 @@ $("#btnIrInvAviso")?.addEventListener("click", () => {
   abrirLado(false); pintar(); window.scrollTo(0, 0);
 });
 $("#btnCerrarAvisoInv")?.addEventListener("click", () => { avisoInvOculto = invAlertas().firma || "1"; pintarAvisoInv(); });
+$("#btnIrPcAviso")?.addEventListener("click", () => {
+  if (!tabPermitida("vender")) return;
+  tab = "vender"; pcPlegado = false; LS.set("pa.tab", tab);
+  abrirLado(false); pintar();
+  setTimeout(() => $("#pcPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+});
+$("#btnCerrarAvisoPc")?.addEventListener("click", () => {
+  avisoPcOculto = firmaCuentasPorCobrar(cuentasPorCobrarLista()) || "1";
+  pintarAvisoPorCobrar();
+});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", e => {
+    const d = e.data;
+    if (d && d.tipo === "abrir-modulo" && d.modulo && tabPermitida(d.modulo)) {
+      tab = d.modulo;
+      if (tab === "vender") pcPlegado = false;
+      LS.set("pa.tab", tab);
+      sincronizar();
+      pintar();
+      if (tab === "vender") setTimeout(() => $("#pcPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    }
+  });
+}
 $("#btnAbrirInstalarIos")?.addEventListener("click", abrirModalInstalarIos);
 $("#btnCerrarAvisoIos")?.addEventListener("click", () => { LS.set("pa.iosBannerOff", 1); pintarAvisoIos(); });
 $("#iosModal")?.addEventListener("click", e => { if (e.target === $("#iosModal")) cerrarModalInstalarIos(); });
