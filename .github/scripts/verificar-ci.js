@@ -92,6 +92,7 @@ const ordenCaja = [
   "caja/personal.js",
   "caja/gastos.js",
   "caja/deudas.js",
+  "caja/facturar.js",
   "caja/pantallas.js",
   "caja/recibir.js",
   "caja/whatsapp.js",
@@ -105,6 +106,9 @@ assert(sb.PA_WA && typeof sb.PA_WA.renderRecibir === "function", "PA_WA no se in
 assert.strictEqual(typeof sb.PA_WA.chatAbierto, "function", "PA_WA.chatAbierto faltante");
 assert.strictEqual(typeof sb.pGastosNomina, "function", "pGastosNomina no se inicializó");
 assert.strictEqual(typeof sb.pDeudas, "function", "pDeudas no se inicializó");
+assert.strictEqual(typeof sb.pVender, "function", "pVender no se inicializó");
+assert.strictEqual(typeof sb.cuentasPorCobrarLista, "function", "cuentasPorCobrarLista no se inicializó");
+assert.strictEqual(typeof sb.abrirVistaPorCobrar, "function", "abrirVistaPorCobrar no se inicializó");
 console.log("PASS (3/4): Orden de carga de Caja limpio (PA_RECIBIR y PA_WA activos sin LS previo).");
 
 // 4. Verificar coincidencia de versión entre caja/index.html <-> caja/sw.js y delivery/index.html <-> delivery/sw.js
