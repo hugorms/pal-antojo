@@ -2575,6 +2575,7 @@ async function arrancar() {
   migrarQuesillo16UsdV151();
   migrarFotosJugosV157();
   migrarQuesillo13UsdV172();
+  migrarTortaTresLeches15UsdV176();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3241,4 +3242,109 @@ function migrarQuesillo13UsdV172(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172 };
+function migrarTortaTresLeches15UsdV176(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v176_torta_tres_leches_15usd_tv.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const pos = cats.find(c => c && c.id === "postres");
+        if (pos) {
+          let cambio = false;
+          if (pos.oculta) { delete pos.oculta; cambio = true; }
+          if (!pos.fotoPorProducto) { pos.fotoPorProducto = true; cambio = true; }
+          if (!Array.isArray(pos.items)) pos.items = [];
+          const que = pos.items.find(x => x && x.id === "quesillo");
+          if (que && !que.fotoUrl) {
+            que.fotoUrl = pos.fotoUrl || "/fotos/postres.jpg";
+            cambio = true;
+          }
+          const ttl = pos.items.find(x => x && x.id === "torta-tres-leches");
+          if (ttl) {
+            if (ttl.price !== 1.5 || ttl.priceBs !== undefined || ttl.fotoUrl !== "/fotos/torta-tres-leches.jpg" || ttl.agotado) {
+              ttl.name = "Torta tres leches";
+              ttl.desc = "Bizcocho esponjoso bañado en tres leches con merengue";
+              ttl.price = 1.5;
+              ttl.fotoUrl = "/fotos/torta-tres-leches.jpg";
+              delete ttl.priceBs;
+              delete ttl.agotado;
+              cambio = true;
+            }
+          } else {
+            pos.items.push({
+              id: "torta-tres-leches",
+              name: "Torta tres leches",
+              desc: "Bizcocho esponjoso bañado en tres leches con merengue",
+              price: 1.5,
+              fotoUrl: "/fotos/torta-tres-leches.jpg",
+            });
+            cambio = true;
+          }
+          if (cambio) {
+            fs.writeFileSync(menuFile, JSON.stringify(cats));
+            stockCache.ts = 0;
+            console.log("Menú live (menu.json) actualizado: Torta tres leches ($1,50) v176.");
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarTortaTresLeches15UsdV176 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        let cambio = false;
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach(p => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const ex = p.laminas.find(l => l && (l.id === "base-tres-leches" || String(l.url || "").endsWith("4d_Torta_Tres_Leches.png")));
+            if (ex) {
+              if (ex.titulo !== "Torta tres leches ($1,50)" || ex.activa !== true || ex.url !== "./laminas/4d_Torta_Tres_Leches.png") {
+                ex.titulo = "Torta tres leches ($1,50)";
+                ex.url = "./laminas/4d_Torta_Tres_Leches.png";
+                ex.activa = true;
+                cambio = true;
+              }
+            } else {
+              const nueva = {
+                id: "base-tres-leches",
+                titulo: "Torta tres leches ($1,50)",
+                url: "./laminas/4d_Torta_Tres_Leches.png",
+                activa: true,
+                mostrarTitulo: false,
+                segundos: 0,
+              };
+              const idxQ = p.laminas.findIndex(l => l && (l.id === "base-quesillo" || String(l.url || "").endsWith("4c_Quesillo.png")));
+              if (idxQ >= 0) p.laminas.splice(idxQ + 1, 0, nueva);
+              else p.laminas.push(nueva);
+              cambio = true;
+            }
+          });
+        }
+        if (cambio) {
+          cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+          cfg.actualizado = Date.now();
+          fs.writeFileSync(panFile, JSON.stringify(cfg));
+          console.log("Pantallas TV (pantalla.json) actualizadas: Torta tres leches ($1,50) activa en todas las pantallas v176.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarTortaTresLeches15UsdV176 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176 };

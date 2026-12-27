@@ -101,7 +101,8 @@ const MENU_BASE = [
   {"id":"cf-moka","name":"Moka frío","desc":"12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-moka.jpg"},
   {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
  ]},
- {"id":"postres","cat":"Postres","icono":"🍮","foto":"postres","fotoUrl":"/fotos/postres.jpg","turnos":["dia","noche"], "items": [
-  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":1.3}
+ {"id":"postres","cat":"Postres","icono":"🍮","foto":"postres","fotoUrl":"/fotos/postres.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
+  {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":1.3,"fotoUrl":"/fotos/postres.jpg"},
+  {"id":"torta-tres-leches","name":"Torta tres leches","desc":"Bizcocho esponjoso bañado en tres leches con merengue","price":1.5,"fotoUrl":"/fotos/torta-tres-leches.jpg"}
  ]}
 ];
