@@ -60,6 +60,15 @@
 .vbig b { font: 700 2.4rem var(--display); line-height: 1.1; }
 .vbig small { text-align: left; color: #F3EEE0; font-size: 1rem; }
 .vbig small.bad { color: #F08A82; }
+.vbigSub { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 700 .88rem var(--body); color: #CFC8B8; }
+.vbigSub s { opacity: .82; }
+.vusdtDescBox { display: grid; }
+.vusdtDescBtn { width: 100%; min-height: 42px; padding: 8px 12px; border-radius: 12px; border: 1.5px dashed #F0B90B; background: rgba(240, 185, 11, .10); color: var(--fg); font: 800 .86rem var(--body); cursor: pointer; text-align: center; transition: background .15s, border-color .15s, color .15s; }
+.vusdtDescBtn:hover { background: rgba(240, 185, 11, .18); }
+.vusdtDescBtn[aria-pressed="true"] { border-style: solid; border-color: var(--ok); background: var(--okbg); color: var(--ok); }
+.vusdtDescBtn:active { transform: scale(.98); }
+.vdescRow { font-size: .86rem; color: var(--muted); }
+.vdescRow.ok { color: var(--ok); font-weight: 800; }
 .cobrar h3 { margin: 4px 0 8px; }
 .vformas { margin-bottom: 10px; }
 .vformas .vprod { min-height: 56px; align-content: center; }

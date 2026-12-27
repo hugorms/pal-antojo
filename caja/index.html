@@ -824,7 +824,7 @@ if (/^#cfg=/.test(location.hash)) history.replaceState(null, "", location.pathna
 delete cfg.url; delete cfg.key;
 
 // ---------- cuentas de un pedido ----------
-const totalDe = p => (!p || p.devuelto || !Array.isArray(p.items)) ? 0 : p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0);
+const totalDe = p => (!p || p.devuelto || !Array.isArray(p.items)) ? 0 : Math.max(0, Math.round((p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0) - Math.max(0, num(p.descuento))) * 100) / 100);
 const vivos = p => (p && Array.isArray(p.pagos) ? p.pagos : []).filter(x => x && !x.anulado);
 const cubiertoDe = (p, extra = []) => [...vivos(p), ...extra].reduce((a, x) => a + (x.usd || 0), 0);
 const porCobrarDe = p => vivos(p).filter(x => !x.cobrado).reduce((a, x) => a + x.usd, 0);
@@ -1881,8 +1881,9 @@ function pedidoCard(p) {
     <div class="oh"><b>${esc(p.cliente)}${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">${esc(p.telefono)}</a>` : ""}</b><span class="meta">${esc(h12(p.hora))} · ${esc(p.entrega)}${p.mototaxi ? ` · ${esc(p.mototaxi)}` : ""} · lo mandó ${esc(p.por || "")}</span></div>
     ${p.direccion ? `<p class="note">${esc(p.direccion)}</p>` : ""}${mapaUrl ? `<p class="note"><a href="${esc(mapaUrl)}" target="_blank" rel="noopener">📍 Ver mapa ↗</a></p>` : ""}${p.nota ? `<p class="note">Nota: ${esc(p.nota)}</p>` : ""}
     <div class="lines">${p.items.map(i => `<div class="ln"><b>${i.q} ×</b><span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${fmt(i.q * i.p)}</span><span></span></div>`).join("")}
-    ${p.delivery ? `<div class="ln"><span></span><span class="nm">Delivery</span><span>${fmt(p.delivery)}</span><span></span></div>` : ""}</div>
-    <div class="tot"><span>Total</span><span>${fmt(p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0))}</span></div>
+    ${p.delivery ? `<div class="ln"><span></span><span class="nm">Delivery</span><span>${fmt(p.delivery)}</span><span></span></div>` : ""}
+    ${num(p.descuento) > 0.004 ? `<div class="ln"><span></span><span class="nm">Descuento (${esc(p.descuentoMotivo || "−10%")})</span><span>−${fmt(num(p.descuento))}</span><span></span></div>` : ""}</div>
+    <div class="tot"><span>Total</span><span>${fmt(totalDe(p))}</span></div>
     <p class="note">${pagos}</p>
     ${pc > 0.01 ? `<p class="msg w">Cobrar ${fmt(pc)} al entregar.${vueltoTxt ? ` <b>${esc(vueltoTxt)}</b>` : ""}</p>` : ""}
     ${dlvLinea(p)}
@@ -4918,7 +4919,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v177";
+const APP_VERSION = "v178";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -5302,7 +5303,10 @@ function respaldo() {
 // ---------- imprimir ----------
 let colaImpresion = [], imprimiendo = false;
 function ticketHTML(p) {
-  const tot = p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0), pc = porCobrarDe(p), vueltoTxt = vueltoTextoDe(p);
+  const sub = p.items.reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0);
+  const desc = Math.max(0, num(p.descuento));
+  const tot = Math.max(0, Math.round((sub - desc) * 100) / 100);
+  const pc = porCobrarDe(p), vueltoTxt = vueltoTextoDe(p);
   const fiadoTot = vivos(p).filter(x => x.forma === "Fiado").reduce((s, x) => s + (x.usd || 0), 0);
   const pcNoFiado = vivos(p).filter(x => !x.cobrado && x.forma !== "Fiado").reduce((s, x) => s + (x.usd || 0), 0);
   return `<div class="tk"><div class="t">PA'L ANTOJO</div><div style="text-align:center">Calle Urdaneta, local 16 H</div><hr>
@@ -5312,7 +5316,8 @@ function ticketHTML(p) {
     ${p.atendio ? `<div>Atendió: ${esc(p.atendio)}${p.cobradoPor && p.cobradoPor !== p.atendio ? ` · Cobró: ${esc(p.cobradoPor)}` : ""}</div>` : ""}
     ${p.direccion ? `<div>${esc(p.direccion)}</div>` : ""}${p.nota ? `<div>Nota: ${esc(p.nota)}</div>` : ""}<hr>
     ${p.items.map(i => `<div class="row"><span>${i.q} ${esc(i.n)}${i.d ? ` (${esc(i.d)})` : ""}</span><span>${fmt(i.q * i.p)}</span></div>`).join("")}
-    ${p.delivery ? `<div class="row"><span>Delivery</span><span>${fmt(p.delivery)}</span></div>` : ""}<hr>
+    ${p.delivery ? `<div class="row"><span>Delivery</span><span>${fmt(p.delivery)}</span></div>` : ""}
+    ${desc > 0.004 ? `<div class="row"><span>Descuento (${esc(p.descuentoMotivo || "−10%")})</span><span>−${fmt(desc)}</span></div>` : ""}<hr>
     <div class="row"><b>TOTAL</b><b>${fmt(tot)}</b></div>
     ${vivos(p).filter(x => x.cobrado || x.forma === "Fiado").map(x => `<div class="row"><span>${x.forma === "Vuelto" ? `Vuelto (${esc(x.medio || "")})` : esc(x.forma)}${x.deudor ? ` (${esc(x.deudor)})` : ""}${x.ref ? ` ${esc(x.ref)}` : ""}</span><span>${fmt(x.usd)}</span></div>`).join("")}
     ${pcNoFiado > 0.01 ? `<div class="big">COBRAR ${fmt(pc)}</div>${vueltoTxt ? `<div style="text-align:center;font-weight:700">${esc(vueltoTxt)}</div>` : ""}` : fiadoTot > 0.01 ? `<div class="big">FIADO ${fmt(fiadoTot)}</div>` : `<div class="big">PAGADO</div>`}</div>`;
