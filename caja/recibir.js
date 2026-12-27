@@ -300,6 +300,13 @@ function recTieneUsdtSolo(b) {
   return pagos.some(x => x.forma === "USDT") && !pagos.some(x => x.forma === "Pago móvil");
 }
 
+function recRecalcularDescUsdt(p) {
+  if (!p || p.descuentoPct !== 10 || p.descuentoMotivo !== "USDT 10%") return false;
+  const sub = (p.items || []).reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0);
+  p.descuento = Math.round(sub * 0.10 * 100) / 100;
+  return true;
+}
+
 function recEsPagoFisico(b) {
   if (!b || b.modo === "devolver") return false;
   const pagos = b.pagos || [];
@@ -379,11 +386,12 @@ function editorHTML() {
   const dlvRepNom = dlvAct && (dlvAct.repartidor || dlvAct.oferta_a) && typeof dlvNombre === "function"
     ? dlvNombre(dlvAct.repartidor || dlvAct.oferta_a)
     : (p.mototaxi || "");
-  const soloPorCobrar = (b.pagos || []).length > 0 && b.pagos.every(x => x.forma !== "Pago móvil" && x.forma !== "Devolución" && !x.cobrado);
+  const soloPorCobrar = (b.pagos || []).length > 0 && b.pagos.every(x => x.forma !== "Pago móvil" && x.forma !== "USDT" && x.forma !== "Devolución" && !x.cobrado);
   const usaPm = recTienePagoMovil(b);
+  const usaUsdt = recTieneUsdtSolo(b);
   const esFisico = recEsPagoFisico(b);
   const mostrarCap = capturas.length > 0 && usaPm;
-  const usaBs = usaPm || (b.pagos || []).some(x => x.forma === "Efectivo Bs" || x.forma === "Punto");
+  const usaBs = (b.pagos || []).some(x => x.forma === "Pago móvil" || x.forma === "Efectivo Bs" || x.forma === "Punto" || (x.forma === "Devolución" && x.medio === "Pago móvil"));
   const titulo = b.modo === "devolver"
     ? (cobradoPrev > 0.01 ? "Cancelar y devolver" : "Cancelar pedido")
     : existe
@@ -392,9 +400,11 @@ function editorHTML() {
         ? "Venta de mostrador"
         : esFisico
           ? (soloPorCobrar ? "Cobrar al entregar" : "Pago en físico")
-          : "Validar pago móvil";
+          : usaUsdt
+            ? "Validar pago USDT"
+            : "Validar pago móvil";
   const pasoHeader = usaPm
-    ? `<h3>1. Verifica el pago móvil</h3>${!capturas.length ? `<label class="btn ghost recMiniBtn subir">📷 Subir capture<input type="file" accept="image/*" id="capSubir"></label>` : ""}`
+    ? `<h3>${usaUsdt ? "1. Verifica el pago USDT" : "1. Verifica el pago móvil"}</h3>${!capturas.length ? `<label class="btn ghost recMiniBtn subir">📷 Subir capture<input type="file" accept="image/*" id="capSubir"></label>` : ""}`
     : esFisico
       ? `<h3>${soloPorCobrar ? "1. Cobro al entregar" : "1. Cobro en físico"}</h3><span class="pill">${soloPorCobrar ? "💵 Cobra al entregar" : "💵 Pago en físico"}</span>`
       : `<h3>1. Forma de pago</h3>`;
@@ -478,6 +488,7 @@ function editorHTML() {
             <div class="chips" id="recProdLista" style="margin-top:8px">${(recProdsCache = productos()).map((x, k) => `<button data-a="add" data-k="${k}" data-nm="${esc(norm(x.label + " " + x.n))}">${esc(x.label)} · ${x.bsFijo ? `${fbs(x.bsFijo)} · ` : ""}${fmt(x.p)}</button>`).join("")}</div></details>
           ${agotados.length ? `<p class="msg bad">Según el inventario no alcanza: ${agotados.map(i => esc(i.n)).join(", ")}. Revisa antes de cobrar.</p>` : ""}
           ${p.entrega === "Delivery" ? `<label style="max-width:180px">Delivery ($)<input id="e-delivery" inputmode="decimal" value="${p.delivery ? String(p.delivery).replace(".", ",") : ""}"></label>` : ""}
+          ${num(p.descuento) > 0.004 ? `<div class="lines"><div class="ln"><span></span><span class="nm">Descuento (${esc(p.descuentoMotivo || "−10%")})</span><span style="color:var(--ok);font-weight:800">−${fmt(num(p.descuento))}</span><span></span></div></div>` : ""}
           <div class="tot"><span>Total</span><span id="recTotTxt">${fmt(tot)}${t ? ` · ${fbs(tot * t)}` : ""}</span></div>
         </div>
       </details>` : `
@@ -698,10 +709,11 @@ function recOcrComparacionHTML(datos, espBs) {
 }
 
 function recAlertaRefRepetidaHTML(ref, excluirPedidoId) {
-  if (!/^\d{6}$/.test(ref || "") || typeof refsUsadas !== "function") return "";
-  const pedDup = refsUsadas(excluirPedidoId || "").get(ref);
+  const refLimpia = String(ref || "").trim();
+  if (!/^[A-Za-z0-9]{6,24}$/.test(refLimpia) || typeof refsUsadas !== "function") return "";
+  const pedDup = refsUsadas(excluirPedidoId || "").get(refLimpia);
   if (!pedDup) return "";
-  return `<div class="recOcrEstado bad">🚨 Referencia ${esc(ref)} ya se usó en el pedido #${esc(pedDup)} (posible capture reenviado)</div>`;
+  return `<div class="recOcrEstado bad">🚨 Referencia ${esc(refLimpia)} ya se usó en el pedido #${esc(pedDup)} (posible capture reenviado)</div>`;
 }
 
 function recOcrBoxHTML() {
@@ -738,7 +750,8 @@ function recOcrBoxHTML() {
         : dif < 0
           ? `<div class="recOcrEstado bad">❌ No coincide · Leyó ${montoUsdt.toFixed(2).replace(".", ",")} USDT y faltan ${Math.abs(dif).toFixed(2).replace(".", ",")} USDT</div>`
           : `<div class="recOcrEstado warn">⚠️ Pagó de más · Leyó ${montoUsdt.toFixed(2).replace(".", ",")} USDT (+${dif.toFixed(2).replace(".", ",")} USDT)</div>`;
-    return `<div class="recOcrBox ${est}">
+    const dupHtml = recAlertaRefRepetidaHTML(datos.ref, borrador.pedido.id);
+    return `<div class="recOcrBox ${dupHtml ? "bad" : est}">
       <div class="recOcrHead">
         <b class="icoTxt">${ocr ? `${recIco("lupa")}<span>Lectura del capture USDT (OCR)</span>` : `${recIco("chat")}<span>Datos enviados por el cliente</span>`}</b>
         <div class="acts">
@@ -746,6 +759,7 @@ function recOcrBoxHTML() {
           ${u ? `<button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">${recIco("recargar")} Releer</button>` : ""}
         </div>
       </div>
+      ${dupHtml}
       ${estMsg}
       <div class="recOcrChips">
         <span class="recOcrChip">ID / Ref: <b>${datos.ref ? esc(datos.ref) : "Sin detectar"}</b></span>
@@ -786,10 +800,29 @@ function recVisorInfoHTML(u) {
   if (ocr.cargando) return `<div class="icoTxt">${recIco("lupa")}<span>Leyendo datos y monto del capture (OCR)…</span></div>`;
   if (ocr.error) return `<div class="msg w">${esc(ocr.error)}</div>`;
   const d = ocr.datos || {};
+  const dupHtml = recAlertaRefRepetidaHTML(d.ref, borrador?.pedido?.id);
+  if (recTieneUsdtSolo(borrador)) {
+    const montoUsdt = Number(d.montoUsd) || 0;
+    const espUsd = Math.round(totalDe(borrador.pedido) * 100) / 100;
+    const dif = montoUsdt > 0 && espUsd > 0 ? Math.round((montoUsdt - espUsd) * 100) / 100 : 0;
+    const tol = Math.max(0.02, espUsd * 0.01);
+    const estMsg = !montoUsdt
+      ? `<div class="recOcrEstado warn">⚠️ No se detectó el monto USDT — verifica en el capture</div>`
+      : Math.abs(dif) <= tol
+        ? `<div class="recOcrEstado ok">✅ Monto USDT coincide exacto (${montoUsdt.toFixed(2).replace(".", ",")} USDT)</div>`
+        : dif < 0
+          ? `<div class="recOcrEstado bad">❌ No coincide · Leyó ${montoUsdt.toFixed(2).replace(".", ",")} USDT y faltan ${Math.abs(dif).toFixed(2).replace(".", ",")} USDT</div>`
+          : `<div class="recOcrEstado warn">⚠️ Pagó de más · Leyó ${montoUsdt.toFixed(2).replace(".", ",")} USDT (+${dif.toFixed(2).replace(".", ",")} USDT)</div>`;
+    return `${dupHtml}${estMsg}
+      <div class="visorOcrChips">
+        <span class="visorOcrChip">ID / Ref: ${d.ref ? esc(d.ref) : "—"}</span>
+        <span class="visorOcrChip">Monto: ${montoUsdt ? `${montoUsdt.toFixed(2).replace(".", ",")} USDT` : "—"}</span>
+        <span class="visorOcrChip">Exchange: ${d.banco ? esc(d.banco) : "Binance"}</span>
+      </div>`;
+  }
   const espBs = recEsperadoBs();
   const cmp = compararPagoConPedido(d, espBs);
   const m = cmp.montoBs || d.montoBs;
-  const dupHtml = recAlertaRefRepetidaHTML(d.ref, borrador?.pedido?.id);
   return `${dupHtml}${recOcrComparacionHTML(d, espBs)}
     <div class="visorOcrChips">
       <span class="visorOcrChip">Ref: ${d.ref ? esc(d.ref) : "—"}</span>
@@ -1469,8 +1502,8 @@ function iniciarEventosRecibir() {
       pintar();
       return;
     }
-    if (a === "menos" || a === "mas") { const it = p.items[+b.dataset.k]; it.q += a === "mas" ? 1 : -1; if (it.q <= 0) p.items.splice(+b.dataset.k, 1); }
-    if (a === "quitar") p.items.splice(+b.dataset.k, 1);
+    if (a === "menos" || a === "mas") { const it = p.items[+b.dataset.k]; it.q += a === "mas" ? 1 : -1; if (it.q <= 0) p.items.splice(+b.dataset.k, 1); recRecalcularDescUsdt(p); }
+    if (a === "quitar") { p.items.splice(+b.dataset.k, 1); recRecalcularDescUsdt(p); }
     if (a === "add") {
       const lista = recProdsCache.length ? recProdsCache : productos();
       const x = lista[+b.dataset.k];
@@ -1478,6 +1511,7 @@ function iniciarEventosRecibir() {
       const f = p.items.find(i => norm(i.n) === norm(x.n) && norm(i.d) === norm(x.d || ""));
       if (f) f.q++;
       else p.items.push({ q: 1, n: x.n, d: x.d || "", p: x.p, ...(x.bsFijo ? { bsFijo: x.bsFijo } : {}) });
+      recRecalcularDescUsdt(p);
     }
     if (a === "pago") {
       const nuevaForma = b.dataset.f;
@@ -1636,6 +1670,7 @@ function iniciarEventosRecibir() {
       }
       if (k === "delivery") {
         p.delivery = Math.max(0, num(el.value));
+        recRecalcularDescUsdt(p);
         guardarBorrador();
         recActualizarTotalesUI(p);
         refrescarRevision();

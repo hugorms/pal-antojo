@@ -1543,9 +1543,10 @@ $("#main").addEventListener("click", e => {
   }
   if (a === "bancoVerif") {
     if (!esAdmin()) { toast("Solo Administración puede verificar pagos en Banco."); return; }
-    let marcado = "";
+    let marcado = "", esUsdt = false;
     cambiarEstado(b.dataset.id, p => {
       const x = p.pagos.find(y => y.id === b.dataset.pid); if (!x) return;
+      esUsdt = x.forma === "USDT";
       if (estadoBancoDe(x) === "verificado") {
         x.revisado = false; x.estadoBanco = ""; x.motivoBanco = "";
         marcado = "pendiente";
@@ -1556,7 +1557,7 @@ $("#main").addEventListener("click", e => {
       x.revisadoPor = operadorActual();
       x.revisadoT = Date.now();
     });
-    if (marcado) toast(marcado === "verificado" ? "Pago móvil verificado ✓ (verde)." : "Marcado como pendiente.");
+    if (marcado) toast(marcado === "verificado" ? (esUsdt ? "Pago USDT verificado ✓ (verde)." : "Pago móvil verificado ✓ (verde).") : "Marcado como pendiente.");
     return;
   }
   if (a === "bancoRech") {
@@ -1564,11 +1565,13 @@ $("#main").addEventListener("click", e => {
     const pRef = pedidos[b.dataset.id];
     const xRef = pRef && pRef.pagos.find(y => y.id === b.dataset.pid);
     if (!xRef) return;
-    const motivo = prompt("¿Qué problema tiene este pago móvil? (Ej. No cayó en el banco, monto incompleto, ref. errónea)", xRef.motivoBanco || "No cayó en el banco");
+    const esUsdt = xRef.forma === "USDT";
+    const defMot = esUsdt ? "No cayó en Binance" : "No cayó en el banco";
+    const motivo = prompt(`¿Qué problema tiene este pago ${esUsdt ? "USDT" : "móvil"}? (Ej. ${defMot}, monto incompleto, ref. errónea)`, xRef.motivoBanco || defMot);
     if (motivo === null) return;
     cambiarEstado(b.dataset.id, p => {
       const x = p.pagos.find(y => y.id === b.dataset.pid); if (!x) return;
-      x.revisado = false; x.estadoBanco = "rechazado"; x.motivoBanco = String(motivo || "").trim() || "No cayó en el banco";
+      x.revisado = false; x.estadoBanco = "rechazado"; x.motivoBanco = String(motivo || "").trim() || defMot;
       x.revisadoPor = operadorActual(); x.revisadoT = Date.now();
     });
     toast("Marcado en rojo para Caja y Encargado.");
@@ -1590,9 +1593,11 @@ $("#main").addEventListener("click", e => {
     if (typeof deudaSetEstadoBancoAbono === "function") {
       const d = deudas[b.dataset.did];
       const ab = d && Array.isArray(d.abonos) ? d.abonos.find(y => y && y.id === b.dataset.aid) : null;
-      const motivo = prompt("¿Qué problema tiene este pago móvil? (Ej. No cayó en el banco, monto incompleto)", (ab && ab.motivoBanco) || "No cayó en el banco");
+      const esUsdt = ab && ab.forma === "USDT";
+      const defMot = esUsdt ? "No cayó en Binance" : "No cayó en el banco";
+      const motivo = prompt(`¿Qué problema tiene este pago ${esUsdt ? "USDT" : "móvil"}? (Ej. ${defMot}, monto incompleto)`, (ab && ab.motivoBanco) || defMot);
       if (motivo === null) return;
-      deudaSetEstadoBancoAbono(b.dataset.did, b.dataset.aid, "rechazado", String(motivo || "").trim() || "No cayó en el banco");
+      deudaSetEstadoBancoAbono(b.dataset.did, b.dataset.aid, "rechazado", String(motivo || "").trim() || defMot);
       toast("Abono marcado en rojo para Caja y Encargado.");
     }
     return;
@@ -2259,7 +2264,7 @@ function repConsolidadoHTML(saldos) {
   const quedaBsBcv = saldos.pm.quedaUsd + saldos.punto.quedaUsd + saldos.efBs.quedaUsd;
   const usdtRec = (saldos.usdt && saldos.usdt.entUsd) || 0;
   const tUsdt = num(repTasaUsdt);
-  const usdtTxt = tUsdt > 0 ? ` · <b>≈ ${fmt(quedaBsTot / tUsdt)} USDT</b>` : "";
+  const usdtTxt = tUsdt > 0 ? ` · <b>≈ ${fmt(quedaBsTot / tUsdt).replace("$", "USDT")}</b>` : "";
   return `<div>Divisas en efectivo ($): <b>Entró ${fmt(saldos.ef.entUsd)}</b>${saldos.ef.salUsd > 0.009 ? ` · Queda <b>${fmt(saldos.ef.quedaUsd)}</b>` : ""}</div>
     ${usdtRec > 0.009 ? `<div>USDT recibidos (Binance): <b>Entró ${fmt(usdtRec).replace("$", "USDT")}</b> (separado de gaveta física)</div>` : ""}
     <div>Total en Bs (Pago móvil + Punto + Efectivo Bs): <b>Entró ${fbs(entBsTot)}</b> · Queda <b>${fbs(quedaBsTot)}</b> (Ref. ${fmt(quedaBsBcv)} BCV${usdtTxt})</div>`;
@@ -2270,7 +2275,7 @@ function repPnlRefHTML(saldos) {
   const entBsTot = (saldos.pm.entBs || 0) + (saldos.punto.entBs || 0) + (saldos.efBs.entBs || 0);
   const entBsBcv = (saldos.pm.entUsd || 0) + (saldos.punto.entUsd || 0) + (saldos.efBs.entUsd || 0);
   const tUsdt = num(repTasaUsdt);
-  const usdtTxt = tUsdt > 0 ? ` · <b>≈ ${fmt(entBsTot / tUsdt)} USDT</b>` : "";
+  const usdtTxt = tUsdt > 0 ? ` · <b>≈ ${fmt(entBsTot / tUsdt).replace("$", "USDT")}</b>` : "";
   return `<div><b>1 $ en efectivo (divisa) ≠ 1 $ ref. BCV (Bs).</b> Este estado consolida todo en <b>$ ref. BCV</b>:</div>
     <div>💵 <b>Divisas físicas (Efectivo $):</b> ${fmt(entEfUsd)} <span class="meta">(billetes reales)</span></div>
     ${entUsdt > 0.009 ? `<div>🪙 <b>USDT (Binance):</b> ${fmt(entUsdt).replace("$", "USDT")} <span class="meta">(1:1 con $, separado de gaveta)</span></div>` : ""}
@@ -2447,7 +2452,7 @@ function pReportes() {
     return menuRep + cab + `
       <section class="card" id="repFormasCard">
         <div class="oh"><h3>${icono("dinero")} Dinero por forma de pago</h3><span class="meta">Entradas menos salidas del período (Cierre + Gastos y Nómina)</span></div>
-        <div class="kpis k4">
+        <div class="kpis ${saldos.usdt && saldos.usdt.entUsd > 0.009 ? "" : "k4"}">
           ${kpiForma("dinero", "Efectivo $", saldos.ef, false)}
           ${saldos.usdt && saldos.usdt.entUsd > 0.009 ? `<div class="kpi"><small class="icoTxt">${icono("usdt")}<span>USDT</span></small><b>${fmt(saldos.usdt.entUsd).replace("$", "USDT")}</b><span class="meta"><b>Cripto · Binance (1:1 con $)</b></span><span class="meta">Separado de gaveta física</span></div>` : ""}
           ${kpiForma("movil", "Pago móvil", saldos.pm, true)}
@@ -2845,12 +2850,20 @@ function pBanco() {
   const nVer = revisables.filter(r => r.est === "verificado").length;
   const nRech = revisables.filter(r => r.est === "rechazado").length;
   const nUsdt = filas.filter(r => esRowUsdt(r)).length;
+  if (bancoFiltro === "usdt" && !nUsdt) bancoFiltro = "todos";
   const bsTotal = pmRev.reduce((s, r) => s + montoBsDe(r), 0);
   const bsVer = pmRev.filter(r => r.est === "verificado").reduce((s, r) => s + montoBsDe(r), 0);
   const bsPendRech = pmRev.filter(r => r.est !== "verificado").reduce((s, r) => s + montoBsDe(r), 0);
   const usdtTotal = usdtRev.reduce((s, r) => s + montoUsdDe(r), 0);
   const usdtVer = usdtRev.filter(r => r.est === "verificado").reduce((s, r) => s + montoUsdDe(r), 0);
   const usdtPendRech = usdtRev.filter(r => r.est !== "verificado").reduce((s, r) => s + montoUsdDe(r), 0);
+  const fmtBancoPar = (bsVal, usdtVal) => {
+    const tieneBs = Math.abs(bsVal) > 0.009;
+    const tieneUsdt = Math.abs(usdtVal) > 0.009;
+    if (tieneBs && tieneUsdt) return `${fbs(bsVal)} + ${fmt(usdtVal).replace("$", "USDT")}`;
+    if (tieneUsdt) return fmt(usdtVal).replace("$", "USDT");
+    return fbs(bsVal);
+  };
 
   const ordEst = { rechazado: 0, pendiente: 1, verificado: 2, vuelto: 3 };
   const filtradas = filas
@@ -2875,8 +2888,8 @@ function pBanco() {
   const kpisHTML = `<div class="kpis ${usdtRev.length ? "k4" : "k3"}">
     <div class="kpi main"><small>Total Pago móvil</small><b>${fbs(bsTotal)}</b><span class="meta">${pmRev.length} pago${pmRev.length === 1 ? "" : "s"} Bs</span></div>
     ${usdtRev.length ? `<div class="kpi"><small class="icoTxt">${icono("usdt")}<span>Total USDT</span></small><b>${fmt(usdtTotal).replace("$", "USDT")}</b><span class="meta">✓ ${fmt(usdtVer).replace("$", "USDT")}${usdtPendRech > 0.009 ? ` · Pend. ${fmt(usdtPendRech).replace("$", "USDT")}` : ""}</span></div>` : ""}
-    <div class="kpi"><small>Verificado ✓</small><b class="okTxt">${fbs(bsVer)}</b><span class="meta">${nVer} en verde</span></div>
-    <div class="kpi"><small>Sin verificar / Mal</small><b${nRech ? ` class="low"` : ""}>${fbs(bsPendRech)}</b><span class="meta">${nPend} pend.${nRech ? ` · ${nRech} en rojo` : ""}</span></div>
+    <div class="kpi"><small>Verificado ✓</small><b class="okTxt">${fmtBancoPar(bsVer, usdtVer)}</b><span class="meta">${nVer} en verde</span></div>
+    <div class="kpi"><small>Sin verificar / Mal</small><b${nRech ? ` class="low"` : ""}>${fmtBancoPar(bsPendRech, usdtPendRech)}</b><span class="meta">${nPend} pend.${nRech ? ` · ${nRech} en rojo` : ""}</span></div>
   </div>`;
 
   const alertaRoja = nRech
@@ -4919,7 +4932,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v178";
+const APP_VERSION = "v179";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
