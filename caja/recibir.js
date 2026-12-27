@@ -266,13 +266,14 @@ function pedidoVacio(origen) {
 
 function pagoNuevo(forma, usd) {
   const t = tasaHoy();
+  const esUsdt = forma === "USDT";
   return {
     id: uid(),
     forma,
     ref: "",
-    banco: "",
+    banco: esUsdt ? "Binance" : "",
     bs: forma === "Pago móvil" || forma === "Punto" || forma === "Efectivo Bs" ? (t ? Math.round(usd * t * 100) / 100 : "") : "",
-    usdIn: forma === "Efectivo $" || forma === "Devolución" ? Math.round(usd * 100) / 100 : "",
+    usdIn: forma === "Efectivo $" || forma === "Devolución" || esUsdt ? Math.round(usd * 100) / 100 : "",
     cobrado: forma !== "Efectivo $" && forma !== "Efectivo Bs",
     pagaCon: 0,
     vueltoMedio: "",
@@ -283,14 +284,20 @@ function pagoNuevo(forma, usd) {
 }
 
 function usdDe(x) {
-  if (x.forma === "Efectivo $") return num(x.usdIn);
+  if (x.forma === "Efectivo $" || x.forma === "USDT") return num(x.usdIn);
   if (x.forma === "Devolución") return -num(x.usdIn);
   const t = tasaHoy();
   return t ? num(x.bs) / t : 0;
 }
 
 function recTienePagoMovil(b) {
-  return !!(b && (b.pagos || []).some(x => x.forma === "Pago móvil" || (x.forma === "Devolución" && x.medio === "Pago móvil")));
+  return !!(b && (b.pagos || []).some(x => x.forma === "Pago móvil" || x.forma === "USDT" || (x.forma === "Devolución" && (x.medio === "Pago móvil" || x.medio === "USDT"))));
+}
+
+function recTieneUsdtSolo(b) {
+  if (!b) return false;
+  const pagos = b.pagos || [];
+  return pagos.some(x => x.forma === "USDT") && !pagos.some(x => x.forma === "Pago móvil");
 }
 
 function recEsPagoFisico(b) {
@@ -426,7 +433,7 @@ function editorHTML() {
         ${existe ? `<h4>Pagos ya registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${x.forma === "Vuelto" ? `Vuelto (${esc(x.medio || "")})` : esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
         <div id="recOcrSlot">${usaPm ? recOcrBoxHTML() : ""}</div>
         <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
-        <div class="chips">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
+        <div class="chips">${["Pago móvil", "USDT", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
         ${b.modo === "nuevo" && typeof cajaAbiertaHoy === "function" && !cajaAbiertaHoy() ? `<p class="msg bad">🔒 La caja de hoy está cerrada. Administración o Encargado debe abrirla antes de registrar pedidos nuevos.</p>` : ""}
         <div id="revision"></div>
         ${puedeAvisar ? `<label class="recAvisoCard${b.avisarPago ? " on" : ""}"><input type="checkbox" id="e-avisarPago"${b.avisarPago ? " checked" : ""}><span>${avisoTexto}</span></label>` : ""}
@@ -550,10 +557,31 @@ function pagoHTML(x) {
           ${vMedio === "Pago móvil" ? `<label style="max-width:220px">Ref. del vuelto (opcional)<input data-p="${k}" data-f="vueltoRef" inputmode="numeric" maxlength="6" value="${esc(x.vueltoRef || "")}" placeholder="Últimos 6 dígitos"></label>` : ""}` : ""}
       </div>` : ""}</div>`;
   }
+  if (x.forma === "USDT") {
+    const refOk = /^[A-Za-z0-9]{6,24}$/.test(String(x.ref || "").trim());
+    return `<div class="pago recPagoMovil" data-pago-card="${k}">
+      <div class="oh"><b class="icoTxt">${recIco("usdt")}<span>USDT (${esc(x.banco || "Binance")})</span></b>${quitar}</div>
+      <div class="recPmGrid">
+        <label>ID de orden / Ref.
+          <input class="recRefInp${refOk ? " ok" : ""}" data-p="${k}" data-f="ref" maxlength="24" value="${esc(x.ref)}" placeholder="6+ caracteres">
+        </label>
+        <label>Monto (USDT · 1:1)
+          <div class="recBsRow">
+            <input data-p="${k}" data-f="usdIn" inputmode="decimal" value="${esc(String(x.usdIn).replace(".", ","))}">
+            <button type="button" class="btn ghost recMiniBtn" data-rec="montoExacto" data-id="${k}" title="Llenar monto exacto en USDT">= Exacto</button>
+          </div>
+        </label>
+      </div>
+      <label>Exchange<input data-p="${k}" data-f="banco" value="${esc(x.banco || "Binance")}" list="exchangesUsdtRec" placeholder="Ej. Binance"></label>
+      <datalist id="exchangesUsdtRec"><option value="Binance"><option value="Bybit"><option value="OKX"><option value="El Dorado"><option value="KuCoin"></datalist>
+      <label class="recVistoCard${x.visto ? " on" : ""}"><input type="checkbox" data-p="${k}" data-f="visto"${x.visto ? " checked" : ""}><span>Ya lo vi recibido en ${esc(x.banco || "Binance")}</span></label>
+    </div>`;
+  }
   return `<div class="pago"><div class="oh"><b>↩️ Devolución al cliente</b>${quitar}</div><div class="fields">
       <label>Monto ($)<input data-p="${k}" data-f="usdIn" inputmode="decimal" value="${esc(String(x.usdIn).replace(".", ","))}"></label>
-      <label>Cómo<select data-p="${k}" data-f="medio">${["Pago móvil", "Punto", "Efectivo $", "Efectivo Bs"].map(m => `<option${m === x.medio ? " selected" : ""}>${m}</option>`).join("")}</select></label>
-      ${x.medio === "Pago móvil" ? `<label>Ref. (6 dígitos)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}"></label>` : ""}</div></div>`;
+      <label>Cómo<select data-p="${k}" data-f="medio">${["Pago móvil", "USDT", "Punto", "Efectivo $", "Efectivo Bs"].map(m => `<option${m === x.medio ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      ${x.medio === "Pago móvil" ? `<label>Ref. (6 dígitos)<input data-p="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref)}"></label>` : ""}
+      ${x.medio === "USDT" ? `<label>ID / Ref. USDT<input data-p="${k}" data-f="ref" maxlength="24" value="${esc(x.ref)}"></label>` : ""}</div></div>`;
 }
 
 function revisar() {
@@ -565,7 +593,7 @@ function revisar() {
   const usadas = refsUsadas(p.id), vistas = new Set();
   const enBs = b.pagos.some(x => x.forma === "Pago móvil" || x.forma === "Punto" || x.forma === "Efectivo Bs"
     || (x.forma === "Efectivo $" && num(x.pagaCon) > num(x.usdIn) + 0.01 && (x.vueltoMedio === "Efectivo Bs" || x.vueltoMedio === "Pago móvil"))
-    || (x.forma === "Devolución" && x.medio !== "Efectivo $"));
+    || (x.forma === "Devolución" && x.medio !== "Efectivo $" && x.medio !== "USDT"));
   if (enBs && !tasaHoy()) errores.push("Pon la tasa del día arriba para pasar los Bs a dólares.");
   b.pagos.forEach(x => {
     if (x.forma === "Pago móvil") {
@@ -575,6 +603,14 @@ function revisar() {
       vistas.add(x.ref);
       if (!(num(x.bs) > 0)) errores.push("Falta el monto del pago móvil en Bs.");
       if (!x.visto) errores.push("Marca \"Ya lo vi en el banco\" cuando el pago aparezca en tu banco.");
+    } else if (x.forma === "USDT") {
+      const refU = String(x.ref || "").trim();
+      if (!/^[A-Za-z0-9]{6,24}$/.test(refU)) errores.push("Escribe el ID de orden o referencia USDT (mínimo 6 caracteres).");
+      else if (usadas.has(refU)) errores.push(`La referencia ${refU} ya se usó en el pedido ${usadas.get(refU)}. Puede ser un capture reenviado.`);
+      else if (vistas.has(refU)) errores.push(`La referencia ${refU} está repetida en este pedido.`);
+      vistas.add(refU);
+      if (!(num(x.usdIn) > 0)) errores.push("Falta el monto recibido en USDT.");
+      if (!x.visto) errores.push(`Marca "Ya lo vi recibido en ${x.banco || "Binance"}" cuando el pago aparezca en tu exchange.`);
     } else if (x.forma === "Devolución") {
       if (!(num(x.usdIn) > 0)) errores.push("Falta el monto de la devolución.");
       if (x.medio === "Pago móvil" && !/^\d{6}$/.test(x.ref || "")) errores.push("Escribe los últimos 6 dígitos de la ref. de devolución.");
@@ -674,8 +710,39 @@ function recOcrBoxHTML() {
     </div>`;
   }
 
+  const esUsdt = recTieneUsdtSolo(borrador);
   const datos = (ocr && ocr.datos) || (txtPago && txtPago.datos) || null;
   if (!datos) return "";
+  if (esUsdt) {
+    const montoUsdt = Number(datos.montoUsd) || 0;
+    const espUsd = Math.round(totalDe(borrador.pedido) * 100) / 100;
+    const dif = montoUsdt > 0 && espUsd > 0 ? Math.round((montoUsdt - espUsd) * 100) / 100 : 0;
+    const tol = Math.max(0.02, espUsd * 0.01);
+    const est = !montoUsdt ? "warn" : Math.abs(dif) <= tol ? "ok" : dif < 0 ? "bad" : "warn";
+    const estMsg = !montoUsdt
+      ? `<div class="recOcrEstado warn">⚠️ No se detectó el monto USDT — verifica en el capture</div>`
+      : est === "ok"
+        ? `<div class="recOcrEstado ok">✅ Monto USDT coincide exacto (${montoUsdt.toFixed(2).replace(".", ",")} USDT)</div>`
+        : dif < 0
+          ? `<div class="recOcrEstado bad">❌ No coincide · Leyó ${montoUsdt.toFixed(2).replace(".", ",")} USDT y faltan ${Math.abs(dif).toFixed(2).replace(".", ",")} USDT</div>`
+          : `<div class="recOcrEstado warn">⚠️ Pagó de más · Leyó ${montoUsdt.toFixed(2).replace(".", ",")} USDT (+${dif.toFixed(2).replace(".", ",")} USDT)</div>`;
+    return `<div class="recOcrBox ${est}">
+      <div class="recOcrHead">
+        <b class="icoTxt">${ocr ? `${recIco("lupa")}<span>Lectura del capture USDT (OCR)</span>` : `${recIco("chat")}<span>Datos enviados por el cliente</span>`}</b>
+        <div class="acts">
+          <button type="button" class="btn ghost recMiniBtn" data-rec="ocrAplicar">Aplicar datos</button>
+          ${u ? `<button type="button" class="btn ghost recMiniBtn" data-rec="ocrReleer">${recIco("recargar")} Releer</button>` : ""}
+        </div>
+      </div>
+      ${estMsg}
+      <div class="recOcrChips">
+        <span class="recOcrChip">ID / Ref: <b>${datos.ref ? esc(datos.ref) : "Sin detectar"}</b></span>
+        <span class="recOcrChip">Monto: <b>${montoUsdt ? `${montoUsdt.toFixed(2).replace(".", ",")} USDT` : "Sin detectar"}</b></span>
+        <span class="recOcrChip">Exchange: <b>${datos.banco ? esc(datos.banco) : "Binance"}</b></span>
+      </div>
+      ${ocr && ocr.texto ? `<details class="recOcrRaw"><summary>Ver texto leído del capture</summary><pre>${esc(ocr.texto)}</pre></details>` : ""}
+    </div>`;
+  }
   const cmp = compararPagoConPedido(datos, espBs);
   const montoFinal = cmp.montoBs || datos.montoBs;
   const dupHtml = recAlertaRefRepetidaHTML(datos.ref, borrador.pedido.id);
@@ -721,6 +788,32 @@ function recVisorInfoHTML(u) {
 
 function recAplicarDatosPago(datos, opts = {}) {
   if (!borrador || !datos) return;
+  if (recTieneUsdtSolo(borrador)) {
+    const xU = borrador.pagos.find(y => y.forma === "USDT");
+    if (!xU) return;
+    const main = document.getElementById("main");
+    let cambio = false;
+    if (datos.ref && (opts.forzar || !xU.ref)) {
+      xU.ref = String(datos.ref).replace(/[^A-Za-z0-9]/g, "").slice(0, 24);
+      const inpRef = main?.querySelector(`input[data-p="${CSS.escape(xU.id)}"][data-f="ref"]`);
+      if (inpRef) { inpRef.value = xU.ref; inpRef.classList.toggle("ok", /^[A-Za-z0-9]{6,24}$/.test(xU.ref)); }
+      cambio = true;
+    }
+    if (datos.banco && (opts.forzar || !xU.banco)) {
+      xU.banco = datos.banco;
+      const inpB = main?.querySelector(`input[data-p="${CSS.escape(xU.id)}"][data-f="banco"]`);
+      if (inpB) inpB.value = xU.banco;
+      cambio = true;
+    }
+    if (Number(datos.montoUsd) > 0 && (opts.forzar || !xU._editado)) {
+      xU.usdIn = Number(datos.montoUsd);
+      const inpU = main?.querySelector(`input[data-p="${CSS.escape(xU.id)}"][data-f="usdIn"]`);
+      if (inpU) inpU.value = String(xU.usdIn).replace(".", ",");
+      cambio = true;
+    }
+    if (cambio) { guardarBorrador(); refrescarRevision(); }
+    return;
+  }
   const x = borrador.pagos.find(y => y.forma === "Pago móvil");
   if (!x) return;
   const main = document.getElementById("main");
@@ -788,10 +881,13 @@ async function recEjecutarOcr(idx = capIdx, forzar = false) {
   try {
     const s = typeof sesionViva === "function" ? await sesionViva().catch(() => null) : null;
     if (!s || !s.access_token) throw new Error("Inicia sesión para leer el capture.");
+    const esUsdt = recTieneUsdtSolo(borrador);
     const espBs = recEsperadoBs();
-    const payload = prev.mediaPath
-      ? { mediaPath: prev.mediaPath, esperadoBs: espBs }
-      : { ...(await recBlobUrlABase64(u)), esperadoBs: espBs };
+    const espUsd = Math.round(totalDe(borrador.pedido) * 100) / 100;
+    const baseImg = prev.mediaPath ? { mediaPath: prev.mediaPath } : (await recBlobUrlABase64(u));
+    const payload = esUsdt
+      ? { ...baseImg, tipo: "usdt", esperadoUsd: espUsd }
+      : { ...baseImg, tipo: "pm", esperadoBs: espBs };
 
     const r = await fetch(`${SB_URL}/api/wa/ocr`, {
       method: "POST",
@@ -817,7 +913,7 @@ async function recEjecutarOcr(idx = capIdx, forzar = false) {
   }
 }
 
-const REC_MEDIOS_DEV = ["Pago móvil", "Punto", "Efectivo Bs", "Efectivo $"];
+const REC_MEDIOS_DEV = ["Pago móvil", "USDT", "Punto", "Efectivo Bs", "Efectivo $"];
 function recMediosCobrado(pedido) {
   const mapa = new Map(REC_MEDIOS_DEV.map(m => [m, 0]));
   vivos(pedido).filter(x => x.cobrado).forEach(x => {
@@ -844,7 +940,7 @@ function abrirBorrador(pedido, modo, opts = {}) {
   verDatosPed = modo === "editar" || !pedido.items.length || !String(pedido.cliente || "").trim();
   if (modo === "nuevo") {
     const formaRaw = opts.forma || pedido.pago || "";
-    const forma = /efectivo \$/i.test(formaRaw) ? "Efectivo $" : /efectivo/i.test(formaRaw) ? "Efectivo Bs" : /punto/i.test(formaRaw) ? "Punto" : "Pago móvil";
+    const forma = /usdt|binance/i.test(formaRaw) ? "USDT" : /efectivo \$/i.test(formaRaw) ? "Efectivo $" : /efectivo/i.test(formaRaw) ? "Efectivo Bs" : /punto/i.test(formaRaw) ? "Punto" : "Pago móvil";
     if (pedido.origen === "mostrador" && !opts.forma) b.pagos = [];
     else {
       const pg = pagoNuevo(forma, totalDe(pedido));
@@ -980,9 +1076,9 @@ function guardarPedido() {
         },
       ];
     }
-    let bsVal = num(x.bs);
+    let bsVal = x.forma === "USDT" ? 0 : num(x.bs);
     if (forma === "Devolución") {
-      if (x.medio === "Efectivo $") {
+      if (x.medio === "Efectivo $" || x.medio === "USDT") {
         bsVal = 0;
       } else {
         const origPagos = anterior ? vivos(anterior).filter(y => y.forma === x.medio && y.usd > 0) : [];
@@ -1000,11 +1096,11 @@ function guardarPedido() {
       forma,
       medio: x.forma === "Devolución" ? x.medio : undefined,
       ref: x.ref,
-      banco: x.banco,
+      banco: x.banco || (x.forma === "USDT" ? "Binance" : ""),
       bs: bsVal,
       tasa: t,
       usd: usdVal,
-      cobrado: x.forma === "Pago móvil" || x.forma === "Devolución" ? true : !!x.cobrado,
+      cobrado: x.forma === "Pago móvil" || x.forma === "USDT" || x.forma === "Devolución" ? true : !!x.cobrado,
       revisado: x.forma === "Devolución" ? true : undefined,
       quien,
       hora: ah.hora,
@@ -1284,7 +1380,7 @@ function iniciarEventosRecibir() {
         const p = borrador.pedido;
         const otros = cubiertoDe(p, borrador.pagos.filter(y => y.id !== x.id).map(y => ({ usd: usdDe(y) })));
         const restaUsd = Math.max(0, totalDe(p) - otros);
-        if (x.forma === "Efectivo $") {
+        if (x.forma === "Efectivo $" || x.forma === "USDT") {
           const exactUsd = Math.round(restaUsd * 100) / 100;
           x.usdIn = exactUsd;
           const inp = main.querySelector(`input[data-p="${CSS.escape(x.id)}"][data-f="usdIn"]`);
@@ -1427,14 +1523,17 @@ function iniciarEventosRecibir() {
         return;
       } else if (f === "medio") {
         x.medio = el.value;
-        if (x.medio !== "Pago móvil") x.ref = "";
+        if (x.medio !== "Pago móvil" && x.medio !== "USDT") x.ref = "";
         guardarBorrador();
         pintar();
         return;
       } else if (f === "ref") {
-        x.ref = el.value.replace(/\D/g, "").slice(0, 6);
+        const esRefUsdt = x.forma === "USDT" || (x.forma === "Devolución" && x.medio === "USDT");
+        x.ref = esRefUsdt
+          ? el.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
+          : el.value.replace(/\D/g, "").slice(0, 6);
         if (el.value !== x.ref) el.value = x.ref;
-        el.classList.toggle("ok", /^\d{6}$/.test(x.ref));
+        el.classList.toggle("ok", esRefUsdt ? /^[A-Za-z0-9]{6,24}$/.test(x.ref) : /^\d{6}$/.test(x.ref));
       } else if (f === "vueltoRef") {
         x.vueltoRef = el.value.replace(/\D/g, "").slice(0, 6);
         if (el.value !== x.vueltoRef) el.value = x.vueltoRef;

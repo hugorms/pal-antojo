@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { crearGestorQrBancos, WA_BANCOS } = require("./qr");
-const { crearModuloOcr, compararPagoConPedido } = require("./ocr");
+const { crearModuloOcr, compararPagoConPedido, compararPagoUsdtConPedido } = require("./ocr");
 const { enviarPush, endpointSeguro, VAPID_PUBLICA_DEFECTO } = require("./push");
 
 const EVO_URL = (process.env.EVOLUTION_API_URL || "http://evolution-api:8080").replace(/\/+$/, "");
@@ -865,18 +865,26 @@ function crearModuloWa({ pool, dataDir, extraerBearer, conSesionPg, readJsonBody
 
     if (req.method === "POST" && url.pathname === "/api/wa/ocr") {
       const body = await readJsonBody(req, 7 * 1024 * 1024);
+      const tipo = String(body.tipo || "").toLowerCase() === "usdt" ? "usdt" : "pm";
       let resOcr;
       if (body.mediaPath) {
-        resOcr = await ocrMod.leerImagenArchivo(String(body.mediaPath));
+        resOcr = await ocrMod.leerImagenArchivo(String(body.mediaPath), { tipo });
       } else if (body.base64) {
-        resOcr = await ocrMod.leerImagenBase64(body.base64, body.mime, { sinCache: Boolean(body.sinCache) });
+        resOcr = await ocrMod.leerImagenBase64(body.base64, body.mime, { sinCache: Boolean(body.sinCache), tipo });
       } else {
         return sendJson(res, 400, { message: "Falta la imagen a analizar." });
       }
-      const comparacion = compararPagoConPedido(resOcr.datos, Number(body.esperadoBs) || 0);
-      if (comparacion.montoBs) resOcr.datos.montoBs = comparacion.montoBs;
+      let comparacion;
+      if (tipo === "usdt") {
+        comparacion = compararPagoUsdtConPedido(resOcr.datos, Number(body.esperadoUsd) || 0);
+        if (comparacion.montoUsd) resOcr.datos.montoUsd = comparacion.montoUsd;
+      } else {
+        comparacion = compararPagoConPedido(resOcr.datos, Number(body.esperadoBs) || 0);
+        if (comparacion.montoBs) resOcr.datos.montoBs = comparacion.montoBs;
+      }
       return sendJson(res, 200, {
         ok: true,
+        tipo,
         texto: resOcr.texto,
         datos: resOcr.datos,
         comparacion,

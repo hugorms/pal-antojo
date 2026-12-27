@@ -6,7 +6,7 @@
 //   "deu:<id>" → { id, tipo: "fiado"|"manual", pedidoId, deudor, telefono, concepto, nota, usd, bsOrig, tasaOrig, fecha, hora, turno, por, t, abonos: [...], anulado, motivo, anuladoPor, anuladoT, rev, actualizado }
 "use strict";
 
-const DEU_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto"];
+const DEU_FORMAS = ["Efectivo $", "Efectivo Bs", "Pago móvil", "USDT", "Punto"];
 const deuIco = k => (typeof icono === "function" ? icono(k) : "");
 const deuLeer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } };
 let deudas = deuLeer("pa.deudas", {}); // id → deuda
@@ -82,7 +82,7 @@ function deudasAbonosPmBanco(hoy, ayer) {
   Object.values(deudas).forEach(d => {
     if (!d || d.anulado) return;
     deuAbonosVivos(d).forEach(a => {
-      if (a.forma !== "Pago móvil") return;
+      if (a.forma !== "Pago móvil" && a.forma !== "USDT") return;
       if (a.fecha === hoy) out.push({ d, a, ayer: false });
       else if (ayer && a.fecha === ayer && !(a.estadoBanco === "verificado" || (!a.estadoBanco && a.revisado))) out.push({ d, a, ayer: true });
     });
@@ -94,8 +94,8 @@ function deudasRefsUsadas(excluirDid) {
   Object.values(deudas).forEach(d => {
     if (!d || d.anulado || d.id === excluirDid) return;
     deuAbonosVivos(d).forEach(a => {
-      if (a.forma === "Pago móvil" && /^\d{6}$/.test(a.ref || "")) {
-        m.set(a.ref, `Fiado ${d.deudor || d.id}`);
+      if ((a.forma === "Pago móvil" || a.forma === "USDT") && /^[A-Za-z0-9]{6,24}$/.test(String(a.ref || "").trim())) {
+        m.set(String(a.ref).trim(), `Fiado ${d.deudor || d.id}`);
       }
     });
   });
@@ -367,10 +367,11 @@ function deuFormNuevaHTML() {
 function deuFormCobrarHTML() {
   if (!deuCobrar) return "";
   const f = deuCobrar, t = tasaHoy();
+  const esUsdt = f.forma === "USDT";
   const saldoTxt = fmt(f.saldoUsd) + (t ? ` · ${fbs(f.saldoUsd * t)}` : "");
-  const mons = f.forma === "Efectivo $" ? ["$"] : ["Bs", "$"];
+  const mons = (f.forma === "Efectivo $" || esUsdt) ? ["$"] : ["Bs", "$"];
   let fotoHTML = "";
-  if (f.forma === "Pago móvil") {
+  if (f.forma === "Pago móvil" || esUsdt) {
     if (f.foto) {
       if (typeof hidratarFotoPago === "function") hidratarFotoPago(f.foto);
       const rawPrev = typeof pagoFotoPreview !== "undefined" ? (pagoFotoPreview.get(f.foto) || "") : "";
@@ -403,15 +404,20 @@ function deuFormCobrarHTML() {
     ${fotoHTML}
     <div class="fields">
       <label>Forma de pago<select data-dc="forma">${DEU_FORMAS.map(x => `<option${x === f.forma ? " selected" : ""}>${x}</option>`).join("")}</select></label>
-      <label>Monto<input data-dc="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 5"></label>
+      <label>Monto${esUsdt ? " (USDT · 1:1)" : ""}<input data-dc="monto" inputmode="decimal" value="${esc(f.monto)}" placeholder="Ej. 5"></label>
       <label>En<select data-dc="mon">${mons.map(m => `<option${m === f.mon ? " selected" : ""}>${m}</option>`).join("")}</select></label>
       ${f.forma === "Pago móvil" ? `
         <label>Últimos 6 dígitos de la ref. *<input data-dc="ref" inputmode="numeric" maxlength="6" value="${esc(f.ref)}" placeholder="123456"></label>
         <label>Banco<input data-dc="banco" list="bancos" value="${esc(f.banco)}" placeholder="Ej. Banesco"></label>
         <label>Teléfono (opcional)<input data-dc="telefono" inputmode="tel" maxlength="11" value="${esc(f.telefono)}" placeholder="04141234567"></label>
       ` : ""}
+      ${esUsdt ? `
+        <label>ID de orden / Referencia *<input data-dc="ref" maxlength="24" value="${esc(f.ref)}" placeholder="Últimos 6+ caracteres / ID orden"></label>
+        <label>Exchange<input data-dc="banco" list="exchangesUsdt" value="${esc(f.banco || "Binance")}" placeholder="Ej. Binance"></label>
+      ` : ""}
       <label class="ancho">Nota (opcional)<input data-dc="nota" value="${esc(f.nota)}" placeholder="Ej. Abono parcial"></label>
     </div>
+    <datalist id="exchangesUsdt"><option value="Binance"><option value="Bybit"><option value="OKX"><option value="El Dorado"><option value="KuCoin"></datalist>
     <p class="meta" id="deuCobEquiv">${deuEquivCobroHTML(f)}</p>
     <div class="acts">
       <button type="button" class="btn brand" data-da="confirmarCobro">✓ Registrar cobro</button>
@@ -562,17 +568,24 @@ function deuGuardarNueva() {
 function deuRegistrarCobro() {
   const f = deuCobrar; if (!f) return;
   const m = num(f.monto), t = tasaHoy();
+  const esUsdt = f.forma === "USDT";
   if (!(m > 0)) { toast("Escribe el monto que pagó."); return; }
-  if ((f.mon === "Bs" || f.forma !== "Efectivo $") && !(t > 0)) { toast("Pon la tasa del día arriba."); return; }
-  let ref = String(f.ref || "").replace(/\D/g, "").slice(0, 6);
+  if ((f.mon === "Bs" || (f.forma !== "Efectivo $" && !esUsdt)) && !(t > 0)) { toast("Pon la tasa del día arriba."); return; }
+  let ref = "";
   if (f.forma === "Pago móvil") {
+    ref = String(f.ref || "").replace(/\D/g, "").slice(0, 6);
     if (!/^\d{6}$/.test(ref)) { toast("Escribe los últimos 6 dígitos de la referencia."); return; }
     if (typeof refsUsadas === "function") {
       const usadas = refsUsadas("");
       if (usadas.has(ref)) { toast(`La referencia ${ref} ya se usó en ${usadas.get(ref)}.`); return; }
     }
-  } else {
-    ref = "";
+  } else if (esUsdt) {
+    ref = String(f.ref || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 24);
+    if (!/^[A-Za-z0-9]{6,24}$/.test(ref)) { toast("Escribe el ID de orden o referencia USDT (mínimo 6 caracteres)."); return; }
+    if (typeof refsUsadas === "function") {
+      const usadas = refsUsadas("");
+      if (usadas.has(ref)) { toast(`La referencia ${ref} ya se usó en ${usadas.get(ref)}.`); return; }
+    }
   }
   const objetivos = f.modo === "persona"
     ? deudasPendientes().filter(d => deuPersonaKey(d.deudor) === f.personaKey).sort((a, b) => (a.t || 0) - (b.t || 0))
@@ -596,7 +609,7 @@ function deuRegistrarCobro() {
     const ap = Math.min(saldo, restaUsd);
     if (ap <= 0.004) return;
     const apUsd = deuRed(ap);
-    const apBs = (f.forma === "Efectivo $" && f.mon === "$") ? 0
+    const apBs = ((f.forma === "Efectivo $" || esUsdt) && f.mon === "$") ? 0
       : (f.mon === "Bs" && objetivos.length === 1 && Math.abs(pagadoUsd - apUsd) <= 0.02) ? deuRed(m)
       : (t ? deuRed(apUsd * t) : 0);
     d.abonos = Array.isArray(d.abonos) ? d.abonos : [];
@@ -607,9 +620,9 @@ function deuRegistrarCobro() {
       bs: apBs,
       tasa: t || 0,
       ref,
-      banco: f.forma === "Pago móvil" ? String(f.banco || "").trim() : "",
+      banco: f.forma === "Pago móvil" ? String(f.banco || "").trim() : (esUsdt ? String(f.banco || "Binance").trim() : ""),
       telefono: f.forma === "Pago móvil" ? String(f.telefono || "").replace(/\D/g, "").slice(0, 11) : "",
-      ...(f.forma === "Pago móvil" && f.foto ? { foto: f.foto } : {}),
+      ...((f.forma === "Pago móvil" || esUsdt) && f.foto ? { foto: f.foto } : {}),
       nota: String(f.nota || "").trim(),
       fecha: ah.fecha,
       hora: ah.hora,
@@ -747,7 +760,9 @@ document.addEventListener("input", e => {
   if (el.dataset.dc && deuCobrar) {
     const k = el.dataset.dc;
     if (k === "ref") {
-      deuCobrar.ref = el.value.replace(/\D/g, "").slice(0, 6);
+      deuCobrar.ref = deuCobrar.forma === "USDT"
+        ? el.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
+        : el.value.replace(/\D/g, "").slice(0, 6);
       if (el.value !== deuCobrar.ref) el.value = deuCobrar.ref;
       return;
     }
@@ -778,8 +793,9 @@ document.addEventListener("change", e => {
     const k = el.dataset.dc, t = tasaHoy();
     deuCobrar[k] = el.value;
     if (k === "forma") {
-      if (el.value === "Efectivo $") {
+      if (el.value === "Efectivo $" || el.value === "USDT") {
         deuCobrar.mon = "$";
+        if (el.value === "USDT" && !deuCobrar.banco) deuCobrar.banco = "Binance";
         if (deuCobrar.saldoUsd > 0) deuCobrar.monto = deuDec(deuCobrar.saldoUsd);
       } else {
         deuCobrar.mon = t > 0 ? "Bs" : "$";

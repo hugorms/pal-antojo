@@ -370,23 +370,156 @@ async function leerTesseract(imgPath, psm, timeout = 6500) {
   }
 }
 
+const EXCHANGES_PATRONES = [
+  ["Binance", /\b(?:binance(?:\s*pay)?|tucriptoseguro)\b/i],
+  ["Bybit", /\bbybit\b/i],
+  ["OKX", /\bokx\b/i],
+  ["KuCoin", /\bkucoin\b/i],
+  ["El Dorado", /\bel\s*dorado\b/i],
+  ["Trust Wallet", /\btrust\s*wallet\b/i],
+  ["MetaMask", /\bmetamask\b/i],
+];
+
+function detectarExchangeUsdt(texto) {
+  const s = String(texto || "");
+  for (const [nombre, re] of EXCHANGES_PATRONES) {
+    if (re.test(s)) return nombre;
+  }
+  return "";
+}
+
+function extraerDatosUsdtTexto(texto) {
+  const raw = String(texto || "").replace(/\r/g, "");
+  const lineas = raw.split("\n").map(l => l.trim()).filter(Boolean);
+  const banco = detectarExchangeUsdt(raw);
+
+  // Montos en USDT / USD (ignora comisiones, saldos, red)
+  const ignorarRe = /(?:comisi[oó]n|fee|saldo|balance|disponible|red|network|rate|tasa)/i;
+  const numTok = "(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,6})|\\d+(?:[.,]\\d{1,6})?)";
+  const monedaRe = new RegExp(`[-+]?\\s*${numTok}\\s*(?:USDT|USDC|BUSD|USD)\\b|\\b(?:USDT|USDC|BUSD|USD|US\\$)\\s*[:.]?\\s*[-+]?\\s*${numTok}|(?<![A-Za-z])\\$\\s*[-+]?\\s*${numTok}`, "ig");
+  const labelMontoRe = new RegExp(`\\b(?:monto|cantidad|amount|total|pagado|enviado|recibido|sent|paid|received)\\s*[:.]?\\s*[-+]?\\s*(?:USDT|USDC|BUSD|USD|US\\$|\\$)?\\s*${numTok}`, "i");
+  const labelSoloRe = /^(?:monto|cantidad|amount|total|pagado|enviado|recibido|sent|paid|received)\s*[:.]?$/i;
+
+  const prio = [];
+  const sec = [];
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (ignorarRe.test(l)) continue;
+    let hubo = false;
+    monedaRe.lastIndex = 0;
+    let m;
+    while ((m = monedaRe.exec(l)) !== null) {
+      const val = parsearNumeroVe(m[1] || m[2] || m[3]);
+      if (val > 0) {
+        prio.push(Math.round(val * 100) / 100);
+        hubo = true;
+      }
+    }
+    const ml = l.match(labelMontoRe);
+    if (ml) {
+      const val = parsearNumeroVe(ml[1]);
+      if (val > 0) {
+        prio.push(Math.round(val * 100) / 100);
+        hubo = true;
+      }
+    }
+    if (!hubo && labelSoloRe.test(l) && lineas[i + 1]) {
+      const mSig = lineas[i + 1].match(/\d[\d.,]*/);
+      const val = mSig ? parsearNumeroVe(mSig[0]) : 0;
+      if (val > 0) sec.push(Math.round(val * 100) / 100);
+    }
+  }
+  const montosUsdCandidatos = [...new Set([...prio, ...sec].filter(v => v > 0))];
+  const montoUsd = montosUsdCandidatos.length ? montosUsdCandidatos[0] : null;
+
+  // Referencia / ID de orden (Binance Pay Order ID, TxID, etc.)
+  let ref = "";
+  let refCompleta = "";
+  const labelRefRe = /(?:id\s*(?:de\s*)?(?:orden|pago|transacci[oó]n)|order\s*id|pay\s*id|transaction\s*id|tx\s*id|referencia|ref\.?|nro\.?\s*op(?:eraci[oó]n)?)/i;
+  const limpiarRefUsdt = tok => {
+    const clean = String(tok || "").replace(/[^A-Za-z0-9]/g, "");
+    if (clean.length < 6 || clean.length > 32) return "";
+    if ((clean.match(/\d/g) || []).length < 4) return "";
+    if (esTelefonoVe(clean)) return "";
+    return clean;
+  };
+  const truncRefUsdt = full => (full.length > 18 ? full.slice(-12) : full);
+
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (!labelRefRe.test(l)) continue;
+    const mSame = l.match(/(?:order\s*id|pay\s*id|transaction\s*id|tx\s*id|id\s*(?:de\s*)?(?:orden|pago|transacci[oó]n)|referencia|ref\.?|op(?:eraci[oó]n)?)\s*[:.#°-]?\s*([A-Za-z0-9-]{6,32})/i);
+    const cSame = mSame && limpiarRefUsdt(mSame[1]);
+    if (cSame) { refCompleta = cSame; ref = truncRefUsdt(cSame); break; }
+    const sig = (lineas[i + 1] || "").trim();
+    const mNext = sig.match(/^([A-Za-z0-9-]{6,32})\b/);
+    const cNext = mNext && limpiarRefUsdt(mNext[1]);
+    if (cNext) { refCompleta = cNext; ref = truncRefUsdt(cNext); break; }
+  }
+  if (!ref) {
+    for (const l of lineas) {
+      if (/(?:fecha|date|hora|time|usdt|usdc|usd|monto|amount|comisi[oó]n|fee)/i.test(l)) continue;
+      const matches = l.match(/\b\d{12,22}\b/g) || [];
+      for (const rawTok of matches) {
+        const clean = limpiarRefUsdt(rawTok);
+        if (clean) { refCompleta = clean; ref = truncRefUsdt(clean); break; }
+      }
+      if (ref) break;
+    }
+  }
+
+  return { ref, refCompleta, montoUsd, montosUsdCandidatos, banco };
+}
+
+function compararPagoUsdtConPedido(datos, esperadoUsd) {
+  const esp = Number(esperadoUsd) > 0 ? Math.round(Number(esperadoUsd) * 100) / 100 : 0;
+  const candidatos = Array.isArray(datos?.montosUsdCandidatos) && datos.montosUsdCandidatos.length
+    ? datos.montosUsdCandidatos
+    : (datos?.montoUsd > 0 ? [datos.montoUsd] : []);
+
+  if (!esp) {
+    return { estado: "sin_total", esperadoUsd: 0, montoUsd: candidatos[0] || null, diferenciaUsd: 0 };
+  }
+  if (!candidatos.length) {
+    return { estado: "sin_monto", esperadoUsd: esp, montoUsd: null, diferenciaUsd: 0 };
+  }
+
+  const tol = Math.max(0.02, esp * 0.01);
+  let elegido = candidatos[0];
+  const exacto = candidatos.find(v => Math.abs(v - esp) <= tol);
+  if (exacto) elegido = exacto;
+
+  const dif = Math.round((elegido - esp) * 100) / 100;
+  const estado = Math.abs(dif) <= tol ? "coincide" : (dif < 0 ? "falta" : "sobra");
+  return { estado, esperadoUsd: esp, montoUsd: elegido, diferenciaUsd: dif };
+}
+
 function mezclarDatos(base, extra) {
   if (!base.ref && extra.ref) { base.ref = extra.ref; base.refCompleta = extra.refCompleta; }
   if (!base.montoBs && extra.montoBs) base.montoBs = extra.montoBs;
-  if (extra.montosCandidatos.length) {
-    base.montosCandidatos = [...new Set([...base.montosCandidatos, ...extra.montosCandidatos])];
+  if (Array.isArray(extra.montosCandidatos) && extra.montosCandidatos.length) {
+    base.montosCandidatos = [...new Set([...(base.montosCandidatos || []), ...extra.montosCandidatos])];
   }
   if (!base.banco && extra.banco) base.banco = extra.banco;
   if (!base.telefono && extra.telefono) base.telefono = extra.telefono;
 }
 
-const faltanDatosClave = d => !d.ref || !d.montoBs;
+function mezclarDatosUsdt(base, extra) {
+  if (!base.ref && extra.ref) { base.ref = extra.ref; base.refCompleta = extra.refCompleta; }
+  if (!base.montoUsd && extra.montoUsd) base.montoUsd = extra.montoUsd;
+  if (Array.isArray(extra.montosUsdCandidatos) && extra.montosUsdCandidatos.length) {
+    base.montosUsdCandidatos = [...new Set([...(base.montosUsdCandidatos || []), ...extra.montosUsdCandidatos])];
+  }
+  if (!base.banco && extra.banco) base.banco = extra.banco;
+}
 
 async function correrOcrEnArchivo(imgPath, opts = {}) {
   const t0 = Date.now();
+  const esUsdt = String(opts.tipo || "").toLowerCase() === "usdt";
   const maxMs = Math.max(3000, Number(opts.maxMs) || 9000);
   const deadline = t0 + maxMs;
   const tiempoRestante = () => deadline - Date.now();
+  const faltanDatosClave = d => esUsdt ? (!d.ref || !d.montoUsd) : (!d.ref || !d.montoBs);
 
   const imgFrame0 = `${imgPath}[0]`;
   let tmpDir = "";
@@ -408,12 +541,15 @@ async function correrOcrEnArchivo(imgPath, opts = {}) {
   }
 
   let texto = "";
-  const datos = { ref: "", refCompleta: "", montoBs: null, montosCandidatos: [], banco: "", telefono: "" };
+  const datos = esUsdt
+    ? { ref: "", refCompleta: "", montoUsd: null, montosUsdCandidatos: [], banco: "" }
+    : { ref: "", refCompleta: "", montoBs: null, montosCandidatos: [], banco: "", telefono: "" };
   const absorber = t => {
     const s = String(t || "").trim();
     if (!s) return 0;
     if (s.length > texto.length) texto = s;
-    mezclarDatos(datos, extraerDatosPagoTexto(s));
+    if (esUsdt) mezclarDatosUsdt(datos, extraerDatosUsdtTexto(s));
+    else mezclarDatos(datos, extraerDatosPagoTexto(s));
     return s.length;
   };
 
@@ -838,21 +974,23 @@ function crearModuloOcr(waDir) {
     return abs.startsWith(root) ? abs : null;
   }
 
-  async function leerImagenArchivo(mediaPath) {
+  async function leerImagenArchivo(mediaPath, opts = {}) {
     const abs = rutaSeguraWa(mediaPath);
     if (!abs || !fs.existsSync(abs)) {
       throw Object.assign(new Error("Imagen no encontrada para leer OCR."), { status: 404 });
     }
-    if (cache.has(mediaPath)) {
-      const hit = cache.get(mediaPath);
+    const tipo = String(opts.tipo || "").toLowerCase() === "usdt" ? "usdt" : "pm";
+    const key = `${tipo}:${mediaPath}`;
+    if (cache.has(key)) {
+      const hit = cache.get(key);
       return { ok: true, texto: hit.texto, datos: { ...hit.datos }, motor: hit.motor, ms: 0 };
     }
-    const res = await correrOcrEnArchivo(abs);
+    const res = await correrOcrEnArchivo(abs, { tipo });
     if (cache.size >= 150) {
       const firstKey = cache.keys().next().value;
       cache.delete(firstKey);
     }
-    cache.set(mediaPath, res);
+    cache.set(key, res);
     return { ok: true, texto: res.texto, datos: { ...res.datos }, motor: res.motor, ms: res.ms };
   }
 
@@ -870,7 +1008,8 @@ function crearModuloOcr(waDir) {
     if (buf.length < MIN_OCR_BYTES || buf.length > MAX_OCR_BYTES) {
       throw Object.assign(new Error("La imagen debe pesar entre 100 bytes y 5 MB."), { status: 400 });
     }
-    const hash = crypto.createHash("sha256").update(buf).digest("hex");
+    const tipo = String(opts.tipo || "").toLowerCase() === "usdt" ? "usdt" : "pm";
+    const hash = `${tipo}:${crypto.createHash("sha256").update(buf).digest("hex")}`;
     if (!opts.sinCache && cacheB64.has(hash)) {
       const hit = cacheB64.get(hash);
       cacheB64.delete(hash);
@@ -880,7 +1019,7 @@ function crearModuloOcr(waDir) {
     const tmpFile = path.join(os.tmpdir(), `pa-ocr-${Date.now()}-${crypto.randomBytes(5).toString("hex")}${ext}`);
     fs.writeFileSync(tmpFile, buf);
     try {
-      const res = await correrOcrEnArchivo(tmpFile);
+      const res = await correrOcrEnArchivo(tmpFile, { tipo });
       if (cacheB64.size >= 60) {
         const firstKey = cacheB64.keys().next().value;
         cacheB64.delete(firstKey);
@@ -933,4 +1072,4 @@ function crearModuloOcr(waDir) {
   return { leerImagenArchivo, leerImagenBase64, leerFacturaBase64 };
 }
 
-module.exports = { extraerDatosPagoTexto, compararPagoConPedido, crearModuloOcr, limpiarDigitosOcr, correrOcrEnArchivo, extraerDatosFacturaTexto };
+module.exports = { extraerDatosPagoTexto, compararPagoConPedido, extraerDatosUsdtTexto, compararPagoUsdtConPedido, crearModuloOcr, limpiarDigitosOcr, correrOcrEnArchivo, extraerDatosFacturaTexto };

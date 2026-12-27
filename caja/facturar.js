@@ -87,21 +87,25 @@ const fotoHTML = (url, icono, cls) => {
 const precioItemVenta = i => (i.bsFijo > 0 && tasaHoy() > 0) ? (i.bsFijo / tasaHoy()) : i.p;
 const totalVenta = () => venta.items.reduce((a, i) => a + i.q * precioItemVenta(i), 0);
 
-// Cuánto vale cada pago en $ y el vuelto: efectivo y pago móvil pueden pasar del total (el sobrante se devuelve en la moneda elegida)
+const esFormaUsd = f => f === "Efectivo $" || f === "Fiado" || f === "USDT";
+const esFormaDigital = f => f === "Pago móvil" || f === "USDT";
+const fmtUsdt = n => `${(Math.round((Number(n) || 0) * 100) / 100).toFixed(2).replace(".", ",")} USDT`;
+
+// Cuánto vale cada pago en $ y el vuelto: efectivo, pago móvil y USDT pueden pasar del total (el sobrante se devuelve en la moneda elegida)
 function cuentaVenta() {
   const t = tasaHoy(), tot = totalVenta();
   const listaPagos = Array.isArray(venta.pagos) ? venta.pagos : [];
   const pagos = listaPagos.map(x => ({
     x,
-    recibidoUsd: (x.forma === "Efectivo $" || x.forma === "Fiado") ? num(x.monto) : (t ? num(x.monto) / t : 0),
+    recibidoUsd: esFormaUsd(x.forma) ? num(x.monto) : (t ? num(x.monto) / t : 0),
     aplica: 0,
   }));
   let falta = tot, vueltoUsd = 0, ultimoConVuelto = null, vueltoDesdePm = false;
   const esExacto = x => x.forma === "Punto" || x.forma === "Fiado";
   const orden = [
     ...pagos.filter(p => esExacto(p.x)),
-    ...pagos.filter(p => p.x.forma === "Pago móvil"),
-    ...pagos.filter(p => !esExacto(p.x) && p.x.forma !== "Pago móvil").sort((a, b) => a.recibidoUsd - b.recibidoUsd),
+    ...pagos.filter(p => esFormaDigital(p.x.forma)),
+    ...pagos.filter(p => !esExacto(p.x) && !esFormaDigital(p.x.forma)).sort((a, b) => a.recibidoUsd - b.recibidoUsd),
   ];
   for (const p of orden) {
     const ap = Math.min(p.recibidoUsd, Math.max(0, falta));
@@ -109,7 +113,7 @@ function cuentaVenta() {
     if (!esExacto(p.x) && p.recibidoUsd - ap > 0.004) {
       vueltoUsd += p.recibidoUsd - ap;
       ultimoConVuelto = p.x;
-      if (p.x.forma === "Pago móvil") vueltoDesdePm = true;
+      if (esFormaDigital(p.x.forma)) vueltoDesdePm = true;
     }
     falta -= ap;
   }
@@ -136,35 +140,41 @@ function cuentaVenta() {
 function ajustarPmMixtoVenta(idxEditado) {
   const t = tasaHoy();
   const listaPagos = Array.isArray(venta.pagos) ? venta.pagos : [];
-  if (listaPagos.length < 2 || !(t > 0)) return false;
+  if (listaPagos.length < 2) return false;
   const editado = listaPagos[idxEditado];
-  if (!editado || editado.forma === "Pago móvil") return false;
-  const autos = listaPagos.map((p, idx) => ({ p, idx })).filter(o => o.p.forma === "Pago móvil" && !o.p._montoManual);
+  if (!editado || esFormaDigital(editado.forma)) return false;
+  const autos = listaPagos.map((p, idx) => ({ p, idx })).filter(o => esFormaDigital(o.p.forma) && !o.p._montoManual);
   if (autos.length !== 1) return false;
-  const { p: pmAuto, idx: pmIdx } = autos[0];
+  const { p: digAuto, idx: digIdx } = autos[0];
+  const esUsdt = digAuto.forma === "USDT";
+  if (!esUsdt && !(t > 0)) return false;
+  const necesitaTasa = listaPagos.some((p, idx) => idx !== digIdx && !esFormaUsd(p.forma) && num(p.monto) > 0);
+  if (necesitaTasa && !(t > 0)) return false;
   const otrosUsd = listaPagos.reduce((s, p, idx) => {
-    if (idx === pmIdx) return s;
+    if (idx === digIdx) return s;
     const m = num(p.monto);
     if (!(m > 0)) return s;
-    return s + ((p.forma === "Efectivo $" || p.forma === "Fiado") ? m : m / t);
+    return s + (esFormaUsd(p.forma) ? m : m / t);
   }, 0);
   const restoUsd = Math.max(0, totalVenta() - otrosUsd);
-  const nuevoMonto = restoUsd > 0.004 ? String(Math.round(restoUsd * t * 100) / 100).replace(".", ",") : "";
-  if (pmAuto.monto === nuevoMonto) return false;
-  pmAuto.monto = nuevoMonto;
+  const nuevoMonto = restoUsd > 0.004
+    ? String(Math.round((esUsdt ? restoUsd : restoUsd * t) * 100) / 100).replace(".", ",")
+    : "";
+  if (digAuto.monto === nuevoMonto) return false;
+  digAuto.monto = nuevoMonto;
   if (typeof document !== "undefined") {
-    const inp = document.querySelector(`input[data-vp="${pmIdx}"][data-f="monto"]`);
+    const inp = document.querySelector(`input[data-vp="${digIdx}"][data-f="monto"]`);
     if (inp && inp !== document.activeElement) inp.value = nuevoMonto;
-    const qrM = document.querySelector(`[data-vqrm="${pmIdx}"]`);
-    if (qrM) qrM.textContent = num(nuevoMonto) > 0 ? fbs(num(nuevoMonto)) : "";
+    const qrM = document.querySelector(`[data-vqrm="${digIdx}"]`);
+    if (qrM) qrM.textContent = num(nuevoMonto) > 0 ? (esUsdt ? fmtUsdt(num(nuevoMonto)) : fbs(num(nuevoMonto))) : "";
   }
   return true;
 }
 function erroresCobro() {
   const e = [], usadas = refsUsadas(""), vistas = new Set(), c = cuentaVenta(), listaPagos = Array.isArray(venta.pagos) ? venta.pagos : [];
-  if (listaPagos.some(x => x.forma !== "Efectivo $" && x.forma !== "Fiado") && !tasaHoy()) e.push("Falta la tasa del día arriba.");
+  if (listaPagos.some(x => !esFormaUsd(x.forma)) && !tasaHoy()) e.push("Falta la tasa del día arriba.");
   listaPagos.forEach(x => {
-    if (!(num(x.monto) > 0)) e.push(x.forma === "Fiado" ? "Escribe el monto fiado en $." : `Escribe con cuánto paga en ${x.forma.toLowerCase()}.`);
+    if (!(num(x.monto) > 0)) e.push(x.forma === "Fiado" ? "Escribe el monto fiado en $." : x.forma === "USDT" ? "Escribe el monto recibido en USDT." : `Escribe con cuánto paga en ${x.forma.toLowerCase()}.`);
     if (x.forma === "Fiado" && String(x.deudor || "").trim().length < 2) e.push("Escribe el nombre de a quién se le fía.");
     if (x.forma === "Pago móvil") {
       if (!/^\d{6}$/.test(x.ref || "")) e.push("Escribe los últimos 6 dígitos de la referencia.");
@@ -175,6 +185,15 @@ function erroresCobro() {
       if (telDig.length < 10) e.push("Escribe el teléfono de quien hizo el pago móvil (ej. 04141234567).");
       if (!x.foto) e.push("Toma o adjunta la foto del comprobante de pago móvil.");
       if (!x.visto) e.push("Marca \"Ya lo vi en el banco\".");
+    }
+    if (x.forma === "USDT") {
+      const refU = String(x.ref || "").trim();
+      if (!/^[A-Za-z0-9]{6,24}$/.test(refU)) e.push("Escribe el ID de orden o referencia USDT (mínimo 6 caracteres).");
+      else if (usadas.has(refU)) e.push(`La referencia ${refU} ya se usó en ${usadas.get(refU)}.`);
+      else if (vistas.has(refU)) e.push(`La referencia ${refU} está repetida en esta venta.`);
+      else vistas.add(refU);
+      if (!x.foto) e.push("Toma o adjunta la foto del comprobante de USDT.");
+      if (!x.visto) e.push(`Marca "Ya lo vi recibido en ${x.banco || "Binance"}".`);
     }
   });
   if (c.pagos.some(p => p.x.forma === "Punto" && p.recibidoUsd - p.aplica > 0.02)) e.push("El pago por punto es más que el total: revisa el monto.");
@@ -191,7 +210,7 @@ function erroresCobro() {
     }
   }
   if (c.pagos.length > 1 && c.vueltoUsd > 0.009 && c.pagos.some(p => p.recibidoUsd > 0.004 && p.aplica <= 0.004)) {
-    e.push("Un pago ya cubre todo el total y el otro sale completo como vuelto. Si es pago mixto, ajusta el monto del Pago móvil al monto real que transfirió el cliente.");
+    e.push("Un pago ya cubre todo el total y el otro sale completo como vuelto. Si es pago mixto, ajusta el monto del Pago móvil o USDT al monto real que transfirió el cliente.");
   }
   if (c.falta > 0.01) e.push("");
   return [...new Set(e)];
@@ -804,8 +823,22 @@ const PM_QRS = {
 };
 const PM_QR_ORDEN = ["venezuela", "bancamiga"];
 const pmQrPorId = id => PM_QRS[String(id || "").toLowerCase()] || null;
+const USDT_QRS = {
+  binance: {
+    id: "binance",
+    nombre: "Binance Pay",
+    corto: "Binance",
+    alias: "TuCriptoSeguro",
+    linea: "TuCriptoSeguro",
+    qr: "./qrs/qr-binance-usdt.jpg",
+    esUsdt: true,
+  },
+};
+const USDT_QR_ORDEN = ["binance"];
+const usdtQrPorId = id => USDT_QRS[String(id || "").toLowerCase()] || null;
+const qrPagoPorId = id => pmQrPorId(id) || usdtQrPorId(id);
 async function copiarDatosPm(bancoId) {
-  const q = pmQrPorId(bancoId); if (!q) return;
+  const q = qrPagoPorId(bancoId); if (!q) return;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(q.linea);
@@ -814,23 +847,27 @@ async function copiarDatosPm(bancoId) {
       ta.value = q.linea; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0";
       document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
     }
-    toast(`Copiado: ${q.nombre} (${q.linea})`);
+    toast(q.esUsdt ? `Copiado alias ${q.nombre}: ${q.linea}` : `Copiado: ${q.nombre} (${q.linea})`);
   } catch (_) {
     toast(`${q.nombre}: ${q.linea}`);
   }
 }
-function mostrarQrPago(bancoId, montoBs) {
-  const q = pmQrPorId(bancoId); if (!q) return;
+function mostrarQrPago(bancoId, monto) {
+  const q = qrPagoPorId(bancoId); if (!q) return;
   const prev = $("#qrPagoVelo"); if (prev) prev.remove();
   const v = document.createElement("div"); v.id = "qrPagoVelo"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true");
-  const montoNum = Number(montoBs) || 0;
+  const montoNum = Number(monto) || 0;
+  const titulo = q.esUsdt ? `${q.nombre} (USDT)` : `${q.nombre} (${q.codigo})`;
+  const montoTxt = montoNum > 0 ? (q.esUsdt ? fmtUsdt(montoNum) : fbs(montoNum)) : "";
+  const datosTxt = q.esUsdt ? `Usuario / Alias: ${q.alias} · 1 USDT = $1,00` : `C.I. ${q.cedula} · Telf. ${q.telefonoFmt}`;
+  const btnCopiarTxt = q.esUsdt ? "Copiar alias" : "Copiar datos";
   v.innerHTML = `<div class="qrPagoCard">
-    <h3>${esc(q.nombre)} (${esc(q.codigo)})</h3>
-    <div class="qrPagoImgWrap"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></div>
-    ${montoNum > 0 ? `<div class="qrPagoMonto">${esc(fbs(montoNum))}</div>` : ""}
-    <div class="qrPagoDatos">C.I. ${esc(q.cedula)} · Telf. ${esc(q.telefonoFmt)}</div>
+    <h3>${esc(titulo)}</h3>
+    <div class="qrPagoImgWrap${q.esUsdt ? " usdt" : ""}"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></div>
+    ${montoTxt ? `<div class="qrPagoMonto">${esc(montoTxt)}</div>` : ""}
+    <div class="qrPagoDatos">${esc(datosTxt)}</div>
     <div class="acts">
-      <button type="button" class="btn brand" data-qr-act="copiar">${icono("copiar")} Copiar datos</button>
+      <button type="button" class="btn brand" data-qr-act="copiar">${icono("copiar")} ${btnCopiarTxt}</button>
       <button type="button" class="btn ghost" data-qr-act="cerrar">Cerrar</button>
     </div>
   </div>`;
@@ -852,11 +889,28 @@ const ventaFotoOcr = new Map();
 const ventaFotoOcrEnCurso = new Set();
 const ventaFotoHidratando = new Set();
 function ocrEstadoPagoHTML(x, k) {
+  const esUsdt = x && x.forma === "USDT";
   const ocr = x && x.foto ? ventaFotoOcr.get(x.foto) : null;
   let ocrEstadoHTML = `<span class="meta icoTxt">${icono("camara")}<span>Comprobante guardado.</span></span>`;
   if (ocr?.cargando) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("lupa")}<span>Leyendo comprobante… (puedes escribir los datos si deseas)</span></span>`;
   else if (ocr?.error) ocrEstadoHTML = `<span class="msg w icoTxt">${icono("camara")}<span>Capture guardado · ${esc(ocr.error)} Puedes llenar o corregir los campos manualmente.</span></span>`;
-  else if (ocr?.datos) {
+  else if (ocr?.datos && esUsdt) {
+    const cmp = ocr.comparacion;
+    const mOcr = Number(cmp?.montoUsd || ocr.datos.montoUsd) || 0;
+    const totUsd = totalVenta();
+    const difUsd = mOcr > 0 && num(x.monto) > 0 ? Math.abs(mOcr - num(x.monto)) : 0;
+    const faltaOtro = mOcr > 0 && totUsd > 0 && Math.abs(mOcr - num(x.monto)) <= 0.02 && mOcr < totUsd - 0.02 && (venta.pagos || []).length === 1;
+    const montoMsg = cmp?.estado === "coincide" ? ` · Monto coincide (${fmtUsdt(mOcr)})`
+      : cmp?.estado === "falta" ? ` · Leído ${fmtUsdt(mOcr)} (faltan ${fmtUsdt(Math.abs(cmp.diferenciaUsd || 0))})`
+      : cmp?.estado === "sobra" ? ` · Leído ${fmtUsdt(mOcr)} (+${fmtUsdt(Math.abs(cmp.diferenciaUsd || 0))})`
+      : mOcr > 0 ? ` · Leído ${fmtUsdt(mOcr)}` : "";
+    const cls = cmp?.estado === "falta" ? "bad" : "ok";
+    const faltaDato = !/^[A-Za-z0-9]{6,24}$/.test(String(x.ref || "").trim());
+    ocrEstadoHTML = `<span class="msg ${cls}">✓ Comprobante leído${esc(montoMsg)}</span>`
+      + (faltaOtro ? `<span class="msg w">Faltan ${esc(fmtUsdt(totUsd - mOcr))} en otra forma de pago (agrega efectivo, punto, pago móvil o fiado).</span>` : "")
+      + (faltaDato ? `<span class="hint">Verifica o escribe el ID de orden / referencia manualmente.</span>` : "")
+      + (mOcr > 0 && difUsd > 0.02 ? `<button type="button" class="btn ghost" style="width:fit-content;padding:4px 10px;font-size:.8rem" data-v="pmFotoUsarBs" data-k="${k}" data-bs="${esc(mOcr)}">Usar ${esc(fmtUsdt(mOcr))}</button>` : "");
+  } else if (ocr?.datos) {
     const cmp = ocr.comparacion;
     const mOcr = Number(cmp?.montoBs || ocr.datos.montoBs) || 0;
     const totBs = tasaHoy() > 0 ? totalVenta() * tasaHoy() : 0;
@@ -946,12 +1000,17 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
     let r;
+    const esUsdt = x.forma === "USDT";
     try {
+      const totUsdEsp = Math.round(totalVenta() * 100) / 100;
       const totBsEsp = tasaHoy() > 0 ? Math.round(totalVenta() * tasaHoy() * 100) / 100 : 0;
+      const bodyReq = esUsdt
+        ? { base64: dataUrl, mime: "image/jpeg", tipo: "usdt", esperadoUsd: totUsdEsp > 0 ? totUsdEsp : num(x.monto), sinCache: Boolean(forzar) }
+        : { base64: dataUrl, mime: "image/jpeg", tipo: "pm", esperadoBs: totBsEsp > 0 ? totBsEsp : num(x.monto), sinCache: Boolean(forzar) };
       r = await fetch(`${SB_URL}/api/wa/ocr`, {
         method: "POST",
         headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" },
-        body: JSON.stringify({ base64: dataUrl, mime: "image/jpeg", esperadoBs: totBsEsp > 0 ? totBsEsp : num(x.monto), sinCache: Boolean(forzar) }),
+        body: JSON.stringify(bodyReq),
         ...(ctrl ? { signal: ctrl.signal } : {}),
       });
     } finally {
@@ -964,7 +1023,26 @@ async function ejecutarOcrPagoVenta(k, ruta, dataUrlOpt, forzar = false) {
     const kDom = idxTarget >= 0 ? idxTarget : k;
     const datos = d.datos || {};
     const llenados = [];
-    if (target && target.forma === "Pago móvil") {
+    if (target && target.forma === "USDT") {
+      const refU = String(datos.ref || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 24);
+      if (refU.length >= 6 && (forzar || String(target.ref || "").trim().length < 6)) {
+        target.ref = refU;
+        llenados.push(`ID ${refU}`);
+      }
+      if (datos.banco && (forzar || !target.banco)) {
+        target.banco = datos.banco;
+        llenados.push(datos.banco);
+      } else if (!target.banco) {
+        target.banco = "Binance";
+      }
+      const totUsd = totalVenta();
+      const mOcr = Number(datos.montoUsd) || 0;
+      if (mOcr > 0 && (!totUsd || mOcr <= totUsd * 3) && (!target._montoManual || !(num(target.monto) > 0))) {
+        target.monto = String(mOcr).replace(".", ",");
+        target._montoOcr = mOcr;
+        llenados.push(fmtUsdt(mOcr));
+      }
+    } else if (target && target.forma === "Pago móvil") {
       if (/^\d{6}$/.test(datos.ref || "") && (forzar || !/^\d{6}$/.test(target.ref || ""))) {
         target.ref = datos.ref;
         llenados.push(`Ref. ${datos.ref}`);
@@ -1381,7 +1459,7 @@ async function procesarFotoPagoVenta(k, file, dataUrlDirecto) {
     const dataUrl = dataUrlDirecto || await achicarFoto(file, 1280, 0.78);
     const ruta = `pagos/${ahoraCaracas().fecha}/${uid()}.jpg`;
     const cur = venta.pagos[k];
-    if (!cur || cur.forma !== "Pago móvil") return;
+    if (!cur || !esFormaDigital(cur.forma)) return;
     const ant = cur.foto;
     if (ant) {
       ventaFotoPreview.delete(ant);
@@ -1411,36 +1489,68 @@ function vCobrar() {
   const hayFiado = venta.pagos.some(x => x.forma === "Fiado"), soloFiado = venta.pagos.length > 0 && venta.pagos.every(x => x.forma === "Fiado");
   const deudores = typeof deudasDeudoresLista === "function" ? deudasDeudoresLista() : [];
   const pagoHTMLv = (p, k) => {
-    const x = p.x, bs = x.forma !== "Efectivo $" && x.forma !== "Fiado";
-    const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20, 50, 100].map(n => [n + " $", n])] : (x.forma === "Efectivo Bs" || x.forma === "Punto" || x.forma === "Fiado") ? [["Exacto", ""]] : [];
-    const qSel = x.forma === "Pago móvil" ? pmQrPorId(x.qrBanco) : null;
-    const montoBsTxt = num(x.monto) > 0 ? fbs(num(x.monto)) : "";
-    const qrBoxHTML = x.forma !== "Pago móvil" ? "" : `<div class="vqrBox">${qSel
-      ? `<div class="vqrSel">
-          <button type="button" class="vqrImgBtn" data-v="pmqrVer" data-k="${k}" aria-label="Agrandar QR ${esc(qSel.nombre)}"><img src="${esc(qSel.qr)}" alt="QR ${esc(qSel.nombre)}"></button>
-          <div class="vqrMeta">
-            <span class="pill g">QR elegido</span>
-            <b>${esc(qSel.nombre)} (${esc(qSel.codigo)})</b>
-            <span class="vqrDatos">C.I. ${esc(qSel.cedula)} · Telf. ${esc(qSel.telefonoFmt)}</span>
-            <b class="vqrMonto" data-vqrm="${k}">${esc(montoBsTxt)}</b>
-            <div class="vqrActs">
-              <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">${icono("lupa")} Agrandar QR</button>
-              <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">${icono("copiar")} Copiar datos</button>
-              ${esAdmin() ? `<button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar QR</button>` : ""}
-            </div>
-          </div>
-        </div>`
-      : `<div class="vqrTit">Elige el QR de Pago Móvil (ambos: 0412-7468217)</div>
-        <div class="vqrGrid">${PM_QR_ORDEN.map(id => {
-          const q = PM_QRS[id];
-          return `<button type="button" class="vqrOpt" data-v="pmqr" data-k="${k}" data-b="${esc(q.id)}" aria-pressed="false">
-            <span class="vqrFrame"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></span>
-            <b>${esc(q.nombre)} (${esc(q.codigo)})</b>
-            <small>C.I. ${esc(q.cedula)} · ${esc(q.telefonoFmt)}</small>
-          </button>`;
-        }).join("")}</div>`}</div>`;
-    let fotoBoxHTML = "";
+    const x = p.x, esUsdt = x.forma === "USDT", bs = !esFormaUsd(x.forma);
+    const rapidos = x.forma === "Efectivo $" ? [["Exacto", ""], ...[1, 5, 10, 20, 50, 100].map(n => [n + " $", n])] : (x.forma === "Efectivo Bs" || x.forma === "Punto" || x.forma === "Fiado" || esUsdt) ? [["Exacto", ""]] : [];
+    const qSel = x.forma === "Pago móvil"
+      ? pmQrPorId(x.qrBanco)
+      : esUsdt
+        ? (usdtQrPorId(x.qrBanco) || (USDT_QR_ORDEN.length === 1 ? USDT_QRS[USDT_QR_ORDEN[0]] : null))
+        : null;
+    const montoQrTxt = num(x.monto) > 0 ? (esUsdt ? fmtUsdt(num(x.monto)) : fbs(num(x.monto))) : "";
+    let qrBoxHTML = "";
     if (x.forma === "Pago móvil") {
+      qrBoxHTML = `<div class="vqrBox">${qSel
+        ? `<div class="vqrSel">
+            <button type="button" class="vqrImgBtn" data-v="pmqrVer" data-k="${k}" aria-label="Agrandar QR ${esc(qSel.nombre)}"><img src="${esc(qSel.qr)}" alt="QR ${esc(qSel.nombre)}"></button>
+            <div class="vqrMeta">
+              <span class="pill g">QR elegido</span>
+              <b>${esc(qSel.nombre)} (${esc(qSel.codigo)})</b>
+              <span class="vqrDatos">C.I. ${esc(qSel.cedula)} · Telf. ${esc(qSel.telefonoFmt)}</span>
+              <b class="vqrMonto" data-vqrm="${k}">${esc(montoQrTxt)}</b>
+              <div class="vqrActs">
+                <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">${icono("lupa")} Agrandar QR</button>
+                <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">${icono("copiar")} Copiar datos</button>
+                ${esAdmin() ? `<button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar QR</button>` : ""}
+              </div>
+            </div>
+          </div>`
+        : `<div class="vqrTit">Elige el QR de Pago Móvil (ambos: 0412-7468217)</div>
+          <div class="vqrGrid">${PM_QR_ORDEN.map(id => {
+            const q = PM_QRS[id];
+            return `<button type="button" class="vqrOpt" data-v="pmqr" data-k="${k}" data-b="${esc(q.id)}" aria-pressed="false">
+              <span class="vqrFrame"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></span>
+              <b>${esc(q.nombre)} (${esc(q.codigo)})</b>
+              <small>C.I. ${esc(q.cedula)} · ${esc(q.telefonoFmt)}</small>
+            </button>`;
+          }).join("")}</div>`}</div>`;
+    } else if (esUsdt) {
+      qrBoxHTML = `<div class="vqrBox">${qSel
+        ? `<div class="vqrSel">
+            <button type="button" class="vqrImgBtn usdt" data-v="pmqrVer" data-k="${k}" aria-label="Agrandar QR ${esc(qSel.nombre)}"><img src="${esc(qSel.qr)}" alt="QR ${esc(qSel.nombre)}"></button>
+            <div class="vqrMeta">
+              <span class="pill" style="background:#181A20;color:#F0B90B">1 USDT = $1,00</span>
+              <b>${esc(qSel.nombre)}</b>
+              <span class="vqrDatos">Usuario / Alias: <b>${esc(qSel.alias)}</b></span>
+              <b class="vqrMonto" data-vqrm="${k}">${esc(montoQrTxt)}</b>
+              <div class="vqrActs">
+                <button type="button" class="btn brand" data-v="pmqrVer" data-k="${k}">${icono("lupa")} Agrandar QR</button>
+                <button type="button" class="btn ghost" data-v="pmqrCopiar" data-b="${esc(qSel.id)}">${icono("copiar")} Copiar alias</button>
+                ${USDT_QR_ORDEN.length > 1 && esAdmin() ? `<button type="button" class="btn link" data-v="pmqrCambiar" data-k="${k}">Cambiar exchange</button>` : ""}
+              </div>
+            </div>
+          </div>`
+        : `<div class="vqrTit">Elige el exchange / QR USDT (1 USDT = $1,00)</div>
+          <div class="vqrGrid">${USDT_QR_ORDEN.map(id => {
+            const q = USDT_QRS[id];
+            return `<button type="button" class="vqrOpt" data-v="pmqr" data-k="${k}" data-b="${esc(q.id)}" aria-pressed="false">
+              <span class="vqrFrame usdt"><img src="${esc(q.qr)}" alt="QR ${esc(q.nombre)}"></span>
+              <b>${esc(q.nombre)}</b>
+              <small>${esc(q.alias)}</small>
+            </button>`;
+          }).join("")}</div>`}</div>`;
+    }
+    let fotoBoxHTML = "";
+    if (esFormaDigital(x.forma)) {
       if (x.foto) {
         if (!ventaFotoPreview.has(x.foto)) hidratarFotoPagoVenta(x.foto);
         const srcPrev = fotoSrcSegura(ventaFotoPreview.get(x.foto) || "");
@@ -1466,17 +1576,20 @@ function vCobrar() {
         </div>`;
       }
     }
-    const formaIco = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "Punto": "tarjeta", "Fiado": "nota" }[x.forma] || "dinero";
+    const formaIco = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "USDT": "usdt", "Punto": "tarjeta", "Fiado": "nota" }[x.forma] || "dinero";
     return `<div class="card vpago"><div class="oh"><b class="icoTxt">${icono(formaIco)}<span>${esc(x.forma)}</span></b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
       ${qrBoxHTML}
       ${fotoBoxHTML}
-      <label>${x.forma === "Fiado" ? "Monto fiado ($)" : (x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
+      <label>${x.forma === "Fiado" ? "Monto fiado ($)" : esUsdt ? "Monto (USDT · 1:1 con $)" : (x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
       ${x.forma === "Fiado" && t > 0 && num(x.monto) > 0 ? `<span class="meta" data-vfiadobs="${k}">≈ ${fbs(num(x.monto) * t)}</span>` : x.forma === "Fiado" ? `<span class="meta" data-vfiadobs="${k}"></span>` : ""}
       ${rapidos.length ? `<div class="chips">${rapidos.map(([l, n]) => `<button data-v="rapido" data-k="${k}" data-n="${n}">${l}</button>`).join("")}</div>` : ""}
       ${x.forma === "Pago móvil" ? `<div class="fields"><label>Últimos 6 dígitos de la ref.<input data-vp="${k}" data-f="ref" inputmode="numeric" maxlength="6" value="${esc(x.ref || "")}"></label>
         <label>Teléfono del cliente *<input data-vp="${k}" data-f="telefono" inputmode="tel" maxlength="11" value="${esc(x.telefono || "")}" placeholder="04141234567"></label>
         <label>Banco<input data-vp="${k}" data-f="banco" list="bancos" value="${esc(x.banco || "")}" placeholder="Ej. Banesco"></label></div>
         <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi en el banco</label>` : ""}
+      ${esUsdt ? `<div class="fields"><label>ID de orden / Referencia *<input data-vp="${k}" data-f="ref" maxlength="24" value="${esc(x.ref || "")}" placeholder="Últimos 6+ caracteres / ID orden"></label>
+        <label>Exchange<input data-vp="${k}" data-f="banco" list="exchangesUsdt" value="${esc(x.banco || "Binance")}" placeholder="Ej. Binance"></label></div>
+        <label class="chk"><input type="checkbox" data-vp="${k}" data-f="visto"${x.visto ? " checked" : ""}> Ya lo vi recibido en ${esc(x.banco || "Binance")}</label>` : ""}
       ${x.forma === "Fiado" ? `<div class="fields"><label class="ancho">¿A quién se le fía? *<input data-vp="${k}" data-f="deudor" list="deudoresConocidos" value="${esc(x.deudor || "")}" placeholder="Ej. Juan Pérez"></label>
         <label>Teléfono (opcional)<input data-vp="${k}" data-f="telefono" inputmode="tel" maxlength="11" value="${esc(x.telefono || "")}" placeholder="Opcional"></label>
         <label>Nota (opcional)<input data-vp="${k}" data-f="nota" value="${esc(x.nota || "")}" placeholder="Ej. Paga el viernes"></label></div>` : ""}
@@ -1491,10 +1604,10 @@ function vCobrar() {
         <div class="pcBannerTop"><b>Cobrando cuenta de: ${esc(venta.cliente || "Sin nombre")}</b><span class="pill w">Por pagar</span></div>
         <span class="meta">Atendió: <b>${esc(venta.atendio || "Equipo")}</b>${venta.nota ? ` · Nota: ${esc(venta.nota)}` : ""}</span>
       </div>` : ""}
-      <div class="vbig"><span>Total a cobrar</span><b>${fmt(c.tot)}</b>${t ? `<small>${fbs(c.tot * t)}</small>` : `<small class="bad">Sin tasa del día: solo efectivo $</small>`}</div>
+      <div class="vbig"><span>Total a cobrar</span><b>${fmt(c.tot)}</b>${t ? `<small>${fbs(c.tot * t)}</small>` : `<small class="bad">Sin tasa del día: solo efectivo $ y USDT</small>`}</div>
       <h3>¿Cómo paga?</h3>
-      <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil", "Punto", "Fiado"].map(f => {
-        const ic = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "Punto": "tarjeta", "Fiado": "nota" }[f];
+      <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil", "USDT", "Punto", "Fiado"].map(f => {
+        const ic = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "USDT": "usdt", "Punto": "tarjeta", "Fiado": "nota" }[f];
         return `<button class="vprod" data-v="pago" data-f="${f}"><b class="icoTxt">${icono(ic)}<span>${f}</span></b></button>`;
       }).join("")}</div>
       ${c.pagos.map(pagoHTMLv).join("")}
@@ -1502,6 +1615,7 @@ function vCobrar() {
       <div id="vvueltoBox">${vueltoCobroHTML(c)}</div>
       <button class="btn brand big vcobrar" data-v="confirmar" id="vconfirmar"${errs.length ? " disabled" : ""}>${confirmTxt}${cfg.imprime ? " e imprimir" : ""}</button>
       ${deudores.length ? `<datalist id="deudoresConocidos">${deudores.map(n => `<option value="${esc(n)}">`).join("")}</datalist>` : ""}
+      <datalist id="exchangesUsdt"><option value="Binance"><option value="Bybit"><option value="OKX"><option value="El Dorado"><option value="KuCoin"></datalist>
     </section>
     <aside class="card vfac">${facturaHTML(false)}</aside>
   </div>`;
@@ -1591,7 +1705,7 @@ function refrescarCobro() {
   }
   document.querySelectorAll("[data-vqrm]").forEach(el => {
     const x = venta.pagos[+el.dataset.vqrm];
-    el.textContent = x && num(x.monto) > 0 ? fbs(num(x.monto)) : "";
+    el.textContent = x && num(x.monto) > 0 ? (x.forma === "USDT" ? fmtUsdt(num(x.monto)) : fbs(num(x.monto))) : "";
   });
   document.querySelectorAll("[data-vfiadobs]").forEach(el => {
     const x = venta.pagos[+el.dataset.vfiadobs];
@@ -1789,10 +1903,11 @@ function confirmarVenta() {
   if (!hayVuelto) {
     p.pagos = c.pagos.filter(y => y.aplica > 0.004).map(({ x, aplica, recibidoUsd }) => {
       const esFiado = x.forma === "Fiado";
+      const esUsdt = x.forma === "USDT";
       const bsExacto = (x.forma === "Pago móvil" || x.forma === "Punto" || x.forma === "Efectivo Bs") && num(x.monto) > 0 && Math.abs(recibidoUsd - aplica) <= 0.01;
-      const bsVal = x.forma === "Efectivo $" ? 0 : bsExacto ? red2(num(x.monto)) : (t ? red2(aplica * t) : 0);
+      const bsVal = (x.forma === "Efectivo $" || esFiado || esUsdt) ? 0 : bsExacto ? red2(num(x.monto)) : (t ? red2(aplica * t) : 0);
       return {
-        id: uid(), forma: x.forma, ref: x.ref || "", telefono: x.telefono || "", banco: x.banco || "",
+        id: uid(), forma: x.forma, ref: (x.ref || "").trim(), telefono: x.telefono || "", banco: (x.banco || (esUsdt ? "Binance" : "")).trim(),
         ...(esFiado ? { deudor: (x.deudor || "").trim(), ...(x.nota ? { nota: x.nota.trim() } : {}) } : {}),
         ...(x.foto ? { foto: x.foto } : {}),
         bs: bsVal,
@@ -1802,11 +1917,12 @@ function confirmarVenta() {
   } else {
     p.pagos = c.pagos.filter(y => y.recibidoUsd > 0.004).map(({ x, recibidoUsd }) => {
       const esFiado = x.forma === "Fiado";
+      const esUsdt = x.forma === "USDT";
       return {
-        id: uid(), forma: x.forma, ref: x.ref || "", telefono: x.telefono || "", banco: x.banco || "",
+        id: uid(), forma: x.forma, ref: (x.ref || "").trim(), telefono: x.telefono || "", banco: (x.banco || (esUsdt ? "Binance" : "")).trim(),
         ...(esFiado ? { deudor: (x.deudor || "").trim(), ...(x.nota ? { nota: x.nota.trim() } : {}) } : {}),
         ...(x.foto ? { foto: x.foto } : {}),
-        bs: (x.forma === "Efectivo $" || esFiado) ? 0 : red2(num(x.monto)),
+        bs: (x.forma === "Efectivo $" || esFiado || esUsdt) ? 0 : red2(num(x.monto)),
         tasa: t, usd: red2(recibidoUsd), cobrado: !esFiado, quien, hora: ah.hora, fecha: ah.fecha,
       };
     });
@@ -2073,7 +2189,7 @@ document.addEventListener("click", e => {
   if (a === "pago") {
     let cu = cuentaVenta();
     const t = tasaHoy(), forma = b.dataset.f;
-    if (forma !== "Efectivo $" && forma !== "Fiado" && !t) { toast("Pon la tasa del día arriba."); return; }
+    if (!esFormaUsd(forma) && !t) { toast("Pon la tasa del día arriba."); return; }
     if (venta.pagos.length === 1) {
       const u = venta.pagos[0];
       if (u.forma !== forma && cu.falta <= 0.01 && !u.ref && !u.telefono && !u.foto && !u.visto && !u.deudor && !u.nota) {
@@ -2081,13 +2197,27 @@ document.addEventListener("click", e => {
         cu = cuentaVenta();
       }
     }
+    const esUsdt = forma === "USDT";
+    const usdtDef = esUsdt && USDT_QR_ORDEN.length === 1 ? USDT_QRS[USDT_QR_ORDEN[0]] : null;
     const montoIni = forma === "Efectivo $" ? ""
-      : forma === "Fiado" ? (cu.falta ? String(Math.round(cu.falta * 100) / 100).replace(".", ",") : "")
+      : (forma === "Fiado" || esUsdt) ? (cu.falta ? String(Math.round(cu.falta * 100) / 100).replace(".", ",") : "")
       : (forma === "Pago móvil" || forma === "Punto") && cu.falta ? String(Math.round(cu.falta * t * 100) / 100).replace(".", ",") : "";
-    venta.pagos.push({ forma, monto: montoIni, _montoManual: false, ref: "", telefono: "", banco: "", qrBanco: "", foto: "", visto: false, deudor: forma === "Fiado" ? (venta.cliente || "") : "", nota: "" });
+    venta.pagos.push({
+      forma,
+      monto: montoIni,
+      _montoManual: false,
+      ref: "",
+      telefono: "",
+      banco: usdtDef ? usdtDef.corto : "",
+      qrBanco: usdtDef ? usdtDef.id : "",
+      foto: "",
+      visto: false,
+      deudor: forma === "Fiado" ? (venta.cliente || "") : "",
+      nota: "",
+    });
   }
   if (a === "pmqr") {
-    const q = pmQrPorId(b.dataset.b), x = venta.pagos[k];
+    const q = qrPagoPorId(b.dataset.b), x = venta.pagos[k];
     if (q && x) { x.qrBanco = q.id; x.banco = q.corto; }
   }
   if (a === "pmqrCambiar") {
@@ -2096,7 +2226,10 @@ document.addEventListener("click", e => {
     if (x) x.qrBanco = "";
   }
   if (a === "pmqrVer") {
-    const x = venta.pagos[k], q = x && pmQrPorId(x.qrBanco);
+    const x = venta.pagos[k];
+    const q = x && (x.forma === "USDT"
+      ? (usdtQrPorId(x.qrBanco) || (USDT_QR_ORDEN.length === 1 ? USDT_QRS[USDT_QR_ORDEN[0]] : null))
+      : pmQrPorId(x.qrBanco));
     if (q) mostrarQrPago(q.id, num(x.monto));
     return;
   }
@@ -2141,7 +2274,7 @@ document.addEventListener("click", e => {
   if (a === "rapido") {
     const x = venta.pagos[k], t = tasaHoy();
     const otros = cuentaVenta().pagos.filter((_, i) => i !== k).reduce((s, p) => s + p.aplica, 0), resta = Math.max(0, totalVenta() - otros);
-    x.monto = b.dataset.n ? b.dataset.n : String((x.forma === "Efectivo $" || x.forma === "Fiado") ? Math.round(resta * 100) / 100 : Math.round(resta * t * 100) / 100).replace(".", ",");
+    x.monto = b.dataset.n ? b.dataset.n : String(esFormaUsd(x.forma) ? Math.round(resta * 100) / 100 : Math.round(resta * t * 100) / 100).replace(".", ",");
     x._montoManual = true;
     ajustarPmMixtoVenta(k);
   }
@@ -2176,7 +2309,12 @@ document.addEventListener("input", e => {
   const x = venta.pagos[+el.dataset.vp]; if (!x) return;
   const f = el.dataset.f;
   if (f === "visto") x.visto = el.checked;
-  else if (f === "ref") { x.ref = el.value.replace(/\D/g, "").slice(0, 6); if (el.value !== x.ref) el.value = x.ref; }
+  else if (f === "ref") {
+    x.ref = x.forma === "USDT"
+      ? el.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
+      : el.value.replace(/\D/g, "").slice(0, 6);
+    if (el.value !== x.ref) el.value = x.ref;
+  }
   else if (f === "telefono") { x.telefono = el.value.replace(/\D/g, "").slice(0, 11); if (el.value !== x.telefono) el.value = x.telefono; }
   else if (f === "monto") { x.monto = el.value; x._montoManual = true; ajustarPmMixtoVenta(+el.dataset.vp); }
   else x[f] = el.value;
