@@ -474,7 +474,7 @@ function pcCardsHTML(lista, q) {
     const esRec = rec && (ahora - rec.ts < 120000);
     const pillHTML = esRec
       ? `<span class="pill g">${rec.tipo === "actualizada" ? "¡Actualizada!" : "¡Nueva!"}</span>`
-      : `<span class="pill w">${caja ? "Por cobrar" : "En Caja"}</span>`;
+      : `<span class="pill w">Por pagar</span>`;
     const actsHTML = caja
       ? `<button type="button" class="btn brand" data-v="cobrarCuenta" data-id="${esc(p.id)}">Cobrar ${fmt(tot)}</button>
          <button type="button" class="btn ghost" data-v="editarCuenta" data-id="${esc(p.id)}">+ Agregar</button>
@@ -516,7 +516,7 @@ function pcDupHTML() {
 function porCobrarPanelBodyHTML(lista) {
   const cuentas = Array.isArray(lista) ? lista : cuentasPorCobrarLista();
   if (!cuentas.length) {
-    return `<p class="hint">No hay cuentas pendientes por cobrar.</p>`;
+    return `<p class="hint">No hay órdenes en espera por pagar.</p>`;
   }
   const t = tasaHoy(), caja = puedeFacturar();
   const totPend = cuentas.reduce((a, p) => a + totalDe(p), 0);
@@ -530,7 +530,7 @@ function porCobrarPanelBodyHTML(lista) {
   const mostrarBusq = cuentas.length >= 2 || !!cuentaQ;
   return `<div class="pcDockSub">
       <div class="pcTotPend">
-        <small>${caja ? "Total pendiente" : "Total en Caja"}</small>
+        <small>Total por pagar</small>
         <b>${fmt(totPend)}${t > 0 ? ` <span>· ${fbs(totPend * t)}</span>` : ""}</b>
       </div>
       ${avisosHTML}
@@ -547,7 +547,7 @@ function facDockHTML(lista) {
   const qCarrito = venta.items.reduce((a, i) => a + num(i.q), 0);
   const nCuentas = lista.length;
   const activa = facVistaEfectiva(nCuentas);
-  const lblCuentas = caja ? "Por cobrar" : "Pasadas";
+  const lblCuentas = "Por pagar";
   return `<aside class="card facDock" id="facDock">
     <div class="facDockTabs" role="tablist" aria-label="Factura y cuentas">
       <button type="button" class="facDockTab" role="tab" data-v="facTab" data-tab="factura" aria-selected="${activa === "factura" ? "true" : "false"}">Factura <span class="facTabBadge soft">${qCarrito}</span></button>
@@ -721,7 +721,7 @@ function pVender() {
   const soloPasoBar = !caja ? `<div class="pcSoloPasoBar">${icono("campana")}<span><b>Solo Caja factura:</b> arma la cuenta y pásala a <b>Caja</b>.</span></div>` : "";
   const mobSegHTML = nCuentas > 0 ? `<div class="facMobSeg" role="tablist" aria-label="Vista en teléfono">
     <button type="button" role="tab" data-v="facMobTab" data-tab="catalogo" aria-selected="${mobVista === "catalogo" ? "true" : "false"}">${caja ? "Catálogo" : "Armar pedido"}</button>
-    <button type="button" role="tab" data-v="facMobTab" data-tab="por_cobrar" aria-selected="${mobVista === "por_cobrar" ? "true" : "false"}">${caja ? "Por cobrar" : "Pasadas"} <span class="facTabBadge">${nCuentas}</span></button>
+    <button type="button" role="tab" data-v="facMobTab" data-tab="por_cobrar" aria-selected="${mobVista === "por_cobrar" ? "true" : "false"}">Por pagar <span class="facTabBadge">${nCuentas}</span></button>
   </div>` : "";
   const vpieBtns = caja
     ? `${venta.cuentaId ? `<button type="button" class="btn ghost big" data-v="guardarCuentaRapido">Guardar ✓</button>` : `<button type="button" class="btn ghost big" data-v="abrirPasarCaja">Pagar luego</button>`}<button type="button" class="btn brand big" data-v="cobrar">Cobrar</button>`
