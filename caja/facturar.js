@@ -88,7 +88,7 @@ const fotoHTML = (url, icono, cls) => {
 const precioItemVenta = i => (i.bsFijo > 0 && tasaHoy() > 0) ? (i.bsFijo / tasaHoy()) : i.p;
 const subtotalVenta = () => venta.items.reduce((a, i) => a + i.q * precioItemVenta(i), 0);
 const tienePagoUsdt = () => Array.isArray(venta.pagos) && venta.pagos.some(x => x && x.forma === "USDT");
-const descuentoVenta = () => (venta.descUsdt && tienePagoUsdt()) ? Math.round(subtotalVenta() * 0.10 * 100) / 100 : 0;
+const descuentoVenta = () => venta.descUsdt ? Math.round(subtotalVenta() * 0.10 * 100) / 100 : 0;
 const totalVenta = () => Math.max(0, Math.round((subtotalVenta() - descuentoVenta()) * 100) / 100);
 
 const esFormaUsd = f => f === "Efectivo $" || f === "Fiado" || f === "USDT";
@@ -475,6 +475,7 @@ function pcCardsHTML(lista, q) {
     const pillHTML = esRec
       ? `<span class="pill g">${rec.tipo === "actualizada" ? "¡Actualizada!" : "¡Nueva!"}</span>`
       : `<span class="pill w">Por pagar</span>`;
+    const descPill = num(p.descuento) > 0.004 ? ` <span class="pill g">−${esc(p.descuentoMotivo || "10%")}</span>` : "";
     const actsHTML = caja
       ? `<button type="button" class="btn brand" data-v="cobrarCuenta" data-id="${esc(p.id)}">Cobrar ${fmt(tot)}</button>
          <button type="button" class="btn ghost" data-v="editarCuenta" data-id="${esc(p.id)}">+ Agregar</button>
@@ -485,7 +486,7 @@ function pcCardsHTML(lista, q) {
     return `<article class="pcCard${esRec ? " nueva" : ""}" data-pc-id="${esc(p.id)}">
       <div class="pcCardTop">
         <div style="min-width:0">
-          <div class="pcCardTitleRow"><b>${esc(p.cliente || "Sin nombre")}</b>${pillHTML}</div>
+          <div class="pcCardTitleRow"><b>${esc(p.cliente || "Sin nombre")}</b>${pillHTML}${descPill}</div>
           <div class="meta">De: <b>${esc(quienTxt)}</b>${haceTxt ? ` · ${haceTxt}` : ""}${horaTxt ? ` (${horaTxt})` : ""} · ${esc(p.id)}</div>
         </div>
         <div class="pcCardTot"><b>${fmt(tot)}</b>${t > 0 ? `<small>${fbs(tot * t)}</small>` : ""}<small>${qTot} prod.</small></div>
@@ -794,8 +795,15 @@ function facturaHTML(editable, sinTitulo) {
     <div class="vlin">${venta.items.map((i, k) => `<div class="vl">
       ${editable ? `<span class="vq"><button data-v="menos" data-k="${k}" aria-label="Quitar uno">−</button><b>${i.q}</b><button data-v="mas" data-k="${k}" aria-label="Agregar uno">+</button></span>` : `<b>${i.q} ×</b>`}
       <span class="nm">${esc(i.n)}${i.d ? `<small>${esc(i.d)}</small>` : ""}</span><span>${i.bsFijo ? `${fbs(i.q * i.bsFijo)} · ` : ""}${fmt(i.q * precioItemVenta(i))}</span></div>`).join("") || `<p class="hint">Toca los productos para agregarlos aquí.</p>`}</div>
-    ${!editable && desc > 0.004 ? `<div class="vl vdescRow"><span></span><span class="nm">Subtotal</span><span>${fmt(sub)}</span></div><div class="vl vdescRow ok"><span></span><span class="nm">Descuento USDT (−10%)</span><span>−${fmt(desc)}</span></div>` : ""}
+    ${desc > 0.004 ? `<div class="vl vdescRow"><span></span><span class="nm">Subtotal</span><span>${fmt(sub)}</span></div><div class="vl vdescRow ok"><span></span><span class="nm">Descuento (−10%)</span><span>−${fmt(desc)}</span></div>` : ""}
     <div class="vtot"><span>Total</span><span>${fmt(tot)}${t ? `<small>${fbs(tot * t)}</small>` : ""}</span></div>
+    ${editable && venta.items.length ? `<div class="vusdtDescBox">
+      <button type="button" class="vusdtDescBtn" data-v="toggleDescUsdt" aria-pressed="${venta.descUsdt ? "true" : "false"}">
+        ${venta.descUsdt
+          ? `✓ Descuento −10% aplicado (−${fmt(desc)}) · Tocar para quitar`
+          : `% Aplicar −10% descuento (opcional · −${fmt(Math.round(sub * 0.10 * 100) / 100)})`}
+      </button>
+    </div>` : ""}
     ${editable && venta.items.length ? `<div class="vfacActs">
       ${puedeFacturar()
         ? `<button class="btn brand big vcobrar" data-v="cobrar">Cobrar ${fmt(tot)}</button>
@@ -1586,13 +1594,6 @@ function vCobrar() {
     const formaIco = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "USDT": "usdt", "Punto": "tarjeta", "Fiado": "nota" }[x.forma] || "dinero";
     return `<div class="card vpago"><div class="oh"><b class="icoTxt">${icono(formaIco)}<span>${esc(x.forma)}</span></b><button class="x" data-v="qpago" data-k="${k}" aria-label="Quitar">×</button></div>
       ${qrBoxHTML}
-      ${esUsdt ? `<div class="vusdtDescBox">
-        <button type="button" class="vusdtDescBtn" data-v="toggleDescUsdt" data-k="${k}" aria-pressed="${venta.descUsdt ? "true" : "false"}">
-          ${venta.descUsdt
-            ? `✓ Descuento −10% USDT aplicado (−${fmt(descuentoVenta())}) · Tocar para quitar`
-            : `% Aplicar −10% descuento USDT (opcional · −${fmt(Math.round(subtotalVenta() * 0.10 * 100) / 100)})`}
-        </button>
-      </div>` : ""}
       ${fotoBoxHTML}
       <label>${x.forma === "Fiado" ? "Monto fiado ($)" : esUsdt ? "Monto (USDT · 1:1 con $)" : (x.forma === "Pago móvil" || x.forma === "Punto") ? "Monto (Bs)" : `¿Con cuánto paga? (${bs ? "Bs" : "$"})`}<input class="vmonto" data-vp="${k}" data-f="monto" inputmode="decimal" value="${esc(String(x.monto || "").replace(".", ","))}"></label>
       ${x.forma === "Fiado" && t > 0 && num(x.monto) > 0 ? `<span class="meta" data-vfiadobs="${k}">≈ ${fbs(num(x.monto) * t)}</span>` : x.forma === "Fiado" ? `<span class="meta" data-vfiadobs="${k}"></span>` : ""}
@@ -1618,7 +1619,14 @@ function vCobrar() {
         <div class="pcBannerTop"><b>Cobrando cuenta de: ${esc(venta.cliente || "Sin nombre")}</b><span class="pill w">Por pagar</span></div>
         <span class="meta">Atendió: <b>${esc(venta.atendio || "Equipo")}</b>${venta.nota ? ` · Nota: ${esc(venta.nota)}` : ""}</span>
       </div>` : ""}
-      <div class="vbig"><span>Total a cobrar</span>${descuentoVenta() > 0.004 ? `<span class="vbigSub"><s>${fmt(subtotalVenta())}</s> <span class="pill g">−10% USDT (−${fmt(descuentoVenta())})</span></span>` : ""}<b>${fmt(c.tot)}</b>${t ? `<small>${fbs(c.tot * t)}</small>` : `<small class="bad">Sin tasa del día: solo efectivo $ y USDT</small>`}</div>
+      <div class="vbig"><span>Total a cobrar</span>${descuentoVenta() > 0.004 ? `<span class="vbigSub"><s>${fmt(subtotalVenta())}</s> <span class="pill g">−10% (−${fmt(descuentoVenta())})</span></span>` : ""}<b>${fmt(c.tot)}</b>${t ? `<small>${fbs(c.tot * t)}</small>` : `<small class="bad">Sin tasa del día: solo efectivo $ y USDT</small>`}</div>
+      <div class="vusdtDescBox" style="margin-bottom:10px">
+        <button type="button" class="vusdtDescBtn" data-v="toggleDescUsdt" aria-pressed="${venta.descUsdt ? "true" : "false"}">
+          ${venta.descUsdt
+            ? `✓ Descuento −10% aplicado (−${fmt(descuentoVenta())}) · Tocar para quitar`
+            : `% Aplicar −10% descuento (opcional · −${fmt(Math.round(subtotalVenta() * 0.10 * 100) / 100)})`}
+        </button>
+      </div>
       <h3>¿Cómo paga?</h3>
       <div class="vformas">${["Efectivo $", "Efectivo Bs", "Pago móvil", "USDT", "Punto", "Fiado"].map(f => {
         const ic = { "Efectivo $": "dinero", "Efectivo Bs": "billetes", "Pago móvil": "movil", "USDT": "usdt", "Punto": "tarjeta", "Fiado": "nota" }[f];
@@ -1794,6 +1802,7 @@ function enviarCuentaACaja() {
   }
   const ah = ahoraCaracas(), quien = operadorActual();
   const itemsClean = venta.items.map(i => ({ q: i.q, n: i.n, d: i.d, p: Math.round(precioItemVenta(i) * 1e6) / 1e6 }));
+  const descUsd = descuentoVenta();
   const eraEdicion = Boolean(venta.cuentaId && pedidos[venta.cuentaId]);
   let p;
   if (eraEdicion) {
@@ -1811,6 +1820,15 @@ function enviarCuentaACaja() {
       rev: (prev.rev || 1) + 1,
       actualizado: Date.now(),
     };
+    if (descUsd > 0.004) {
+      p.descuento = descUsd;
+      p.descuentoPct = 10;
+      p.descuentoMotivo = "10%";
+    } else {
+      p.descuento = 0;
+      delete p.descuentoPct;
+      delete p.descuentoMotivo;
+    }
   } else {
     p = pedidoVacio("mostrador");
     for (let i = 0; pedidos[p.id] && i < 20; i++) p = pedidoVacio("mostrador");
@@ -1820,6 +1838,7 @@ function enviarCuentaACaja() {
       pagos: [],
       cliente,
       nota,
+      ...(descUsd > 0.004 ? { descuento: descUsd, descuentoPct: 10, descuentoMotivo: "10%" } : {}),
       atendio: quien,
       atendioHora: ah.hora,
       por: quien,
@@ -1867,10 +1886,13 @@ function sumarACuentaExistente(id) {
   const notaFinal = notaNueva && !norm(notaPrev).includes(norm(notaNueva))
     ? (notaPrev ? `${notaPrev} · ${notaNueva}` : notaNueva)
     : notaPrev;
+  const aplicarDescMerged = prev.descuentoPct === 10 || venta.descUsdt;
+  const subMerged = itemsMerged.reduce((a, i) => a + num(i.q) * num(i.p), 0) + (prev.delivery || 0);
   const p = {
     ...prev,
     items: itemsMerged,
     nota: notaFinal,
+    ...(aplicarDescMerged ? { descuento: Math.round(subMerged * 0.10 * 100) / 100, descuentoPct: 10, descuentoMotivo: "10%" } : {}),
     rev: (prev.rev || 1) + 1,
     actualizado: Date.now(),
   };
@@ -1986,7 +2008,7 @@ function confirmarVenta() {
   Object.assign(p, {
     creado: ahoraReal().getTime(), fecha: ah.fecha, hora: ah.hora, turno: turnoDe(ah.h),
     por: quien, cobradoPor: quien,
-    ...(descUsd > 0.004 ? { descuento: descUsd, descuentoPct: 10, descuentoMotivo: "USDT 10%" } : {}),
+    ...(descUsd > 0.004 ? { descuento: descUsd, descuentoPct: 10, descuentoMotivo: "10%" } : {}),
     ...(atendioFinal ? { atendio: atendioFinal } : {}),
     ...(atendioHoraFinal ? { atendioHora: atendioHoraFinal } : {}),
     ...(clienteFinal ? { cliente: clienteFinal } : {}),
@@ -1995,7 +2017,7 @@ function confirmarVenta() {
   });
   const formas = p.pagos.filter(x => x.forma !== "Vuelto").map(x => x.forma === "Fiado" ? `Fiado · ${x.deudor}` : x.banco ? `${x.forma} · ${x.banco}` : x.forma);
   const totalBs = t ? red2(c.tot * t) : 0;
-  const descSub = descUsd > 0.004 ? ` · Descuento −10% USDT (−${fmt(descUsd)})` : "";
+  const descSub = descUsd > 0.004 ? ` · Descuento −10% (−${fmt(descUsd)})` : "";
   const sub = (soloFiado ? "Fiado anotado en Clientes con fiados" : hayFiado ? "Venta registrada · Fiado en Clientes con fiados" : "Venta registrada") + descSub;
   const vueltoTxt = !hayVuelto ? ""
     : c.vueltoForma === "Efectivo $" ? `${fmt(c.vueltoUsd)} · Divisas $`
@@ -2161,6 +2183,7 @@ document.addEventListener("click", e => {
       nota: p.nota || "",
       atendio: p.atendio || p.por || "",
       pasarCaja: a === "editarDatosCuenta",
+      descUsdt: Boolean(p.descuentoPct === 10 || num(p.descuento) > 0.004),
       items: (p.items || []).map(i => ({ ...i })),
     });
     ventaQ = "";
@@ -2204,7 +2227,6 @@ document.addEventListener("click", e => {
   }
   if (a === "atras") {
     venta.paso = "agregar";
-    if (!tienePagoUsdt()) venta.descUsdt = false;
   }
   if (a === "pago") {
     let cu = cuentaVenta();
@@ -2213,7 +2235,6 @@ document.addEventListener("click", e => {
     if (venta.pagos.length === 1) {
       const u = venta.pagos[0];
       if (u.forma !== forma && cu.falta <= 0.01 && !u.ref && !u.telefono && !u.foto && !u.visto && !u.deudor && !u.nota) {
-        if (u.forma === "USDT") venta.descUsdt = false;
         venta.pagos = [];
         cu = cuentaVenta();
       }
@@ -2292,24 +2313,36 @@ document.addEventListener("click", e => {
     if (venta.vueltoMixBsMedio !== "Pago móvil") venta.vueltoRef = "";
   }
   if (a === "toggleDescUsdt") {
+    const t = tasaHoy();
     const totPrev = totalVenta();
     venta.descUsdt = !venta.descUsdt;
     const totNuevo = totalVenta();
-    const x = venta.pagos[k];
-    if (x && x.forma === "USDT") {
-      const mAct = num(x.monto);
-      if (!x._montoManual || Math.abs(mAct - totPrev) <= 0.02) {
-        const otros = cuentaVenta().pagos.filter((_, i) => i !== k).reduce((s, p) => s + p.recibidoUsd, 0);
+    if (venta.pagos.length === 1) {
+      const x = venta.pagos[0];
+      const recPrev = esFormaUsd(x.forma) ? num(x.monto) : (t > 0 ? num(x.monto) / t : 0);
+      if (!x._montoManual || Math.abs(recPrev - totPrev) <= 0.02) {
+        if (esFormaUsd(x.forma)) {
+          x.monto = totNuevo > 0 ? String(Math.round(totNuevo * 100) / 100).replace(".", ",") : "";
+          x._montoManual = false;
+        } else if (t > 0) {
+          x.monto = totNuevo > 0 ? String(Math.round(totNuevo * t * 100) / 100).replace(".", ",") : "";
+          x._montoManual = false;
+        }
+      }
+    } else if (venta.pagos.length > 1) {
+      const autos = venta.pagos.map((p, idx) => ({ p, idx })).filter(o => !o.p._montoManual);
+      if (autos.length === 1) {
+        const { p: xAuto, idx: idxAuto } = autos[0];
+        const otros = cuentaVenta().pagos.filter((_, i) => i !== idxAuto).reduce((s, p) => s + p.recibidoUsd, 0);
         const resto = Math.max(0, Math.round((totNuevo - otros) * 100) / 100);
-        x.monto = resto > 0 ? String(resto).replace(".", ",") : "";
-        x._montoManual = false;
+        if (esFormaUsd(xAuto.forma)) xAuto.monto = resto > 0 ? String(resto).replace(".", ",") : "";
+        else if (t > 0) xAuto.monto = resto > 0 ? String(Math.round(resto * t * 100) / 100).replace(".", ",") : "";
       }
     }
     if (cuentaVenta().vueltoUsd <= 0.009) venta.vueltoForma = "";
   }
   if (a === "qpago") {
     venta.pagos.splice(k, 1);
-    if (!tienePagoUsdt()) venta.descUsdt = false;
   }
   if (a === "rapido") {
     const x = venta.pagos[k], t = tasaHoy();

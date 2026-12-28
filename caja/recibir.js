@@ -301,7 +301,7 @@ function recTieneUsdtSolo(b) {
 }
 
 function recRecalcularDescUsdt(p) {
-  if (!p || p.descuentoPct !== 10 || p.descuentoMotivo !== "USDT 10%") return false;
+  if (!p || p.descuentoPct !== 10) return false;
   const sub = (p.items || []).reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0);
   p.descuento = Math.round(sub * 0.10 * 100) / 100;
   return true;
@@ -425,7 +425,7 @@ function editorHTML() {
     </div>
     <div class="recTotPill">
       <div class="recTotNums">
-        <b id="recTotUsd">${fmt(tot)}</b>
+        <b id="recTotUsd">${fmt(tot)}${num(p.descuento) > 0.004 ? ` <span class="pill g" style="font-size:.68rem;vertical-align:middle">−10%</span>` : ""}</b>
         ${t ? `<small id="recTotBs">${fbs(tot * t)}</small>` : ""}
       </div>
       ${t && bsTot > 0 && usaBs ? `<button type="button" class="btn ghost recMiniBtn" data-rec="copiarBs">Copiar Bs</button>` : ""}
@@ -441,6 +441,13 @@ function editorHTML() {
           ${pasoHeader}
         </div>
         ${existe ? `<h4>Pagos ya registrados</h4><div class="lines">${vivos(p).map(x => `<div class="ln"><span></span><span class="nm">${x.forma === "Vuelto" ? `Vuelto (${esc(x.medio || "")})` : esc(x.forma)}${x.ref ? ` · ref. ${esc(x.ref)}` : ""}${x.cobrado ? "" : " · por cobrar"}</span><span>${fmt(x.usd)}</span><span></span></div>`).join("") || `<p class="note">Ninguno.</p>`}</div>` : ""}
+        <div class="vusdtDescBox" style="margin-bottom:8px">
+          <button type="button" class="vusdtDescBtn" data-rec="toggleDescUsdt" aria-pressed="${num(p.descuento) > 0.004 ? "true" : "false"}">
+            ${num(p.descuento) > 0.004
+              ? `✓ Descuento −10% aplicado (−${fmt(num(p.descuento))}) · Tocar para quitar`
+              : `% Aplicar −10% descuento (opcional · −${fmt(Math.round(((p.items || []).reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0)) * 0.10 * 100) / 100)})`}
+          </button>
+        </div>
         <div id="recOcrSlot">${usaPm ? recOcrBoxHTML() : ""}</div>
         <div id="pagos" style="display:grid;gap:10px">${b.pagos.map(pagoHTML).join("")}</div>
         <div class="chips">${["Pago móvil", "USDT", "Punto", "Efectivo $", "Efectivo Bs", "Devolución"].map(f => `<button data-a="pago" data-f="${f}">+ ${f === "Devolución" ? "Devolver diferencia" : f}</button>`).join("")}</div>
@@ -570,20 +577,8 @@ function pagoHTML(x) {
   }
   if (x.forma === "USDT") {
     const refOk = /^[A-Za-z0-9]{6,24}$/.test(String(x.ref || "").trim());
-    const pBor = borrador && borrador.pedido;
-    const subBor = pBor && Array.isArray(pBor.items) ? pBor.items.reduce((a, i) => a + i.q * i.p, 0) + (pBor.delivery || 0) : 0;
-    const descAct = num(pBor && pBor.descuento);
-    const tieneDesc = descAct > 0.004;
-    const descEst = Math.round(subBor * 0.10 * 100) / 100;
     return `<div class="pago recPagoMovil" data-pago-card="${k}">
       <div class="oh"><b class="icoTxt">${recIco("usdt")}<span>USDT (${esc(x.banco || "Binance")})</span></b>${quitar}</div>
-      <div class="vusdtDescBox">
-        <button type="button" class="vusdtDescBtn" data-rec="toggleDescUsdt" data-id="${k}" aria-pressed="${tieneDesc ? "true" : "false"}">
-          ${tieneDesc
-            ? `✓ Descuento −10% USDT aplicado (−${fmt(descAct)}) · Tocar para quitar`
-            : `% Aplicar −10% descuento USDT (opcional · −${fmt(descEst)})`}
-        </button>
-      </div>
       <div class="recPmGrid">
         <label>ID de orden / Ref.
           <input class="recRefInp${refOk ? " ok" : ""}" data-p="${k}" data-f="ref" maxlength="24" value="${esc(x.ref)}" placeholder="6+ caracteres">
@@ -1387,6 +1382,7 @@ function iniciarEventosRecibir() {
       }
       if (act === "toggleDescUsdt" && borrador) {
         const p = borrador.pedido;
+        const t = tasaHoy();
         const totPrev = totalDe(p);
         const sub = (p.items || []).reduce((a, i) => a + i.q * i.p, 0) + (p.delivery || 0);
         if (num(p.descuento) > 0.004) {
@@ -1396,14 +1392,24 @@ function iniciarEventosRecibir() {
         } else {
           p.descuento = Math.round(sub * 0.10 * 100) / 100;
           p.descuentoPct = 10;
-          p.descuentoMotivo = "USDT 10%";
+          p.descuentoMotivo = "10%";
         }
         const totNuevo = totalDe(p);
-        const x = borrador.pagos.find(y => y.id === recBtn.dataset.id);
-        if (x && x.forma === "USDT" && (!x._editado || Math.abs(num(x.usdIn) - totPrev) <= 0.02)) {
-          const otros = cubiertoDe(p, borrador.pagos.filter(y => y.id !== x.id).map(y => ({ usd: usdDe(y) })));
-          x.usdIn = Math.max(0, Math.round((totNuevo - otros) * 100) / 100);
-          x._editado = false;
+        if (borrador.pagos.length === 1) {
+          const x = borrador.pagos[0];
+          const esUsd = x.forma === "Efectivo $" || x.forma === "USDT";
+          const recPrev = usdDe(x);
+          const editadoManual = esUsd ? Boolean(x._editado) : Boolean(x._editado || x._bsEditado);
+          if (x.forma !== "Devolución" && (!editadoManual || Math.abs(recPrev - totPrev) <= 0.02)) {
+            if (esUsd) {
+              x.usdIn = Math.max(0, Math.round(totNuevo * 100) / 100);
+              x._editado = false;
+            } else if (t > 0) {
+              x.bs = Math.max(0, Math.round(totNuevo * t * 100) / 100);
+              x._editado = false;
+              x._bsEditado = false;
+            }
+          }
         }
         guardarBorrador();
         pintar();
@@ -1518,11 +1524,6 @@ function iniciarEventosRecibir() {
       const unico = borrador.modo === "nuevo" && borrador.pagos.length === 1 ? borrador.pagos[0] : null;
       const cardIntacta = unico && !unico._editado && !unico.visto && !String(unico.ref || "").trim();
       if (cardIntacta && nuevaForma !== "Devolución" && nuevaForma !== unico.forma) {
-        if (unico.forma === "USDT" && p.descuentoMotivo === "USDT 10%") {
-          p.descuento = 0;
-          delete p.descuentoPct;
-          delete p.descuentoMotivo;
-        }
         const pg = pagoNuevo(nuevaForma, totalDe(p));
         if (nuevaForma === "Efectivo $" || nuevaForma === "Efectivo Bs" || nuevaForma === "Punto") pg.cobrado = p.entrega === "Mostrador";
         borrador.pagos = [pg];
@@ -1543,11 +1544,6 @@ function iniciarEventosRecibir() {
     }
     if (a === "qpago") {
       borrador.pagos = borrador.pagos.filter(x => x.id !== b.dataset.id);
-      if (!borrador.pagos.some(x => x.forma === "USDT") && p.descuentoMotivo === "USDT 10%") {
-        p.descuento = 0;
-        delete p.descuentoPct;
-        delete p.descuentoMotivo;
-      }
     }
     if (a === "descartar") {
       if (borrador.modo === "editar") {
