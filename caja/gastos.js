@@ -383,35 +383,42 @@ function gfCalcularMargen(fechas, opts = {}) {
   const mapaPrecios = usarActuales ? gfMapaPreciosActuales() : null;
 
   const setF = Array.isArray(fechas) && fechas.length ? new Set(fechas) : null;
-  let lista = Object.values(pedidos).filter(p => p && !p.devuelto && (!setF || setF.has(p.fecha)));
+  let lista = Object.values(pedidos).filter(p => p && !p.devuelto && p.estado !== "por_cobrar" && (!setF || setF.has(p.fecha)));
   let cayoAHistorial = false;
   if (!lista.length) {
-    lista = Object.values(pedidos).filter(p => p && !p.devuelto);
+    lista = Object.values(pedidos).filter(p => p && !p.devuelto && p.estado !== "por_cobrar");
     cayoAHistorial = true;
   }
   const mapaFallback = cayoAHistorial && !mapaPrecios ? gfMapaPreciosActuales() : mapaPrecios;
 
   let revTotal = 0, revConCosto = 0, costoTotal = 0;
-  lista.forEach(p => (p.items || []).forEach(it => {
-    const q = num(it.q);
-    const pr = (usarActuales || cayoAHistorial)
-      ? (gfPrecioActualDeItem(it.n, it.d, mapaFallback) || num(it.p))
-      : num(it.p);
-    if (!(q > 0 && pr > 0)) return;
-    const rev = q * pr;
-    revTotal += rev;
-    const cons = consumoDe(it.n, it.d);
-    const entries = Object.entries(cons);
-    if (!entries.length) return;
-    let cUnit = 0, conPrecio = 0;
-    entries.forEach(([iid, cant]) => {
-      if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+  lista.forEach(p => {
+    const desc = (!usarActuales && !cayoAHistorial) ? Math.max(0, num(p.descuento)) : 0;
+    const subBruto = desc > 0
+      ? (p.items || []).reduce((s, x) => s + Math.max(0, num(x.q)) * Math.max(0, num(x.p)), 0)
+      : 0;
+    const facDesc = (desc > 0 && subBruto > 0) ? Math.max(0, (subBruto - desc) / subBruto) : 1;
+    (p.items || []).forEach(it => {
+      const q = num(it.q);
+      const pr = (usarActuales || cayoAHistorial)
+        ? (gfPrecioActualDeItem(it.n, it.d, mapaFallback) || num(it.p))
+        : num(it.p);
+      if (!(q > 0 && pr > 0)) return;
+      const rev = q * pr * facDesc;
+      revTotal += rev;
+      const cons = consumoDe(it.n, it.d);
+      const entries = Object.entries(cons);
+      if (!entries.length) return;
+      let cUnit = 0, conPrecio = 0;
+      entries.forEach(([iid, cant]) => {
+        if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+      });
+      if (conPrecio > 0 && cUnit > 0) {
+        revConCosto += rev;
+        costoTotal += cUnit * q;
+      }
     });
-    if (conPrecio > 0 && cUnit > 0) {
-      revConCosto += rev;
-      costoTotal += cUnit * q;
-    }
-  }));
+  });
 
   const cobertura = revTotal > 0 ? (revConCosto / revTotal) : 0;
   if (revConCosto > 0 && cobertura >= 0.25) {
@@ -431,33 +438,40 @@ function gfDesgloseMargen(fechas) {
   const costos = gfCostoInsumoMapa();
   const mapaPrecios = gfMapaPreciosActuales();
   const setF = Array.isArray(fechas) && fechas.length ? new Set(fechas) : null;
-  let lista = typeof pedidos !== "undefined" ? Object.values(pedidos).filter(p => p && !p.devuelto && (!setF || setF.has(p.fecha))) : [];
-  if (!lista.length && typeof pedidos !== "undefined") lista = Object.values(pedidos).filter(p => p && !p.devuelto);
+  let lista = typeof pedidos !== "undefined" ? Object.values(pedidos).filter(p => p && !p.devuelto && p.estado !== "por_cobrar" && (!setF || setF.has(p.fecha))) : [];
+  if (!lista.length && typeof pedidos !== "undefined") lista = Object.values(pedidos).filter(p => p && !p.devuelto && p.estado !== "por_cobrar");
 
   const porProd = new Map();
   const sinReceta = new Set();
   const sinCosto = new Set();
 
-  lista.forEach(p => (p.items || []).forEach(it => {
-    const q = num(it.q), pHist = num(it.p);
-    if (!(q > 0 && pHist > 0)) return;
-    const pAct = gfPrecioActualDeItem(it.n, it.d, mapaPrecios) || pHist;
-    const cons = typeof consumoDe === "function" ? consumoDe(it.n, it.d) : {};
-    const entries = Object.entries(cons);
-    if (!entries.length) { sinReceta.add(it.n); return; }
-    let cUnit = 0, conPrecio = 0;
-    entries.forEach(([iid, cant]) => {
-      if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+  lista.forEach(p => {
+    const desc = Math.max(0, num(p.descuento));
+    const subBruto = desc > 0
+      ? (p.items || []).reduce((s, x) => s + Math.max(0, num(x.q)) * Math.max(0, num(x.p)), 0)
+      : 0;
+    const facDesc = (desc > 0 && subBruto > 0) ? Math.max(0, (subBruto - desc) / subBruto) : 1;
+    (p.items || []).forEach(it => {
+      const q = num(it.q), pHist = num(it.p);
+      if (!(q > 0 && pHist > 0)) return;
+      const pAct = gfPrecioActualDeItem(it.n, it.d, mapaPrecios) || pHist;
+      const cons = typeof consumoDe === "function" ? consumoDe(it.n, it.d) : {};
+      const entries = Object.entries(cons);
+      if (!entries.length) { sinReceta.add(it.n); return; }
+      let cUnit = 0, conPrecio = 0;
+      entries.forEach(([iid, cant]) => {
+        if (costos[iid] && cant > 0) { cUnit += cant * costos[iid].u; conPrecio++; }
+      });
+      if (!(conPrecio > 0 && cUnit > 0)) { sinCosto.add(it.n); return; }
+      const k = `${gfNormKey(it.n)}|${gfNormKey(it.d || "")}`;
+      const cur = porProd.get(k) || { n: it.n, d: it.d || "", q: 0, revHist: 0, revAct: 0, costoTotal: 0 };
+      cur.q += q;
+      cur.revHist += q * pHist * facDesc;
+      cur.revAct += q * pAct;
+      cur.costoTotal += q * cUnit;
+      porProd.set(k, cur);
     });
-    if (!(conPrecio > 0 && cUnit > 0)) { sinCosto.add(it.n); return; }
-    const k = `${gfNormKey(it.n)}|${gfNormKey(it.d || "")}`;
-    const cur = porProd.get(k) || { n: it.n, d: it.d || "", q: 0, revHist: 0, revAct: 0, costoTotal: 0 };
-    cur.q += q;
-    cur.revHist += q * pHist;
-    cur.revAct += q * pAct;
-    cur.costoTotal += q * cUnit;
-    porProd.set(k, cur);
-  }));
+  });
 
   const items = [...porProd.values()].map(x => {
     const precioHist = x.revHist / x.q;
@@ -514,7 +528,8 @@ function gfCalcularMetas(fechas, mesRef) {
   const impPct = gfImpuestoVentaPct();
   const margenInfo = gfCalcularMargen(fechas);
   const margenActual = Array.isArray(fechas) ? gfCalcularMargen(null, { usarPreciosActuales: true }) : margenInfo;
-  const margenNetoFrac = Math.max(0.05, (margenInfo.pct - impPct) / 100);
+  const margenMetaPct = margenActual.pct;
+  const margenNetoFrac = Math.max(0.05, (margenMetaPct - impPct) / 100);
   const aCubrir = gastoFijoMes + imprevistosMes;
   const ventaMinMes = gfRed(aCubrir / margenNetoFrac);
   const metaMinDia = gfRed(ventaMinMes / diasMes);
@@ -526,6 +541,7 @@ function gfCalcularMetas(fechas, mesRef) {
     mes, diasMes, nominaMes, recFijosMes, gastoFijoMes, baseFijaDia,
     imprevistosMes, impPct, margenPct: margenInfo.pct, margenFuente: margenInfo.fuente,
     margenActualPct: margenActual.pct, margenActualFuente: margenActual.fuente,
+    margenMetaPct, margenMetaFuente: margenActual.fuente,
     coberturaPct: margenInfo.coberturaPct, gananciaMetaUsd,
     ventaMinMes, metaMinDia, ventaGanMes, metaGanDia,
   };

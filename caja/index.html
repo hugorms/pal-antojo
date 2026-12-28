@@ -2351,11 +2351,12 @@ function pReportes() {
   ].map(([k, n]) => `<button type="button" data-rep-vista="${k}"${repVista === k ? ` aria-current="page"` : ""}>${n}</button>`).join("")}</nav>`;
   if (puedeVerVisitasMenu()) cargarRepVisitas(fechas, false);
 
-  const difMargenAct = metas.margenActualPct ? Math.round((metas.margenActualPct - metas.margenPct) * 100) / 100 : 0;
-  const margenActHTML = metas.margenActualPct
+  const margenBaseMeta = metas.margenMetaPct || metas.margenActualPct || 0;
+  const difMargenAct = margenBaseMeta ? Math.round((margenBaseMeta - metas.margenPct) * 100) / 100 : 0;
+  const margenActHTML = margenBaseMeta
     ? (Math.abs(difMargenAct) >= 0.05
-      ? `<span class="meta">Con precios actuales: <b>${metas.margenActualPct}%</b> (${difMargenAct > 0 ? "+" : "−"}${Math.abs(difMargenAct).toFixed(2)}%)</span>`
-      : `<span class="meta">Con precios actuales: <b>${metas.margenActualPct}%</b> (igual al período)</span>`)
+      ? `<span class="meta">Meta diaria usa margen promedio actual: <b>${margenBaseMeta}%</b> (${difMargenAct > 0 ? "+" : "−"}${Math.abs(difMargenAct).toFixed(2)}%)</span>`
+      : `<span class="meta">Meta diaria usa margen promedio actual: <b>${margenBaseMeta}%</b></span>`)
     : "";
   let desgloseMargenHTML = "";
   if (repVerMargen && typeof gfDesgloseMargen === "function") {
@@ -4932,7 +4933,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v181";
+const APP_VERSION = "v182";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
