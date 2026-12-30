@@ -2030,9 +2030,9 @@ function cierreResumenInvSnapshot(f) {
     };
   };
 
-  const contornos = ordenar(insumos.filter(x => x && modoInsumo(x) === "relleno").map(x => mapItem(x, nombreCortoRelleno(x.n))));
-  const postres = ordenar(insumos.filter(x => x && modoInsumo(x) === "cocina").map(x => mapItem(x, String(x.n || "").trim())));
-  const bebidas = ordenar(insumos.filter(x => x && modoInsumo(x) === "basico" && x.grp === "Bebidas").map(x => mapItem(x, String(x.n || "").trim())));
+  const contornos = ordenar(insumos.filter(x => x && modoInsumo(x) === "relleno").map(x => mapItem(x, nombreCortoRelleno(x.n))).filter(x => x.quedan != null));
+  const postres = ordenar(insumos.filter(x => x && modoInsumo(x) === "cocina").map(x => mapItem(x, String(x.n || "").trim())).filter(x => x.quedan != null));
+  const bebidas = ordenar(insumos.filter(x => x && modoInsumo(x) === "basico" && x.grp === "Bebidas").map(x => mapItem(x, String(x.n || "").trim())).filter(x => x.quedan != null));
 
   const todos = [...contornos, ...postres, ...bebidas];
   const agotados = todos.filter(x => x.quedan != null && x.quedan <= 0).length;
@@ -2087,9 +2087,9 @@ function cierreInventarioHTML(f, d) {
   const invC = cierreInvDe(f, d);
   const flt = cierreInvUI.filtro || "todo";
   const vendAll = Array.isArray(invC.vendido) ? invC.vendido : [];
-  const contAll = Array.isArray(invC.contornos) ? invC.contornos : [];
-  const posAll = Array.isArray(invC.postres) ? invC.postres : [];
-  const bebAll = Array.isArray(invC.bebidas) ? invC.bebidas : [];
+  const contAll = (Array.isArray(invC.contornos) ? invC.contornos : []).filter(x => x && x.quedan != null);
+  const posAll = (Array.isArray(invC.postres) ? invC.postres : []).filter(x => x && x.quedan != null);
+  const bebAll = (Array.isArray(invC.bebidas) ? invC.bebidas : []).filter(x => x && x.quedan != null);
   const nAlertas = (invC.agotados || 0) + (invC.bajos || 0);
 
   // 1) LO VENDIDO (SOLO TOTALES) — SIEMPRE PRIMERO
@@ -2194,7 +2194,7 @@ function cierreInventarioHTML(f, d) {
           : (contBlockHTML || derHTML || `<p class="note">Sin datos de inventario contable.</p>`))}
     </div>
 
-    <p class="cInvExcl">Solo inventario contable por unidad (no incluye harina P.A.N., masa, pulpas, café ni ingredientes de costo).</p>
+    <p class="cInvExcl">Solo inventario contable cargado con factura o conteo (no incluye artículos sin cargar, harina P.A.N., masa, pulpas ni ingredientes de costo).</p>
   </section>`;
 }
 function resumenInvCierreTexto(f, d) {
@@ -2212,19 +2212,22 @@ function resumenInvCierreTexto(f, d) {
     const m = x.merma > 0 ? ` (merma ${cant(x.merma)})` : "";
     return `· ${x.n}: quedan ${qTxt}${x.vend > 0 ? ` · vendió ${cant(x.vend)}` : ""}${m}${tag}`;
   };
-  if (Array.isArray(invC.contornos) && invC.contornos.length) {
+  const cont = (Array.isArray(invC.contornos) ? invC.contornos : []).filter(x => x && x.quedan != null);
+  if (cont.length) {
     lns.push("", `*Contornos de empanada (60 g) · ${cant(invC.empVendidas || 0)} vend.:*`);
-    invC.contornos.forEach(x => lns.push(fmtLineaInv(x)));
+    cont.forEach(x => lns.push(fmtLineaInv(x)));
   }
-  if (Array.isArray(invC.postres) && invC.postres.length) {
+  const pos = (Array.isArray(invC.postres) ? invC.postres : []).filter(x => x && x.quedan != null);
+  if (pos.length) {
     lns.push("", "*Postres (cocina):*");
-    invC.postres.forEach(x => lns.push(fmtLineaInv(x)));
+    pos.forEach(x => lns.push(fmtLineaInv(x)));
   }
   const mermasTot = (invC.mermasRota || 0) + (invC.mermasMasa || 0);
   if (mermasTot > 0) lns.push(`Mermas hoy: ${cant(mermasTot)} (${cant(invC.mermasMasa || 0)} masa · ${cant(invC.mermasRota || 0)} rota)`);
-  if (Array.isArray(invC.bebidas) && invC.bebidas.length) {
+  const beb = (Array.isArray(invC.bebidas) ? invC.bebidas : []).filter(x => x && x.quedan != null);
+  if (beb.length) {
     lns.push("", "*Nevera y refrescos:*");
-    invC.bebidas.forEach(x => lns.push(fmtLineaInv(x)));
+    beb.forEach(x => lns.push(fmtLineaInv(x)));
   }
   return lns.join("\n");
 }
@@ -5277,7 +5280,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v184";
+const APP_VERSION = "v185";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
