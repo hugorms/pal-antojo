@@ -2577,6 +2577,7 @@ async function arrancar() {
   migrarQuesillo13UsdV172();
   migrarTortaTresLeches15UsdV176();
   migrarQuitarSalchichaPatillaMelonV183();
+  migrarQuitarMenuNocheV186();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3439,4 +3440,34 @@ function migrarQuitarSalchichaPatillaMelonV183(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183 };
+function migrarQuitarMenuNocheV186(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v186_sin_menu_noche.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        const quitar = new Set(["pastelitos", "hamburguesas", "papas-fritas", "tequenos", "ensaladas"]);
+        const antes = cats.length;
+        const nuevas = cats.filter(c => !(c && quitar.has(c.id)));
+        if (nuevas.length !== antes) {
+          fs.writeFileSync(menuFile, JSON.stringify(nuevas));
+          stockCache.ts = 0;
+          console.log(`Menú live (menu.json) actualizado: categorías de noche/tequeños/pastelitos quitadas (${antes} → ${nuevas.length}) v186.`);
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarQuitarMenuNocheV186 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186 };

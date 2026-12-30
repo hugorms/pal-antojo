@@ -26,30 +26,6 @@ const MENU_BASE = [
   {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.6},
   {"id":"e-gigante","name":"Pa'l Antojo","desc":"Asado negro de la casa","price":2.6}
  ]},
- {"id":"pastelitos","cat":"Pastelitos","icono":"🥐","foto":"pastelitos","fotoUrl":"/fotos/pastelitos.jpg","turnos":["dia"],"oculta":true, "items": [
-  {"id":"pastelito","name":"Pastelito","flavors":["Mechada","Pizza"],"price":1.1}
- ]},
- {"id":"hamburguesas","cat":"Hamburguesas","icono":"🍔","foto":"hamburguesas","prefijo":"Hamburguesa","fotoPorProducto":true,"turnos":["noche"],"oculta":true, "items": [
-  {"id":"h-clasica","name":"Clásica","desc":"175 g de carne, pan de batata, queso y salsa especial","price":5.75},
-  {"id":"h-antojo","name":"Pa'l Antojo","desc":"La Clásica con 2 tocinetas y cebolla dorada","price":7.25},
-  {"id":"h-doble","name":"Doble","desc":"2 carnes, doble queso y tocineta","price":8.75},
-  {"id":"h-pollo","name":"De pollo","desc":"Pechuga a la plancha, queso y salsa","price":5.75},
-  {"id":"h-crispy","name":"Crispy","desc":"Pollo crispy empanizado, tocineta, salsa de queso amarillo y salsa especial","price":6.75},
-  {"id":"h-mixta","name":"Mixta","desc":"Carne de res, pollo a la plancha, jamón, tocineta, queso amarillo y salsa de queso","price":8.75}
- ]},
- {"id":"papas-fritas","cat":"Papas fritas","icono":"🍟","foto":"papas-fritas","turnos":["noche"],"oculta":true, "items": [
-  {"id":"papas","name":"Papas fritas","desc":"200 g","price":1.65},
-  {"id":"papas-parm","name":"Papas al ajillo con parmesano","desc":"Ajo, perejil y parmesano","price":2.7},
-  {"id":"papas-toc","name":"Papas con queso amarillo y tocineta","desc":"250 g","price":4.25}
- ]},
- {"id":"tequenos","cat":"Tequeños","icono":"🧀","foto":"tequenos","fotoUrl":"/fotos/tequenos.jpg","turnos":["noche"],"oculta":true, "items": [
-  {"id":"tequenos","name":"Tequeños de queso (6)","desc":"Con salsa","price":4.25}
- ]},
- {"id":"ensaladas","cat":"Ensaladas","icono":"🥗","foto":"ensaladas","turnos":["noche"],"oculta":true, "items": [
-  {"id":"cesar","name":"Ensalada César","desc":"Lechuga romana, crutones, parmesano y aderezo","price":3.75},
-  {"id":"cesar-pollo","name":"Ensalada César con pollo","desc":"La César con pollo a la plancha","price":5.25},
-  {"id":"cesar-camarones","name":"Ensalada César con camarones","desc":"La César con camarones rebozados","price":6.25}
- ]},
  {"id":"jugos","cat":"Jugos y combinaciones","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"flavorFotos":{"Parchita":"/fotos/jugos/parchita.jpg","Piña":"/fotos/jugos/pina.jpg","Lechosa":"/fotos/jugos/lechosa.jpg","Tamarindo":"/fotos/jugos/tamarindo.jpg","Guayaba":"/fotos/jugos/guayaba.jpg","Limonada":"/fotos/jugos/limonada.jpg","Papelón con limón":"/fotos/jugos/papelon-limon.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]},
   {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"flavorFotos":{"Fresa":"/fotos/jugos/fresa.jpg","Mora":"/fotos/jugos/mora.jpg","Guanábana":"/fotos/jugos/guanabana.jpg","Naranja":"/fotos/jugos/naranja.jpg","Durazno":"/fotos/jugos/durazno.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]},
