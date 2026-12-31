@@ -2580,6 +2580,7 @@ async function arrancar() {
   migrarQuitarMenuNocheV186();
   migrarMenuEspecialesDeMarYJugosV190();
   migrarTamanosVasos10y14V192();
+  migrarQuitarLechosaYNombresCafeFrioV193();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3687,4 +3688,93 @@ function migrarTamanosVasos10y14V192(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190, migrarTamanosVasos10y14V192 };
+function migrarQuitarLechosaYNombresCafeFrioV193(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v193_lechosa_cafe_frio.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cambio = false;
+        const esLechosa = f => /^lechosa$/i.test(String(f || "").trim());
+
+        const jugos = cats.find(c => c && c.id === "jugos");
+        if (jugos && Array.isArray(jugos.items)) {
+          const jugoA = jugos.items.find(x => x && x.id === "jugoA");
+          if (jugoA) {
+            if (Array.isArray(jugoA.flavors)) {
+              const antes = jugoA.flavors.length;
+              jugoA.flavors = jugoA.flavors.filter(f => !esLechosa(f));
+              if (jugoA.flavors.length !== antes) cambio = true;
+              const descNueva = jugoA.flavors.join(", ");
+              if (jugoA.desc !== descNueva) { jugoA.desc = descNueva; cambio = true; }
+            }
+            if (jugoA.flavorFotos && typeof jugoA.flavorFotos === "object") {
+              for (const k of Object.keys(jugoA.flavorFotos)) {
+                if (esLechosa(k)) { delete jugoA.flavorFotos[k]; cambio = true; }
+              }
+            }
+          }
+        }
+
+        const frapes = cats.find(c => c && c.id === "frapes");
+        if (frapes && Array.isArray(frapes.items)) {
+          const frFruta = frapes.items.find(x => x && x.id === "frape-fruta");
+          if (frFruta && Array.isArray(frFruta.flavors)) {
+            const antes = frFruta.flavors.length;
+            frFruta.flavors = frFruta.flavors.filter(f => !esLechosa(f));
+            if (frFruta.flavors.length !== antes) cambio = true;
+          }
+        }
+
+        const nombresCafeFrio = {
+          "cf-frio": "Ice Coffee Latte",
+          "cf-moka": "Moka Latte",
+          "cf-bombon": "Bombón Latte",
+        };
+        const cafeFrio = cats.find(c => c && c.id === "cafe-frio");
+        if (cafeFrio && Array.isArray(cafeFrio.items)) {
+          cafeFrio.items.forEach(it => {
+            if (it && nombresCafeFrio[it.id] && it.name !== nombresCafeFrio[it.id]) {
+              it.name = nombresCafeFrio[it.id];
+              cambio = true;
+            }
+          });
+        }
+
+        if (cambio) {
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: sin Lechosa y Café frío (Ice Coffee Latte / Moka Latte / Bombón Latte) v193.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarQuitarLechosaYNombresCafeFrioV193 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log(`Pantallas TV (pantalla.json) recargadas: sin Lechosa y Café frío Latte, recarga=${cfg.recarga} v193.`);
+      }
+    } catch (e) {
+      console.warn("[migrarQuitarLechosaYNombresCafeFrioV193 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190, migrarTamanosVasos10y14V192, migrarQuitarLechosaYNombresCafeFrioV193 };

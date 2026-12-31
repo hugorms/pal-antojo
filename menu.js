@@ -27,12 +27,12 @@ const MENU_BASE = [
   {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.6,"grupo":"De Mar"}
  ]},
  {"id":"jugos","cat":"Jugos y combinaciones","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
-  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Piña, Lechosa, Guayaba","flavors":["Parchita","Piña","Lechosa","Guayaba"],"flavorFotos":{"Parchita":"/fotos/jugos/parchita.jpg","Piña":"/fotos/jugos/pina.jpg","Lechosa":"/fotos/jugos/lechosa.jpg","Guayaba":"/fotos/jugos/guayaba.jpg"},"sizes":[["10 oz",1.06,1000],["14 oz",1.6,1500]]},
+  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Piña, Guayaba","flavors":["Parchita","Piña","Guayaba"],"flavorFotos":{"Parchita":"/fotos/jugos/parchita.jpg","Piña":"/fotos/jugos/pina.jpg","Guayaba":"/fotos/jugos/guayaba.jpg"},"sizes":[["10 oz",1.06,1000],["14 oz",1.6,1500]]},
   {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"flavorFotos":{"Fresa":"/fotos/jugos/fresa.jpg","Mora":"/fotos/jugos/mora.jpg","Guanábana":"/fotos/jugos/guanabana.jpg","Naranja":"/fotos/jugos/naranja.jpg","Durazno":"/fotos/jugos/durazno.jpg"},"sizes":[["10 oz",1.06,1000],["14 oz",1.6,1500]]},
   {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Fresa-naranja","Mora-fresa"],"flavorFotos":{"Tropical Antojo (piña, naranja, parchita)":"/fotos/jugos/tropical-antojo.jpg","Fresa-naranja":"/fotos/jugos/fresa-naranja.jpg","Mora-fresa":"/fotos/jugos/mora-fresa.jpg"},"sizes":[["10 oz",1.06,1000],["14 oz",1.6,1500]]}
  ]},
  {"id":"frapes","cat":"Frapés","icono":"🍧","foto":"frapes","fotoUrl":"/fotos/frapes-domo.jpg","turnos":["dia","noche"], "items": [
-  {"id":"frape-fruta","name":"Frapé con leche condensada","desc":"Granizado cremoso con leche condensada","flavors":["Parchita","Fresa","Mora","Guanábana","Piña","Durazno","Lechosa"],"sizes":[["10 oz",1.6,1500],["14 oz",2.13,2000]]},
+  {"id":"frape-fruta","name":"Frapé con leche condensada","desc":"Granizado cremoso con leche condensada","flavors":["Parchita","Fresa","Mora","Guanábana","Piña","Durazno"],"sizes":[["10 oz",1.6,1500],["14 oz",2.13,2000]]},
   {"id":"frape-comb","name":"Frapé combinación","desc":"Mezclas cremosas con leche condensada","flavors":["Mora-fresa","Fresa-naranja","Tropical Antojo (piña, naranja, parchita)"],"sizes":[["10 oz",1.6,1500],["14 oz",2.13,2000]]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
@@ -72,9 +72,9 @@ const MENU_BASE = [
   {"id":"c-moka","name":"Moka","sizes":[["4 oz",1.6],["8 oz",2.3]]}
  ]},
  {"id":"cafe-frio","cat":"Café frío","icono":"🧋","foto":"cafe-frio","fotoUrl":"/fotos/cafe-frio-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
-  {"id":"cf-frio","name":"Café frío clásico","desc":"12 oz · Nescafé, leche fría y hielo en cubos","price":2.5,"fotoUrl":"/fotos/cafe-frio/cf-frio.jpg"},
-  {"id":"cf-moka","name":"Moka frío","desc":"12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-moka.jpg"},
-  {"id":"cf-bombon","name":"Café frío bombón","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
+  {"id":"cf-frio","name":"Ice Coffee Latte","desc":"12 oz · Nescafé, leche fría y hielo en cubos","price":2.5,"fotoUrl":"/fotos/cafe-frio/cf-frio.jpg"},
+  {"id":"cf-moka","name":"Moka Latte","desc":"12 oz · Nescafé, chocolate Savoy/Toddy, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-moka.jpg"},
+  {"id":"cf-bombon","name":"Bombón Latte","desc":"12 oz · Nescafé, leche condensada, leche fría y hielo","price":3,"fotoUrl":"/fotos/cafe-frio/cf-bombon.jpg"}
  ]},
  {"id":"postres","cat":"Postres","icono":"🍮","foto":"postres","fotoUrl":"/fotos/postres.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"quesillo","name":"Quesillo","desc":"Quesillo casero cremoso con caramelo en vasito","price":1.3,"fotoUrl":"/fotos/postres.jpg"},
