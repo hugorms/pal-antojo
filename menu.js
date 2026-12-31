@@ -5,35 +5,35 @@
 // Cada producto: price o sizes [[tamaño, precio]], flavors (sabores), extras [{label, price}], agotado.
 const MENU_BASE = [
  {"id":"empanadas","cat":"Empanadas","icono":"🥟","foto":"empanadas","fotoUrl":"/fotos/empanada-real.jpg","prefijo":"Empanada","turnos":["dia"], "items": [
-  {"id":"e-queso","name":"Queso","desc":"Queso blanco","price":1.6},
-  {"id":"e-pollo","name":"Pollo","desc":"Pollo mechado","price":1.6},
-  {"id":"e-mechada","name":"Carne mechada","desc":"Falda mechada","price":1.6},
-  {"id":"e-pabellon","name":"Pabellón","desc":"Mechada, caraotas, plátano y queso","price":1.6},
-  {"id":"e-jamon","name":"Jamón y queso","desc":"Jamón de pierna y queso blanco","price":1.6},
-  {"id":"e-molida","name":"Carne molida","desc":"Carne molida guisada","price":1.6},
-  {"id":"e-chicharron","name":"Chicharrón","desc":"Chicharrón de cerdo","price":1.6},
-  {"id":"e-toc-queso","name":"Tocineta con queso","desc":"Tocineta dorada y queso blanco","price":1.6},
-  {"id":"e-toc-pollo","name":"Tocineta con pollo","desc":"Tocineta y pollo mechado","price":1.6},
-  {"id":"e-pollo-queso","name":"Pollo con queso","desc":"Pollo mechado y queso blanco","price":1.6},
-  {"id":"e-pollo-amarillo","name":"Pollo con queso amarillo","desc":"Pollo mechado y queso amarillo","price":1.6},
-  {"id":"e-peluda","name":"Peluda","desc":"Carne mechada y queso amarillo","price":1.6},
-  {"id":"e-pernil","name":"Pernil","desc":"Pernil de cerdo desmechado","price":1.6},
-  {"id":"e-pizza","name":"Pizza","desc":"Mozzarella, jamón, salsa de tomate y orégano","price":1.6},
-  {"id":"e-cazon","name":"Cazón","desc":"Cazón guisado","price":2.6},
-  {"id":"e-camaron","name":"Camarón","desc":"Camarón salteado","price":2.6},
-  {"id":"e-calamar","name":"Calamar","desc":"Calamar guisado","price":2.6},
-  {"id":"e-pulpo","name":"Pulpo","desc":"Pulpo guisado","price":2.6},
-  {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.6},
-  {"id":"e-gigante","name":"Pa'l Antojo","desc":"Asado negro de la casa","price":2.6}
+  {"id":"e-queso","name":"Queso","desc":"Queso blanco","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-pollo","name":"Pollo","desc":"Pollo mechado","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-mechada","name":"Carne mechada","desc":"Falda mechada","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-pabellon","name":"Pabellón","desc":"Mechada, caraotas, plátano y queso","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-jamon","name":"Jamón y queso","desc":"Jamón de pierna y queso blanco","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-molida","name":"Carne molida","desc":"Carne molida guisada","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-chicharron","name":"Chicharrón","desc":"Chicharrón de cerdo","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-toc-queso","name":"Tocineta con queso","desc":"Tocineta dorada y queso blanco","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-toc-pollo","name":"Tocineta con pollo","desc":"Tocineta y pollo mechado","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-pollo-queso","name":"Pollo con queso","desc":"Pollo mechado y queso blanco","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-pollo-amarillo","name":"Pollo con queso amarillo","desc":"Pollo mechado y queso amarillo","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-peluda","name":"Peluda","desc":"Carne mechada y queso amarillo","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-pizza","name":"Pizza","desc":"Mozzarella, jamón, salsa de tomate y orégano","price":1.6,"grupo":"Tradicionales"},
+  {"id":"e-pernil","name":"Pernil","desc":"Pernil de cerdo desmechado","price":2,"grupo":"Especiales"},
+  {"id":"e-gigante","name":"Pa'l Antojo","desc":"Asado negro de la casa","price":2,"grupo":"Especiales"},
+  {"id":"e-cazon","name":"Cazón","desc":"Cazón guisado","price":2.6,"grupo":"De Mar"},
+  {"id":"e-camaron","name":"Camarón","desc":"Camarón salteado","price":2.6,"grupo":"De Mar"},
+  {"id":"e-calamar","name":"Calamar","desc":"Calamar guisado","price":2.6,"grupo":"De Mar"},
+  {"id":"e-pulpo","name":"Pulpo","desc":"Pulpo guisado","price":2.6,"grupo":"De Mar"},
+  {"id":"e-marinera","name":"Marinera","desc":"Camarón, calamar y pulpo","price":2.6,"grupo":"De Mar"}
  ]},
  {"id":"jugos","cat":"Jugos y combinaciones","icono":"🧃","foto":"jugos","fotoUrl":"/fotos/jugos-domo.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
-  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Piña, Lechosa, Tamarindo, Guayaba, Limonada, Papelón con limón","flavors":["Parchita","Piña","Lechosa","Tamarindo","Guayaba","Limonada","Papelón con limón"],"flavorFotos":{"Parchita":"/fotos/jugos/parchita.jpg","Piña":"/fotos/jugos/pina.jpg","Lechosa":"/fotos/jugos/lechosa.jpg","Tamarindo":"/fotos/jugos/tamarindo.jpg","Guayaba":"/fotos/jugos/guayaba.jpg","Limonada":"/fotos/jugos/limonada.jpg","Papelón con limón":"/fotos/jugos/papelon-limon.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]},
+  {"id":"jugoA","name":"Jugo natural","desc":"Parchita, Piña, Lechosa, Guayaba","flavors":["Parchita","Piña","Lechosa","Guayaba"],"flavorFotos":{"Parchita":"/fotos/jugos/parchita.jpg","Piña":"/fotos/jugos/pina.jpg","Lechosa":"/fotos/jugos/lechosa.jpg","Guayaba":"/fotos/jugos/guayaba.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]},
   {"id":"jugoB","name":"Jugo especial","desc":"Fresa, Mora, Guanábana, Naranja, Durazno","flavors":["Fresa","Mora","Guanábana","Naranja","Durazno"],"flavorFotos":{"Fresa":"/fotos/jugos/fresa.jpg","Mora":"/fotos/jugos/mora.jpg","Guanábana":"/fotos/jugos/guanabana.jpg","Naranja":"/fotos/jugos/naranja.jpg","Durazno":"/fotos/jugos/durazno.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]},
-  {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Tres en uno","Fresa-naranja","Lechosa-naranja","Mora-fresa"],"flavorFotos":{"Tropical Antojo (piña, naranja, parchita)":"/fotos/jugos/tropical-antojo.jpg","Tres en uno":"/fotos/jugos/tres-en-uno.jpg","Fresa-naranja":"/fotos/jugos/fresa-naranja.jpg","Lechosa-naranja":"/fotos/jugos/lechosa-naranja.jpg","Mora-fresa":"/fotos/jugos/mora-fresa.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]}
+  {"id":"jugoC","name":"Combinación de la casa","desc":"Mezclas de la casa","flavors":["Tropical Antojo (piña, naranja, parchita)","Fresa-naranja","Mora-fresa"],"flavorFotos":{"Tropical Antojo (piña, naranja, parchita)":"/fotos/jugos/tropical-antojo.jpg","Fresa-naranja":"/fotos/jugos/fresa-naranja.jpg","Mora-fresa":"/fotos/jugos/mora-fresa.jpg"},"sizes":[["12 oz",1.06,1000],["16 oz",1.6,1500]]}
  ]},
  {"id":"frapes","cat":"Frapés","icono":"🍧","foto":"frapes","fotoUrl":"/fotos/frapes-domo.jpg","turnos":["dia","noche"], "items": [
-  {"id":"frape-fruta","name":"Frapé con leche condensada","desc":"Granizado cremoso con leche condensada","flavors":["Parchita","Fresa","Mora","Guanábana","Piña","Durazno","Lechosa","Limonada"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]},
-  {"id":"frape-comb","name":"Frapé combinación","desc":"Mezclas cremosas con leche condensada","flavors":["Mora-fresa","Fresa-naranja","Tropical Antojo (piña, naranja, parchita)","Lechosa-naranja"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]}
+  {"id":"frape-fruta","name":"Frapé con leche condensada","desc":"Granizado cremoso con leche condensada","flavors":["Parchita","Fresa","Mora","Guanábana","Piña","Durazno","Lechosa"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]},
+  {"id":"frape-comb","name":"Frapé combinación","desc":"Mezclas cremosas con leche condensada","flavors":["Mora-fresa","Fresa-naranja","Tropical Antojo (piña, naranja, parchita)"],"sizes":[["12 oz",1.6,1500],["16 oz",2.13,2000]]}
  ]},
  {"id":"bebidas","cat":"Refrescos y bebidas","icono":"🥤","foto":"bebidas","fotoUrl":"/fotos/bebidas.jpg","fotoPorProducto":true,"turnos":["dia","noche"], "items": [
   {"id":"malta-botella","name":"Maltín Polar botella 1/4","desc":"Botella de vidrio 222 ml bien fría","price":1,"fotoUrl":"/fotos/bebidas/malta-botella.jpg"},

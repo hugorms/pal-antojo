@@ -3,13 +3,14 @@
 "use strict";
 
 const TV_LAMINAS_BASE = [
-  { id: "base-emp", titulo: "Empanadas ($1,60 · 14 sabores)", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-emp-real", titulo: "Empanadas Especiales y del Mar (2.500 Bs)", url: "./laminas/1b_Empanadas_Real.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-emp", titulo: "Empanadas ($1,60 · 13 sabores)", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-emp-esp", titulo: "Empanadas Especiales ($2,00)", url: "./laminas/1c_Empanadas_Especiales.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-emp-real", titulo: "Empanadas de Mar ($2,60)", url: "./laminas/1b_Empanadas_Real.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-pas", titulo: "Pastelitos", url: "./laminas/2b_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
-  { id: "base-jug", titulo: "Jugos naturales (1.000 / 1.500 Bs)", url: "./laminas/3_Jugo_o_Frape.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-jug-comb", titulo: "Combinaciones de jugos (1.000 / 1.500 Bs)", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-frape", titulo: "Frapés con leche condensada (1.500 / 2.000 Bs)", url: "./laminas/3c_Frapes.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-jug", titulo: "Jugos naturales (12 oz / 16 oz)", url: "./laminas/3_Jugo_o_Frape.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-jug-comb", titulo: "Combinaciones de jugos (12 oz / 16 oz)", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-frape", titulo: "Frapés con leche condensada (12 oz / 16 oz)", url: "./laminas/3c_Frapes.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-quesillo", titulo: "Quesillo casero ($1,30)", url: "./laminas/4c_Quesillo.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-tres-leches", titulo: "Torta tres leches ($1,50)", url: "./laminas/4d_Torta_Tres_Leches.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-cafe-solo", titulo: "Café de la casa", url: "./laminas/4b_Solo_Cafe.png", activa: true, mostrarTitulo: false, segundos: 0 },

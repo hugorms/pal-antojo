@@ -412,9 +412,20 @@ function venCatalogoHTML(cats, c, hayV) {
   if (!c) {
     return `${elegirHTML}<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`;
   }
+  let cuerpoCat = `<div class="vprods">${fsCat.map(f => tarjetaProd(c, f, false)).join("")}</div>`;
+  if (fsCat.some(f => f.it && f.it.grupo)) {
+    const grps = [];
+    const mapG = new Map();
+    fsCat.forEach(f => {
+      const gn = (f.it && f.it.grupo) || "";
+      if (!mapG.has(gn)) { const arr = []; mapG.set(gn, arr); grps.push([gn, arr]); }
+      mapG.get(gn).push(f);
+    });
+    cuerpoCat = grps.map(([gn, list]) => `${gn ? `<div class="vgrupoHead">${esc(gn)}</div>` : ""}<div class="vprods">${list.map(f => tarjetaProd(c, f, false)).join("")}</div>`).join("");
+  }
   return `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
     ${elegirHTML}
-    <div class="vprods">${fsCat.map(f => tarjetaProd(c, f, false)).join("")}</div>`;
+    ${cuerpoCat}`;
 }
 function actualizarBusqVender() {
   const cont = $("#venCatalogo");

@@ -121,6 +121,11 @@ html, body {
   border-bottom: 1px dashed var(--line); padding-bottom: 6px;
 }
 :root[data-tema="amarillo"] .catCard h2 { color: var(--ink); }
+.catCard .subG {
+  margin: 10px 0 2px; font: 800 .78rem var(--body); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--brand);
+}
+:root[data-tema="amarillo"] .catCard .subG { color: var(--ink); opacity: .78; }
 .itemRow {
   display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: baseline;
   padding: 3px 0;
@@ -194,13 +199,14 @@ const MENU_URL = `${SB_URL}/storage/v1/object/public/menu/menu.json`;
 const TASA_API = "https://ve.dolarapi.com/v1/dolares/oficial";
 
 const LAMINAS_BASE = [
-  { id: "base-emp", titulo: "Empanadas ($1,60 · 14 sabores)", url: "./laminas/1_Empanadas.png", activa: true, segundos: 0 },
-  { id: "base-emp-real", titulo: "Empanadas Especiales y del Mar (2.500 Bs)", url: "./laminas/1b_Empanadas_Real.png", activa: true, segundos: 0 },
+  { id: "base-emp", titulo: "Empanadas ($1,60 · 13 sabores)", url: "./laminas/1_Empanadas.png", activa: true, segundos: 0 },
+  { id: "base-emp-esp", titulo: "Empanadas Especiales ($2,00)", url: "./laminas/1c_Empanadas_Especiales.png", activa: true, segundos: 0 },
+  { id: "base-emp-real", titulo: "Empanadas de Mar ($2,60)", url: "./laminas/1b_Empanadas_Real.png", activa: true, segundos: 0 },
   { id: "base-pas", titulo: "Pastelitos", url: "./laminas/2b_Pastelitos.png", activa: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: false, segundos: 0 },
-  { id: "base-jug", titulo: "Jugos naturales (1.000 / 1.500 Bs)", url: "./laminas/3_Jugo_o_Frape.png", activa: true, segundos: 0 },
-  { id: "base-jug-comb", titulo: "Combinaciones de jugos (1.000 / 1.500 Bs)", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, segundos: 0 },
-  { id: "base-frape", titulo: "Frapés con leche condensada (1.500 / 2.000 Bs)", url: "./laminas/3c_Frapes.png", activa: true, segundos: 0 },
+  { id: "base-jug", titulo: "Jugos naturales (12 oz / 16 oz)", url: "./laminas/3_Jugo_o_Frape.png", activa: true, segundos: 0 },
+  { id: "base-jug-comb", titulo: "Combinaciones de jugos (12 oz / 16 oz)", url: "./laminas/3b_Jugos_Combinaciones.png", activa: true, segundos: 0 },
+  { id: "base-frape", titulo: "Frapés con leche condensada (12 oz / 16 oz)", url: "./laminas/3c_Frapes.png", activa: true, segundos: 0 },
   { id: "base-quesillo", titulo: "Quesillo casero ($1,30)", url: "./laminas/4c_Quesillo.png", activa: true, segundos: 0 },
   { id: "base-tres-leches", titulo: "Torta tres leches ($1,50)", url: "./laminas/4d_Torta_Tres_Leches.png", activa: true, segundos: 0 },
   { id: "base-cafe-solo", titulo: "Café de la casa", url: "./laminas/4b_Solo_Cafe.png", activa: true, segundos: 0 },
@@ -467,13 +473,14 @@ function pintarPaso() {
       <div class="cols">
         ${m.cats.map(c => `<article class="catCard">
           <h2><span>${esc(c.icono || "")}</span>${esc(c.cat)}</h2>
-          ${c.items.map(it => {
+          ${(() => { let ultG = null; return c.items.map(it => {
+            const gHead = it.grupo && it.grupo !== ultG ? (ultG = it.grupo, `<div class="subG">${esc(it.grupo)}</div>`) : "";
             const sub = it.desc || (Array.isArray(it.flavors) && it.flavors.length ? it.flavors.join(" · ") : "");
-            return `<div class="itemRow">
+            return `${gHead}<div class="itemRow">
             <div><b>${esc(it.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
             <div class="pr">${precioTexto(it, tasa, tv.mostrarBs)}</div>
           </div>`;
-          }).join("")}
+          }).join(""); })()}
         </article>`).join("")}
       </div>
     </section>`;

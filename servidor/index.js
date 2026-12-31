@@ -2578,6 +2578,7 @@ async function arrancar() {
   migrarTortaTresLeches15UsdV176();
   migrarQuitarSalchichaPatillaMelonV183();
   migrarQuitarMenuNocheV186();
+  migrarMenuEspecialesDeMarYJugosV190();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3470,4 +3471,150 @@ function migrarQuitarMenuNocheV186(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186 };
+function migrarMenuEspecialesDeMarYJugosV190(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v190_especiales_demar_jugos.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cambio = false;
+        const emp = cats.find(c => c && c.id === "empanadas");
+        if (emp && Array.isArray(emp.items)) {
+          const marIds = new Set(["e-cazon", "e-camaron", "e-calamar", "e-pulpo", "e-marinera"]);
+          const espDefs = [
+            { id: "e-pernil", name: "Pernil", desc: "Pernil de cerdo desmechado", price: 2, grupo: "Especiales" },
+            { id: "e-gigante", name: "Pa'l Antojo", desc: "Asado negro de la casa", price: 2, grupo: "Especiales" },
+          ];
+          const espIds = new Set(espDefs.map(d => d.id));
+          const trads = [];
+          const espsMap = new Map();
+          const mares = [];
+          emp.items.forEach(it => {
+            if (!it || typeof it !== "object") return;
+            if (espIds.has(it.id)) {
+              const def = espDefs.find(d => d.id === it.id);
+              const next = { ...it, name: def.name, desc: def.desc, price: 2, grupo: "Especiales" };
+              delete next.agotado;
+              delete next.priceBs;
+              espsMap.set(it.id, next);
+              cambio = true;
+            } else if (marIds.has(it.id)) {
+              const next = { ...it, price: 2.6, grupo: "De Mar" };
+              delete next.priceBs;
+              mares.push(next);
+              cambio = true;
+            } else {
+              const next = { ...it, price: 1.6, grupo: "Tradicionales" };
+              delete next.priceBs;
+              trads.push(next);
+              cambio = true;
+            }
+          });
+          const esps = espDefs.map(def => espsMap.get(def.id) || { ...def });
+          emp.items = [...trads, ...esps, ...mares];
+        }
+
+        const jugos = cats.find(c => c && c.id === "jugos");
+        if (jugos && Array.isArray(jugos.items)) {
+          const jugoA = jugos.items.find(x => x && x.id === "jugoA");
+          if (jugoA) {
+            const quitarA = /^(tamarindo|papel[oó]n con lim[oó]n|limonada)$/i;
+            if (Array.isArray(jugoA.flavors)) {
+              const antes = jugoA.flavors.length;
+              jugoA.flavors = jugoA.flavors.filter(f => !quitarA.test(String(f || "").trim()));
+              if (jugoA.flavors.length !== antes) cambio = true;
+              const descNueva = jugoA.flavors.join(", ");
+              if (jugoA.desc !== descNueva) { jugoA.desc = descNueva; cambio = true; }
+            }
+            if (jugoA.flavorFotos && typeof jugoA.flavorFotos === "object") {
+              for (const k of Object.keys(jugoA.flavorFotos)) {
+                if (quitarA.test(k.trim())) { delete jugoA.flavorFotos[k]; cambio = true; }
+              }
+            }
+          }
+          const jugoC = jugos.items.find(x => x && x.id === "jugoC");
+          if (jugoC) {
+            const quitarC = /^(lechosa[- ]?(con )?naranja|tres en uno|3 en 1)$/i;
+            if (Array.isArray(jugoC.flavors)) {
+              const antes = jugoC.flavors.length;
+              jugoC.flavors = jugoC.flavors.filter(f => !quitarC.test(String(f || "").trim()));
+              if (jugoC.flavors.length !== antes) cambio = true;
+            }
+            if (jugoC.flavorFotos && typeof jugoC.flavorFotos === "object") {
+              for (const k of Object.keys(jugoC.flavorFotos)) {
+                if (quitarC.test(k.trim())) { delete jugoC.flavorFotos[k]; cambio = true; }
+              }
+            }
+          }
+        }
+
+        const frapes = cats.find(c => c && c.id === "frapes");
+        if (frapes && Array.isArray(frapes.items)) {
+          const frFruta = frapes.items.find(x => x && x.id === "frape-fruta");
+          if (frFruta && Array.isArray(frFruta.flavors)) {
+            const antes = frFruta.flavors.length;
+            frFruta.flavors = frFruta.flavors.filter(f => !/^limonada$/i.test(String(f || "").trim()));
+            if (frFruta.flavors.length !== antes) cambio = true;
+          }
+          const frComb = frapes.items.find(x => x && x.id === "frape-comb");
+          if (frComb && Array.isArray(frComb.flavors)) {
+            const antes = frComb.flavors.length;
+            frComb.flavors = frComb.flavors.filter(f => !/^lechosa[- ]?(con )?naranja$/i.test(String(f || "").trim()));
+            if (frComb.flavors.length !== antes) cambio = true;
+          }
+        }
+
+        if (cambio) {
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Especiales ($2,00), De Mar ($2,60) y sabores de jugos/frapés v190.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarMenuEspecialesDeMarYJugosV190 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach(p => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            const empLam = p.laminas.find(l => l && (l.id === "base-emp" || String(l.url || "").endsWith("1_Empanadas.png")));
+            if (empLam) empLam.titulo = "Empanadas ($1,60 · 13 sabores)";
+            const marLam = p.laminas.find(l => l && (l.id === "base-emp-real" || String(l.url || "").endsWith("1b_Empanadas_Real.png")));
+            if (marLam) marLam.titulo = "Empanadas de Mar ($2,60)";
+            const espLam = { id: "base-emp-esp", titulo: "Empanadas Especiales ($2,00)", url: "./laminas/1c_Empanadas_Especiales.png", activa: true, mostrarTitulo: false, segundos: 0 };
+            const idxEsp = p.laminas.findIndex(l => l && (l.id === "base-emp-esp" || String(l.url || "").endsWith("1c_Empanadas_Especiales.png")));
+            if (idxEsp >= 0) {
+              p.laminas[idxEsp] = { ...p.laminas[idxEsp], ...espLam };
+            } else {
+              const idxEmp = p.laminas.findIndex(l => l && (l.id === "base-emp" || String(l.url || "").endsWith("1_Empanadas.png")));
+              p.laminas.splice(idxEmp >= 0 ? idxEmp + 1 : 0, 0, espLam);
+            }
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log(`Pantallas TV (pantalla.json) actualizadas: Especiales + De Mar, recarga=${cfg.recarga} v190.`);
+      }
+    } catch (e) {
+      console.warn("[migrarMenuEspecialesDeMarYJugosV190 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190 };

@@ -29,6 +29,8 @@
 .vph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vph.mini { width: 56px; aspect-ratio: 1; border-radius: 10px; font-size: 1.6rem; grid-row: span 4; }
 .vprods, .vopts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; }
+.vgrupoHead { margin: 14px 0 6px; font: 800 .78rem var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.vgrupoHead:first-child { margin-top: 2px; }
 .vformas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 8px; }
 .vprod { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-content: start; text-align: left; padding: 12px; min-height: 72px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .08); color: var(--fg); cursor: pointer; font: inherit; }
 .vprod > b, .vprod > small, .vprod > .vp { grid-column: 2; }
