@@ -1,5 +1,5 @@
 // Caja Pa'l Antojo: funciona sin internet y recibe lo que se comparte desde WhatsApp (Android)
-const CACHE = "caja-v190";
+const CACHE = "caja-v191";
 const ARCHIVOS = [
   "./", "./index.html", "./acceso.js", "./personal.js", "./gastos.js", "./deudas.js", "./facturar.js", "./facturar.css", "./pantallas.js", "./recibir.js", "./whatsapp.js", "../menu.js",
   "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./inicio-caja-192.png", "./inicio-caja-512.png", "./inicio-caja-maskable.png",
@@ -80,7 +80,7 @@ self.addEventListener("push", e => {
       data: { url: d.url || "./?modulo=nuevo", jid: d.jid || "" },
     });
     const ws = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    ws.forEach(c => c.postMessage({ tipo: "wa-push", jid: d.jid || "" }));
+    ws.forEach(c => c.postMessage({ tipo: "wa-push", jid: d.jid || "", titulo: d.titulo || "", cuerpo: d.cuerpo || "" }));
   })());
 });
 self.addEventListener("notificationclick", e => {

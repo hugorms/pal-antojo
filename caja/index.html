@@ -1323,41 +1323,13 @@ function invAlertas() {
   const firma = neg.map(x => `${x.id}:${Math.floor(hay[x.id])}`).join("|");
   return { neg, bajos, total: neg.length + bajos.length, firma, hay };
 }
-function pintarAvisoInv(notificarSiNuevo) {
+function pintarAvisoInv() {
   const bar = $("#avisoInv"), txt = $("#avisoInvTxt");
   if (!bar || !txt) return;
-  if (!tabPermitida("inventario")) { bar.hidden = true; return; }
-  const al = invAlertas();
-  if (avisoInvNotifFirma === null) {
-    avisoInvNotifFirma = al.firma;
-  } else if (notificarSiNuevo && al.neg.length > 0 && al.firma !== avisoInvNotifFirma) {
-    avisoInvNotifFirma = al.firma;
-    const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
-    const msg = `⚠️ Inventario en negativo: ${resum}${al.neg.length > 3 ? ` y ${al.neg.length - 3} más` : ""}.`;
-    toast(msg);
-    try {
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        const opts = { body: msg, icon: "inicio-caja-192.png", tag: "pa-stock-neg", data: { url: "./?modulo=inventario" } };
-        if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-          navigator.serviceWorker.ready.then(reg => reg.showNotification("Inventario en negativo · Pa'l Antojo", opts)).catch(() => {});
-        } else {
-          const n = new Notification("Inventario en negativo · Pa'l Antojo", opts);
-          n.onclick = () => { try { window.focus(); } catch (_) {} tab = "inventario"; invVista = "hay"; LS.set("pa.tab", tab); LS.set("pa.invVista", invVista); pintar(); };
-        }
-      }
-    } catch (_) {}
-  } else if (!al.neg.length) {
-    avisoInvNotifFirma = "";
-  }
+  if (!tabPermitida("inventario") || tab === "inventario" || tab === "nuevo") { bar.hidden = true; return; }
   const pendInv = esEncargadoOAdmin() ? invPendientesConfirmar() : [];
-  const mostrarNeg = al.neg.length > 0 && al.firma !== avisoInvOculto && tab !== "inventario";
-  const mostrarPend = !mostrarNeg && pendInv.length > 0 && tab !== "inventario";
-  bar.hidden = !(mostrarNeg || mostrarPend);
-  if (mostrarNeg) {
-    const resum = al.neg.slice(0, 3).map(x => `${x.n} (${cant(al.hay[x.id])} ${x.u})`).join(", ");
-    const texto = `Stock en negativo (${al.neg.length}): ${resum}${al.neg.length > 3 ? ` +${al.neg.length - 3} más` : ""}`;
-    txt.innerHTML = `${icono("alerta")}<span>${esc(texto)}</span>`;
-  } else if (mostrarPend) {
+  bar.hidden = !pendInv.length;
+  if (pendInv.length) {
     txt.innerHTML = `${icono("reloj")}<span>Hay ${pendInv.length} movimiento(s) de Inventario esperando tu confirmación.</span>`;
   }
 }
@@ -5321,7 +5293,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v190";
+const APP_VERSION = "v191";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
