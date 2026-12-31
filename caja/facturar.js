@@ -332,7 +332,7 @@ function avisarCuentaCaja(nuevas, actualizadas) {
 function venderElegirHTML(c, fs, hayV, enCarrito) {
   const el = venta.elegir && c && fs.find(f => f.ii === venta.elegir.ii && f.fi === venta.elegir.fi);
   if (!el) return "";
-  return `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3><p class="hint">¿Cuál?</p>
+  return `<div class="card velegir"><h3>${esc(el.label)}${el.sub ? ` <small>${esc(el.sub)}</small>` : ""}</h3>
     <div class="vopts">${opcionesVenta(el.it, el.f).map((o, k) => {
       const nm = nombreVenta(c, el.it), lim = alcanza(nm, o.d, hayV), rest = lim === null ? null : lim - enCarrito(nm, o.d);
       return `<button class="vprod" data-v="addop" data-c="${esc(c.cat)}" data-k="${k}"><b>${esc(o.etiqueta)}</b>${rest !== null && rest <= 5 ? `<small class="low">${rest < 0 ? `Stock ${rest}` : rest === 0 ? "Stock 0" : `Quedan ${rest}`}</small>` : ""}<span class="vp">${o.bsFijo ? `${fbs(o.bsFijo)} · ` : ""}${fmt(o.p)}</span></button>`;
@@ -574,7 +574,7 @@ function pasarCajaModalHTML() {
   return `<div id="pasarCajaVelo" role="dialog" aria-modal="true" aria-label="${esc(tituloModal)}">
     <div class="pcModal">
       <div class="oh" style="margin:0"><h3>${tituloModal}</h3><b>${fmt(tot)}</b></div>
-      <p class="hint" style="margin:0">Atendió: <b>${esc(venta.atendio || operadorActual())}</b>${t > 0 ? ` · ${fbs(tot * t)}` : ""}. ${caja ? "Después se busca por nombre para cobrar." : "Le llegará el aviso a Caja para que facturen."}</p>
+      <p class="meta" style="margin:0">Atendió: <b>${esc(venta.atendio || operadorActual())}</b>${t > 0 ? ` · ${fbs(tot * t)}` : ""}</p>
       ${existentesHTML}
       <div class="fields">
         <label class="ancho">Nombre del cliente *<input id="pcCliente" value="${esc(venta.cliente || "")}" placeholder="Ej. Carlos, María o V-20123456" autocomplete="off" maxlength="60"></label>
@@ -1584,7 +1584,7 @@ function vCobrar() {
         fotoBoxHTML = `<div class="vpmFotoBox">
           <div class="acts"><button type="button" class="btn brand" data-v="pmFotoCam" data-k="${k}">${icono("camara")} Tomar foto del comprobante</button><label class="btn ghost subir">${icono("galeria")} Galería<input type="file" accept="image/*" data-vpfoto="${k}"></label></div>
           <input type="file" accept="image/*" capture="environment" data-vpfoto-cam="${k}" hidden>
-          <small class="hint">Obligatorio: al tomar o adjuntar la foto se guarda el comprobante como respaldo y llena los campos automáticamente.</small>
+          <small class="hint">Comprobante obligatorio</small>
         </div>`;
       }
     }
@@ -1693,7 +1693,6 @@ function vueltoCobroHTML(c) {
     ${c.vueltoForma === "Pago móvil" ? `<div class="vvueltoMix">
       <label>Ref. del vuelto (opcional)<input data-vuelto="ref" inputmode="numeric" maxlength="6" value="${esc(venta.vueltoRef || "")}" placeholder="Últimos 6 dígitos"></label>
     </div>` : ""}
-    ${cruzado ? `<p class="hint" style="margin:0">✓ Tu Cierre cuadrará solo: entra lo que pagó el cliente y se descuenta este vuelto de <b>${esc(destTxt)}</b>.</p>` : ""}
   </div>`;
 }
 function estadoCobro(c, errs) {

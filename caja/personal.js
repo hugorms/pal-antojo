@@ -137,7 +137,7 @@ function pPersonal() {
   if (perSoloTurnos()) {
     perVista = "turnos"; perPagar = null;
     if (!perTurnosIntentado && navigator.onLine) setTimeout(() => perCargarTurnos(), 0);
-    const cab = `<p class="hint"><b>Turnos de asistencia.</b> Marca quién trabajó en Día o Noche. Los sueldos y pagos solo los ve Administración.</p>`;
+    const cab = `<h3>Turnos de asistencia</h3>`;
     if (!perActivos().length) return cab + `<section class="card"><p>${esc(perTurnosErr || "Todavía no hay empleados activos cargados. Pídele a Administración que los registre primero.")}</p>${navigator.onLine ? `<div class="acts"><button class="btn ghost" data-ps="recargarTurnos">Reintentar</button></div>` : ""}</section>`;
     return cab + perVTurnos();
   }
@@ -145,7 +145,7 @@ function pPersonal() {
   if (!vistas.some(v => v[0] === perVista)) perVista = "semana";
   const cab = `<div class="chips seg">${vistas.map(([k, t]) => `<button data-ps="vista" data-k="${k}"${k === perVista ? ` aria-pressed="true"` : ""}>${t}</button>`).join("")}</div>`;
   if (!per.empleados.length && perVista !== "empleados")
-    return cab + `<section class="card"><p>Primero anota a la gente que trabaja: nombre, turno y cuánto gana por semana. Después marcas los turnos que trabajó cada uno y la caja calcula lo que se le debe.</p>
+    return cab + `<section class="card"><p>Agrega empleados para llevar turnos y pagos.</p>
       <div class="acts"><button class="btn brand" data-ps="vista" data-k="empleados">Anotar empleados</button></div></section>`;
   return cab + { semana: perVSemana, turnos: perVTurnos, pagos: perVPagos, empleados: perVEmpleados }[perVista]();
 }
@@ -175,8 +175,7 @@ function perVSemana() {
         <td class="n" data-l="Pagado">${fmt(c.pagado)}${c.bonos ? `<br><span class="meta">+${fmt(c.bonos)} bono</span>` : ""}</td>
         <td class="n${c.falta > 0.009 ? " low" : ""}" data-l="Falta">${c.falta < -0.009 ? `<span class="meta">Pagó ${fmt(-c.falta)} de más</span>` : fmt(Math.max(0, c.falta))}</td>
         <td class="tact"><button class="btn${c.falta > 0.009 ? " brand" : " ghost"}" data-ps="pagar" data-k="${e.id}" data-ayuda="Anotar un pago a esta persona (sueldo, adelanto o bono).">Pagar</button></td></tr>`).join("")}
-    </tbody></table></div>
-    <p class="hint">Se le debe = sueldo de la semana ÷ días que trabaja × turnos marcados. Los adelantos se restan; los bonos van aparte.</p></section>`;
+    </tbody></table></div></section>`;
 }
 function perPagarHTML() {
   const f = perPagar; if (!f) return "";
@@ -210,8 +209,7 @@ function perVTurnos() {
     ${["Día", "Noche"].map(t => `<section class="card"><div class="oh"><h3>${t}</h3><span class="meta">${PER_TURNOS[t]}</span></div>
       <div class="pmarcas">${lista(t)}</div>
       ${f <= hoy ? `<div class="acts"><button class="btn ghost" data-ps="todos" data-k="${t}" data-ayuda="Marca a todos los que son de este turno como que trabajaron este día.">Marcar a los de ${t.toLowerCase()}</button></div>` : ""}</section>`).join("")}
-    <section class="card"><p class="hint">Si la semana fue normal, llénala de una vez: a cada uno se le marcan sus días (Día todos los días, Noche jueves a domingo) hasta hoy. Después quitas las faltas.</p>
-      <div class="acts"><button class="btn ghost" data-ps="llenar" data-ayuda="Marca a cada empleado sus días normales de esta semana, hasta hoy.">Llenar la semana normal</button></div></section>`;
+    <section class="card"><div class="acts"><button class="btn ghost" data-ps="llenar" data-ayuda="Marca a cada empleado sus días normales de esta semana, hasta hoy.">Llenar la semana normal</button></div></section>`;
 }
 function perVPagos() {
   const lista = Object.values(perPag).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 80);
@@ -238,8 +236,7 @@ function perVEmpleados() {
   const orden = per.empleados.map((e, k) => [e, k]).sort((a, b) => (a[0].activo === false) - (b[0].activo === false));
   return `<div class="pila">${orden.map(([e, k]) => fila(e, k)).join("") || `<p class="note">Sin empleados.</p>`}
     <div class="acts"><button class="btn brand" data-ps="nuevo" data-ayuda="Anota a una persona nueva.">+ Agregar empleado</button>
-    ${per.empleados.length ? "" : `<button class="btn ghost" data-ps="puestos" data-ayuda="Crea los puestos de siempre con su sueldo (atiende 45 $, cocinera 50 $, encargado 60 $, noche 30 $). Solo falta poner los nombres.">Cargar los puestos de siempre</button>`}</div>
-    <p class="hint">Los sueldos los ve cualquiera que entre a la app con usuario de la tienda.</p></div>`;
+    ${per.empleados.length ? "" : `<button class="btn ghost" data-ps="puestos" data-ayuda="Crea los puestos de siempre con su sueldo (atiende 45 $, cocinera 50 $, encargado 60 $, noche 30 $). Solo falta poner los nombres.">Cargar los puestos de siempre</button>`}</div></div>`;
 }
 
 // ---------- acciones ----------

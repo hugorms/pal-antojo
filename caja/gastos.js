@@ -787,7 +787,7 @@ function gfImpAlertaHTML(f) {
     <span>⚠️ <b>"${esc(nom)}"</b> parece mercancía o insumo de venta. Guardarlo aquí infla tus imprevistos y altera la ganancia en Reportes.</span>
     <div class="acts" style="margin:0">
       <button type="button" class="btn brand" data-gf="impACierreMerc">Guardar en Cierre como Compra mercancía</button>
-      <button type="button" class="btn ghost" data-gf="impAInventario">Ir a Inventario › Movimientos ↗</button>
+      <button type="button" class="btn ghost" data-gf="impAInventario">Ir a Inventario › Entradas ↗</button>
     </div>
   </div>`;
 }
@@ -796,7 +796,6 @@ function gfFormImpHTML() {
   const t = gfTasa(), m = num(f.monto), usd = gfUsdDe(m, f.mon, t), bs = f.mon === "Bs" ? m : m * t;
   return `<section class="card velegir" id="gfImpCard">
     <div class="oh"><h3>Registrar gasto imprevisto</h3><span class="meta">Reparaciones, repuestos, fletes</span></div>
-    <p class="hint" style="margin-top:0">Aquí van solo gastos fuera de mercancía (reparaciones, fletes, limpieza, imprevistos del local). <b>Carne, hielo, etiquetas, vasos e ingredientes</b> van en <b>Inventario › Movimientos</b> o en <b>Cierre</b> como <b>Compra mercancía</b>.</p>
     <div class="fields">
       <label class="ancho">Concepto<input data-gfi="n" value="${esc(f.n)}" placeholder="Ej. Reparación cerradura"></label>
       <label>Categoría<select data-gfi="cat">${["Mantenimiento / Reparación", "Flete / Transporte", "Operativo", "Otros"].map(c => `<option${c === f.cat ? " selected" : ""}>${c}</option>`).join("")}</select></label>
@@ -817,7 +816,7 @@ function gfFormImpHTML() {
 function gfBarraMesHTML(mes) {
   const act = typeof ahoraCaracas === "function" ? ahoraCaracas().fecha.slice(0, 7) : mes;
   return `<div class="psembar"><button type="button" class="btn ghost" data-gf="mes" data-k="-1">‹</button>
-    <div><b>${esc(gfMesNombre(mes))}</b><span class="meta">Estructura y pagos del mes</span></div>
+    <div><b>${esc(gfMesNombre(mes))}</b></div>
     <button type="button" class="btn ghost" data-gf="mes" data-k="1"${mes >= act ? " disabled" : ""}>›</button></div>`;
 }
 
@@ -862,7 +861,7 @@ function gfVResumen(mes, metas) {
         <div class="kpi"><small>Margen bruto usado</small><b>${metas.margenPct}%</b><span class="meta">${esc(metas.margenFuente)}</span></div>
       </div>
     </section>
-    ${!gfRecVivos().length ? `<section class="card"><p>Todavía no has cargado los gastos recurrentes del local (alquiler, servicios, impuestos, renovaciones). Puedes cargar una plantilla base en un toque y luego editar los montos.</p>
+    ${!gfRecVivos().length ? `<section class="card"><p>Sin gastos recurrentes cargados.</p>
       <div class="acts"><button type="button" class="btn brand" data-gf="cargarBase">Cargar gastos base Pa'l Antojo</button></div></section>` : ""}
     <div class="gfCols">
       <section class="card">
@@ -907,7 +906,6 @@ function gfVResumen(mes, metas) {
             <div class="gfItemVal"><b>${fmt(p.usd)}</b>${p.bs ? `<span class="meta">${fbs(p.bs)}</span>` : ""}</div>
           </div>
         </div>`).join("")}</div>` : `<p class="note">Sin imprevistos cargados en ${esc(gfMesNombre(mes))}.</p>`}
-        <p class="hint">Todo lo cargado aquí alimenta tus metas reales en <b>Reportes</b> sin duplicar los egresos en Cierre.</p>
       </section>
     </div>`;
 }

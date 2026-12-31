@@ -2716,8 +2716,7 @@ function pReportes() {
         return `<tr data-nm="${esc(nm)}"${hid}><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n"><b>${x.q}</b></td></tr>`;
       }).join("")}
       <tr id="repProdVacio"${visCount ? " hidden" : ""}><td colspan="2" class="note">Sin coincidencias para "${esc(repProdQ)}".</td></tr></tbody>
-      <tfoot><tr><td><b>Total (${topCant.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td></tr></tfoot></table></div>
-      <p class="hint">Todos los productos vendidos en el período (solo cantidades para planificar compras).</p></section>`;
+      <tfoot><tr><td><b>Total (${topCant.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td></tr></tfoot></table></div></section>`;
   }
 
   const menuRep = `<nav class="moduloMenu repMenu" aria-label="Secciones de Reportes">${[
@@ -2755,7 +2754,7 @@ function pReportes() {
   }
 
   const termHTML = `<section class="card gfTerm">
-    <div class="oh"><h3>Termómetro de Meta Diaria <span class="meta">(conectado a Gastos y Nómina)</span></h3>
+    <div class="oh"><h3>Termómetro de Meta Diaria</h3>
       ${tabPermitida("personal") ? `<button type="button" class="btn ghost" data-a="irGastos">Gastos y Nómina ↗</button>` : ""}</div>
     <div class="gfBarWrap">
       <div class="gfPin"><b style="left:${Math.min(82, Math.max(18, pinPct)).toFixed(1)}%">Prom. ${fmt(prom)}/día</b></div>
@@ -2770,7 +2769,7 @@ function pReportes() {
     ${desgloseMargenHTML}
   </section>`;
 
-  if (!nPed && repVista === "resumen") return menuRep + cab + termHTML + `<p class="empty">No hay ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}. Las ventas de Vender y los pedidos que llegan por WhatsApp aparecen aquí.</p>`;
+  if (!nPed && repVista === "resumen") return menuRep + cab + termHTML + `<p class="empty">Sin ventas en ${esc(RANGOS.find(r => r[0] === repRango)[1].toLowerCase())}.</p>`;
 
   const saldosPeriodo = saldosPorFormaPeriodo(fechas, filas);
   const entBsTotPeriodo = (saldosPeriodo.pm.entBs || 0) + (saldosPeriodo.punto.entBs || 0) + (saldosPeriodo.efBs.entBs || 0);
@@ -2812,7 +2811,7 @@ function pReportes() {
     const efSalCardHTML = (efSalLista.length || repUltReclasEf) ? `<section class="card" id="repEfSalCard">
         <div class="oh"><h3>Salidas descontadas de Efectivo $ (${efSalLista.length})</h3>
           ${efSalLista.length ? `<button type="button" class="btn ghost" data-rep-efsal-toggle="1">${mostrarEfSal ? "Ocultar ▲" : "Ver detalle ▼"}</button>` : ""}</div>
-        ${saldos.ef.quedaUsd < -0.009 ? `<p class="msg w" style="margin:0 0 8px"><b>Divisas físicas ($)</b> está en negativo porque hay gastos o pagos en <b>$ referencial</b> que se pagaron en Bs a tasa BCV. Deja aquí solo lo pagado con billetes de $ (ej. Gasoil) y mueve el resto con los botones.</p>` : ""}
+        ${saldos.ef.quedaUsd < -0.009 ? `<p class="msg w" style="margin:0 0 8px"><b>Divisas físicas ($)</b> en negativo: mueve abajo los gastos pagados en Bs a tasa BCV.</p>` : ""}
         ${undoEfHTML}
         ${mostrarEfSal && efSalLista.length ? `<div class="tbl apilar"><table><thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Monto $</th>${adminRep ? `<th>Mover a</th>` : ""}</tr></thead><tbody>
           ${efSalLista.map(s => `<tr>
@@ -2829,7 +2828,7 @@ function pReportes() {
       </section>` : "";
     return menuRep + cab + `
       <section class="card" id="repFormasCard">
-        <div class="oh"><h3>${icono("dinero")} Dinero por forma de pago</h3><span class="meta">Entradas menos salidas del período (Cierre + Gastos y Nómina)</span></div>
+        <div class="oh"><h3>${icono("dinero")} Dinero por forma de pago</h3></div>
         <div class="kpis ${saldos.usdt && saldos.usdt.entUsd > 0.009 ? "" : "k4"}">
           ${kpiForma("dinero", "Efectivo $", saldos.ef, false)}
           ${saldos.usdt && saldos.usdt.entUsd > 0.009 ? `<div class="kpi"><small class="icoTxt">${icono("usdt")}<span>USDT</span></small><b>${fmt(saldos.usdt.entUsd).replace("$", "USDT")}</b><span class="meta"><b>Cripto · Binance (1:1 con $)</b></span><span class="meta">Separado de gaveta física</span></div>` : ""}
@@ -2851,7 +2850,6 @@ function pReportes() {
           <div class="kpi"><small>Gastos anotados en Cierre</small><b>${fmt(gastosCierre)}</b></div>
           <div class="kpi"><small>Flujo neto en Cierre</small><b>${fmt(venta - gastosCierre)}</b></div>
         </div>
-        <p class="hint" style="margin:0">Este flujo solo resta los gastos anotados en Cierre. Para ver la ganancia real descontando nómina y costos fijos, abre <b>Resumen › Estado de Resultados</b>.</p>
       </section>`;
   }
 
@@ -2874,8 +2872,7 @@ function pReportes() {
         return `<tr data-nm="${esc(nm)}"${hid}><td>${esc(x.n)}${detList ? `<br><span class="meta">${detList}</span>` : ""}</td><td class="n">${x.q}</td><td class="n">${fmt(x.usd)}</td></tr>`;
       }).join("")}
       <tr id="repProdVacio"${visCount ? " hidden" : ""}><td colspan="3" class="note">Sin coincidencias para "${esc(repProdQ)}".</td></tr></tbody>
-      <tfoot><tr><td><b>Total (${top.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td><td class="n"><b>${fmt(topTotUsd)}</b></td></tr></tfoot></table></div>
-      <p class="hint">Todos los productos vendidos en el período (sin delivery).</p></section>`;
+      <tfoot><tr><td><b>Total (${top.length} productos)</b></td><td class="n"><b>${topTotQ}</b></td><td class="n"><b>${fmt(topTotUsd)}</b></td></tr></tfoot></table></div></section>`;
   }
 
   if (repVista === "visitas" && puedeVerVisitasMenu()) {
@@ -2905,7 +2902,7 @@ function pReportes() {
         <div class="kpi"><small>Pedidos enviados a WA</small><b>${res.pedidos_wa}</b><span class="meta">Hoy: ${hoyD.pedidos_wa} pedidos</span></div>
         <div class="kpi"><small>Conversión</small><b${conv > 0 ? ` class="okTxt"` : ""}>${conv}%</b><span class="meta">📱 ${res.movil} móvil · 💻 ${res.pc} PC</span></div>
       </div>
-      ${sinDatos ? `<p class="empty">Todavía no hay visitas registradas en este período. El conteo automático empezó con <b>v156</b>: cada vez que un cliente abra el enlace del menú o envíe un pedido por WhatsApp, aparecerá aquí.</p>` : `
+      ${sinDatos ? `<p class="empty">Sin visitas registradas en este período.</p>` : `
       <div class="gfCols">
         <section class="card"><div class="oh"><h3>Visitas por día</h3><span class="meta">Personas · Visitas · WA</span></div>
           <div class="rbarras">${diasVis.map(x => `<div class="rfila"><span class="rf">${esc(diaCorto(x.f))}</span>
@@ -3378,7 +3375,7 @@ function pBanco() {
     ${devueltosPm.map(({ p, x }) => `<tr><td data-l="Pedido">${esc(p.id)}</td><td class="tpri" data-l="Cliente">${esc(p.cliente || "Mostrador")}</td><td data-l="Ref. / Banco">${esc([x.forma === "USDT" ? "USDT" : "", x.ref, x.banco].filter(Boolean).join(" · ") || "—")}</td><td class="n" data-l="Bs">${x.forma === "USDT" ? "—" : (x.bs ? fbs(x.bs) : "—")}</td><td class="n" data-l="$">${fmt(x.usd)}</td><td data-l="Estado"><span class="pill r">Cancelado / Devuelto</span></td></tr>`).join("")}
   </tbody></table></div></details>` : "";
 
-  return `<div class="oh"><label style="max-width:190px">Día<input type="date" id="bancoDia" value="${esc(f)}"></label><p class="hint" style="flex:1;min-width:min(100%,240px)"><b>Pagos móviles y USDT del ${esHoy ? "día" : esc(diaCorto(f))}${esHoy && filas.some(x => x.ayer) ? " (y sin verificar de ayer)" : ""}.</b> ${admin ? "Toca <b>✓ Verificar</b> (verde) si el pago cayó bien, o <b>✗ No cayó / Mal</b> (rojo) para avisar a Caja y Encargado." : "<b>Verde</b> = verificado por Administración · <b>Rojo</b> = problema con el pago (usa <b>Editar</b> o <b>Devolver</b> para corregirlo)."}</p></div>
+  return `<div class="oh"><label style="max-width:190px">Día<input type="date" id="bancoDia" value="${esc(f)}"></label><h3 style="margin:0;flex:1">Pagos móviles y USDT${esHoy && filas.some(x => x.ayer) ? ` <span class="meta">(+ sin verificar de ayer)</span>` : ""}</h3></div>
   ${kpisHTML}
   ${alertaRoja}
   ${filtrosHTML}
@@ -3778,7 +3775,6 @@ function pCierre() {
             }).join("")}
           </tbody></table></div>`
         : `<p class="note">Sin gastos anotados.</p>`}
-      <p class="hint">Día cerrado. Toca "Reabrir día" arriba si necesitas editar cuadre, fotos o gastos.</p>
     </section>`;
     return `${topDiaBar}
   <section class="card" id="cierreEstadoCard">
@@ -3841,12 +3837,10 @@ function pCierre() {
   </section>
   <section class="card">
     <div class="cierrePasoTit"><h3><span class="cierrePasoNum">2</span> Gastos del día (${d.gastos.length})</h3><button type="button" class="btn ghost" data-a="gasto">+ Agregar gasto</button></div>
-    <p class="hint" style="margin:0"><b>Mercancía:</b> carne, hielo, vasos, frutas… · <b>Operativo:</b> reparaciones, fletes u otros.</p>
     ${gastosListaHTML ? `<div class="cierreGastoList">${gastosListaHTML}</div>` : `<p class="note">Sin gastos anotados hoy.</p>`}
   </section>
   <section class="card" id="cierreFotosCard">
     <div class="cierrePasoTit"><h3><span class="cierrePasoNum">3</span> Cuadre, fotos y cierre</h3></div>
-    <p class="hint" style="margin:0">Anota el fondo y lo contado, toma las fotos de respaldo y pulsa <b>Cerrar día</b> abajo.</p>
     <div class="fields">
       <label>Fondo al abrir ($)<input id="fondo" inputmode="decimal" value="${esc(d.fondo)}"></label>
       <label>Fondo al abrir (Bs)<input id="fondoBs" inputmode="decimal" value="${esc((d.abrir && d.abrir.fondoBs) ?? "")}" placeholder="Opcional"></label>
@@ -4406,7 +4400,7 @@ function compraHTML() {
   if (fac.revisar) {
     const r = resumenFac();
     return `<section class="card" id="facRev"><h3>Revisa antes de guardar</h3>
-      <p class="hint">Factura${fac.prov.trim() ? " de " + esc(fac.prov.trim()) : ""}. Si algo está mal, toca Corregir.</p>
+      ${fac.prov.trim() ? `<p class="meta">Proveedor: ${esc(fac.prov.trim())}</p>` : ""}
       ${fotoSrcSegura(fac.foto) ? `<div class="fotofac"><img src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura"><button class="btn ghost" data-iv="fverfoto">Ver foto grande</button></div>` : ""}
       <div>${r.map(x => `<div class="mov"><div>${esc(x.n)}${x.modo === "solo_costo" ? ` <span class="facTipoPill cost">📊 Solo costo</span>` : x.modo === "cocina" ? ` <span class="facTipoPill warn">🍮 Cocina</span>` : ""}${x.nuevo ? ` <span class="meta">(nuevo)</span>` : ""}${x.como ? `<br><span class="meta">${esc(x.como)}</span>` : ""}</div><div class="mq">+ ${cant(x.c)} ${esc(x.u)}</div></div>`).join("")}</div>
       ${totalTxt ? `<p class="msg ok" style="margin-top:8px">Pago: <b>${esc(totalTxt)}</b> · ${esc(gastoFormaLabel({ pago: fac.pago, mon: fac.mon }))}${!puedeCierre ? " · Se actualiza al instante en el inventario (sin afectar Cierre de dinero)." : fac.enCierre !== false ? " · Se anotará en Cierre de hoy como <b>Compra mercancía</b>." : " · Solo inventario (no se anota en Cierre)."}</p>` : `<p class="msg ok" style="margin-top:8px">✓ Se actualiza al instante en Básicos / Reportes.</p>`}
@@ -4430,7 +4424,7 @@ function compraHTML() {
     : facOcr.texto ? `<span class="hint" style="margin:0">Foto guardada. No encontré filas claras; llena los productos abajo.</span>`
     : `<span class="hint" style="margin:0">Foto lista. Toca <b>Releer OCR</b> si quieres llenar los productos automáticamente.</span>`;
   return `<section class="card" id="facRev">
-    <div class="oh"><div><h3>Factura o compra de mercancía</h3><p class="hint" style="margin:2px 0 0">Única entrada para compras de bebidas, masa, café, vasos u otros insumos (con foto OCR o a mano).</p></div></div>
+    <div class="oh"><div><h3>Factura / Compra</h3></div></div>
     <div class="facFotoBox${fotoSrcSegura(fac.foto) ? " conFoto" : ""}">
       ${fotoSrcSegura(fac.foto) ? `<div class="facFotoTop">
         <img class="facFotoPreview" src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura" data-iv="fverfoto">
@@ -4447,8 +4441,7 @@ function compraHTML() {
       : `<div class="acts" style="margin:0">
           <label class="btn brand subir">${icono("camara")} Tomar foto (OCR)<input type="file" accept="image/*" capture="environment" data-fac="1"></label>
           <label class="btn ghost subir">${icono("galeria")} Galería (OCR)<input type="file" accept="image/*" data-fac="1"></label>
-        </div>
-        <p class="hint" style="margin:0">Al subir la foto, la app intenta leer proveedor, productos, cantidades y montos sola.</p>`}
+        </div>`}
     </div>
     <div class="fields"><label class="ancho">Proveedor<input data-fl="prov" value="${esc(fac.prov)}" placeholder="Ej. Distribuidora Manuel Flores"></label></div>
     <div>${fac.lineas.map((l, k) => { const x = insumoDe(l.ins), u = x ? x.u : l.u, formas = formasDe(x, u); return `<div class="flineCard">
@@ -4478,9 +4471,8 @@ function compraHTML() {
       ${fac.pago === "Efectivo $" ? `<p class="msg w" style="margin:0">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>` : ""}
       <span class="meta" id="facTotInfo">${pagoInfo.fuente === "lineas" ? `Sumado de las líneas: <b>${esc(totalTxt)}</b>` : totalTxt ? `Total: <b>${esc(totalTxt)}</b>` : ""}</span>
       ${puedeCierre
-        ? `<label class="chk"><input type="checkbox" data-fl="enCierre"${fac.enCierre !== false ? " checked" : ""}> Anotar también en Cierre de hoy como Compra mercancía</label>
-           <p class="hint" style="margin:0">Descuenta de tu gaveta/banco en Cierre y alimenta el costo real en Reportes, sin inflar Imprevistos.</p>`
-        : `<p class="hint" style="margin:0">✓ Entra directo al stock / costo en vivo (sin afectar el Cierre de dinero).</p>`}
+        ? `<label class="chk"><input type="checkbox" data-fl="enCierre"${fac.enCierre !== false ? " checked" : ""}> Anotar también en Cierre de hoy como Compra mercancía</label>`
+        : ""}
     </div>
     <div class="acts"><button class="btn ghost" data-iv="flinea">+ Otra línea</button><button class="btn brand" data-iv="frevisar">Revisar y guardar</button></div></section>`;
 }
@@ -4491,7 +4483,7 @@ function pInventario() {
   if (!vistas.some(([k]) => k === invVista)) invVista = "hay";
   const cab = `<nav class="moduloMenu invMenu" aria-label="Secciones de Inventario">${vistas.map(([k,t]) => `<button data-iv="vista" data-k="${k}" aria-current="${k === invVista ? "page" : "false"}">${t}</button>`).join("")}</nav>`;
   if (!inv.insumos.length && invVista !== "ingredientes")
-    return cab + `<section class="card"><p>Primero anota los ingredientes (carne, harina, queso…) con su unidad. Después le pones a cada producto cuánto lleva de cada uno, y la caja descuenta sola con cada venta.</p>
+    return cab + `<section class="card"><p>Agrega ingredientes para empezar.</p>
       <div class="acts"><button class="btn brand" data-iv="vista" data-k="ingredientes">Anotar ingredientes</button></div></section>`;
   const borrador = !fac.hecho && (fac.revisar || fac.foto || fac.prov || fac.lineas.some(l => l.ins || l.nombre || l.c));
   const aviso = invVista !== "entradas" && borrador ? `<div class="acts"><button class="btn ghost" data-iv="irFactura">Continuar factura pendiente en Entradas</button></div>` : "";
@@ -4542,9 +4534,6 @@ function invEntradas() {
       <button type="button" class="${entModo === "cocina" ? "on" : ""}" data-iv="entModo" data-m="cocina">Entregas de cocina (+)</button>
       <button type="button" class="${entModo === "factura" ? "on" : ""}" data-iv="entModo" data-m="factura">Factura / Compra (+)</button>
     </div>
-    ${entModo === "cocina"
-      ? `<div><h2>Entregas de cocina (+)</h2><p class="hint" style="margin:2px 0 0">Única entrada para rellenos de 60 g, quesillo y tortas. Solo suma al stock actual; nunca sobrescribe ni resta.</p></div>`
-      : `<div><h2>Factura / Compra (+)</h2><p class="hint" style="margin:2px 0 0">Única entrada para compras de mercancía (bebidas, masa, café, vasos y otros insumos).</p></div>`}
   </section>`;
   if (entModo === "factura") {
     return pendientesConfirmarHTML() + seg + compraHTML();
@@ -4555,8 +4544,7 @@ function invEntradas() {
     <div class="relList">${rells.map(x => relRowHTML(x, hay, true)).join("") || `<p class="note">Sin sabores de relleno configurados.</p>`}</div>
   </section>
   <section class="card" style="display:grid;gap:8px">
-    <div class="oh"><h3>Entregas de cocina (Quesillo, tortas…)</h3><button type="button" class="btn ghost" data-iv="cocinaNuevo">+ Nuevo producto</button></div>
-    <p class="hint" style="margin:0">Todo lo que cocina prepara y entrega al encargado o caja. Se suma directo al stock.</p>
+    <div class="oh"><h3>Entregas de cocina</h3><button type="button" class="btn ghost" data-iv="cocinaNuevo">+ Nuevo producto</button></div>
     <div class="relList">${cocs.map(x => relRowHTML(x, hay, false)).join("") || `<p class="note">Aún no hay productos de cocina. Toca + Nuevo producto.</p>`}</div>
   </section>
   <div class="relSaveBar">
@@ -4577,22 +4565,19 @@ function invMerma() {
     .sort((a, b) => b.t - a.t);
   return `
   <section class="card" style="display:grid;gap:12px">
-    <div>
-      <h2>Merma o producto dañado</h2>
-      <p class="hint" style="margin:2px 0 0">Única salida manual del inventario. Todo lo demás sale únicamente por <b>Ventas</b>.</p>
-    </div>
+    <h2>Merma o producto dañado</h2>
     <div class="mermaTipos">
       <button type="button" class="mermaTipoBtn${mermaTipo === "rota_total" ? " on" : ""}" data-iv="mermaTipo" data-m="rota_total">
         <b>Empanada rota (pérdida total)</b>
-        <small>Descuenta 1 bolsita del sabor + masa (harina y maicena).</small>
+        <small>Descuenta relleno + masa</small>
       </button>
       <button type="button" class="mermaTipoBtn${mermaTipo === "solo_masa" ? " on" : ""}" data-iv="mermaTipo" data-m="solo_masa">
         <b>Empanada rota (relleno reutilizado · solo masa)</b>
-        <small>NO descuenta relleno. Solo resta la masa perdida.</small>
+        <small>Solo masa · relleno reutilizado</small>
       </button>
       <button type="button" class="mermaTipoBtn${mermaTipo === "otro" ? " on" : ""}" data-iv="mermaTipo" data-m="otro">
         <b>Otro producto dañado o botado</b>
-        <small>Bebidas, postres, vasos o cualquier insumo roto, vencido o perdido.</small>
+        <small>Bebidas, postres o insumos</small>
       </button>
     </div>
     <div class="fields">
@@ -4671,8 +4656,7 @@ function invHay() {
   };
   return `
   ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low icoTxt">${icono("alerta")}<span>Stock en negativo (${al.neg.length})</span></h3>
-    <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p>
-    <p class="hint">Solo muestra Rellenos 60 g y Básicos. Para registrar mercancía faltante usa <b>Entradas</b>.</p></section>` : ""}
+    <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p></section>` : ""}
   <div class="relKpis">
     <div class="relKpi"><b>${totBols}</b><small>bolsitas 60 g</small></div>
     <div class="relKpi ok"><b>${conStock}</b><small>sabores con stock</small></div>
@@ -4681,7 +4665,7 @@ function invHay() {
   </div>
   <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar relleno, bebida, quesillo, vaso…" aria-label="Buscar en stock">
   <section class="card hayTbl" style="display:grid;gap:12px">
-    <div><h3>Stock actual</h3><p class="hint" style="margin:2px 0 0">Solo vista en tiempo real. Para sumar mercancía o entregas usa <b>Entradas</b>; para pérdidas o roturas usa <b>Merma / Dañado</b>.</p></div>
+    <h3>Stock actual</h3>
     ${grupos.map(([gNom, items]) => {
       const vis = items.some(x => !nq || norm(x.n + " " + nombreCortoRelleno(x.n)).includes(nq));
       return `<div class="basGrp"${vis ? "" : " hidden"}>
@@ -4693,9 +4677,8 @@ function invHay() {
     }).join("")}
     <p class="note hayVacio"${grupos.some(([, items]) => items.some(x => !nq || norm(x.n + " " + nombreCortoRelleno(x.n)).includes(nq))) ? " hidden" : ""}>No encontré productos con ese nombre.</p>
   </section>
-  ${soloCosto.length ? `<section class="card"><details><summary><b>Ver ingredientes de Solo costo (${soloCosto.length})</b> · ocultos del conteo diario</summary>
-    <p class="hint" style="margin:8px 0">Carnes crudas, quesos sueltos, aliños, condimentos e inactivos. No generan alertas ni negativos, pero siguen calculando el costo real en <b>Reportes</b>.</p>
-    <p class="note">${soloCosto.map(x => esc(x.n)).join(" · ")}</p>
+  ${soloCosto.length ? `<section class="card"><details><summary><b>Solo costo (${soloCosto.length})</b></summary>
+    <p class="note" style="margin-top:8px">${soloCosto.map(x => esc(x.n)).join(" · ")}</p>
   </details></section>` : ""}`;
 }
 function pendientesConfirmarHTML() {
@@ -4781,7 +4764,7 @@ function invHistorial() {
   const bloqueAdmin = esAdmin() ? `<section class="card">
     <details id="detCuadre"${cuadreAbierto ? " open" : ""}>
       <summary><b>Ajuste por conteo físico (solo Administración)</b></summary>
-      <p class="hint" style="margin:8px 0">Solo para corregir diferencias excepcionales de auditoría física. No usar para entradas ni mermas diarias. Exige motivo.</p>
+      <p class="hint" style="margin:6px 0">Solo auditoría física · exige motivo.</p>
       <div class="fields">
         <label class="ancho">Producto *
           <button type="button" class="pickBtn" data-iv="pick" data-k="cuadre"><span>${cuadreObj ? `${esc(cuadreObj.n)} (${esc(cuadreObj.u)})${cuadreHay != null ? ` · Hay: ${cant(cuadreHay)}` : ""}` : "Elegir producto"}</span></button>
@@ -4826,7 +4809,7 @@ function invRecetas() {
     }).join(" · ");
     return cab + `<button class="recProducto" data-nm="${esc(norm(f.n))}"${nq && !norm(f.n).includes(nq) ? " hidden" : ""} data-iv="sel" data-k="${esc(f.k)}"><b>${esc(f.n)}</b><span>${esc(detalle || "Sin ingredientes · Armar receta")}</span></button>`;
   }).join("");
-  return `<section class="card"><h2>Recetas</h2><p class="hint">Elige un producto para ver o editar lo que lleva una unidad. Los sabores y extras tienen su propia receta y se suman al producto.</p>
+  return `<section class="card"><h2>Recetas</h2>
     <input type="search" id="recBuscar" value="${esc(invQ.rec)}" placeholder="Buscar producto, sabor o preparación…" aria-label="Buscar en recetas"><div class="reclista">${lista}</div></section>`;
 }
 function partesHTML(partes, conPreps) {
@@ -4857,7 +4840,6 @@ function invIngredientes() {
   const nq = norm(invQ.ing), oculto = n => (nq && !norm(n).includes(nq) ? " hidden" : "");
   return `<input type="search" id="ingBuscar" value="${esc(invQ.ing)}" placeholder="Buscar ingrediente o preparación…" aria-label="Buscar en ingredientes">
   <section class="card ingLista"><h3>Ingredientes</h3>
-    <p class="hint">Lo que compras. La unidad es la misma que usas en las recetas (si la carne va en gramos, anótala en g). Mínimo: cuando quede eso o menos, sale en rojo. Viene en: cómo lo compras (bulto de 20000 g, caja de 24), para anotar facturas más rápido.</p>
     ${inv.insumos.map((x, k) => `<div class="irow c4" data-nm="${esc(norm(x.n))}"${oculto(x.n)}>
       <label class="ancho">Nombre<input data-ii="n" data-k="${k}" value="${esc(x.n)}" placeholder="Ej. Carne de res"></label>
       <label>Unidad<select data-ii="u" data-k="${k}">${UNIDADES.map(u => `<option${u === x.u ? " selected" : ""}>${u}</option>`).join("")}</select></label>
@@ -4868,7 +4850,6 @@ function invIngredientes() {
       <label>Cada uno trae<span class="ucant"><input data-ii="presC" data-k="${k}" inputmode="decimal" value="${esc(x.presC ?? "")}"><span>${esc(x.u)}</span></span></label></div></div>`).join("") || `<p class="note">Sin ingredientes.</p>`}
     <div class="acts"><button class="btn ghost" data-iv="ins">+ Agregar ingrediente</button></div></section>
   <section class="card ingLista"><h3>Preparaciones</h3>
-    <p class="hint">Lo que se hace en la cocina con varios ingredientes, ej. carne mechada: 2000 g de carne rinden 40 porciones. En la receta de la empanada pones 1 porción.</p>
     ${inv.preps.map((p, k) => `<div class="irow c4" data-nm="${esc(norm(p.n))}"${oculto(p.n)}>
       <label class="ancho">Nombre<input data-ipr="n" data-k="${k}" value="${esc(p.n)}" placeholder="Ej. Carne mechada"></label>
       <label>Rinde (porciones)<input data-ipr="rinde" data-k="${k}" inputmode="decimal" value="${esc(p.rinde)}"></label>
@@ -5340,7 +5321,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v188";
+const APP_VERSION = "v189";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -5632,11 +5613,9 @@ function pAjustes() {
     : "";
   const bloqueImpresora = esEncargadoOAdmin() ? `<section class="card"><h3 class="icoTxt">${icono("impresora")}<span>Impresora de tickets</span></h3>
     <label class="chk"><input type="checkbox" data-cfg="imprime"${cfg.imprime ? " checked" : ""}> Este equipo imprime los tickets</label>
-    <p class="hint">Márcalo solo en el equipo de la tienda que tiene la impresora de 58 mm.</p>
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
   </section>` : "";
   const bloqueUsuarios = admin ? `<section class="card"><h3 class="icoTxt">${icono("personal")}<span>Usuarios y permisos</span></h3>
-    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Cocina</b> (Stock solo vista, Entradas de cocina/facturas, Merma / Dañado, Historial y Pedidos — actualiza Caja y Menú en vivo), <b>Encargado</b> (+ cierre, reportes y turnos de personal) o <b>Administración</b> (acceso total, menú, ajustes físicos y Pantallas TV).</p>
     ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles y la gestión de usuarios.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
     <div class="usrLista">${(usrLista || []).map(u => {
@@ -5663,27 +5642,24 @@ function pAjustes() {
       </div>
       <div class="acts" style="margin-top:8px"><button class="btn brand" data-a="usrGuardar">Guardar usuario</button><button class="btn ghost" data-a="usrRecargar">Actualizar lista</button></div>
       <p class="hint" style="margin-top:8px">${ES_LOCAL
-        ? "Para un usuario nuevo pon su correo, nombre, permiso y una contraseña inicial arriba. Al entrar por primera vez, la app le pedirá crear su contraseña personal."
-        : "Si es un usuario nuevo: crea su correo en <b>Supabase › Authentication › Users › Add user</b> (con clave temporal y <b>Auto Confirm</b>), y guárdalo aquí. Al entrar por primera vez, la app le pedirá crear su contraseña personal."}</p>
+        ? "Usuario nuevo: al entrar por primera vez creará su contraseña."
+        : "Crea su correo en <b>Supabase › Users › Add user</b> con <b>Auto Confirm</b> y guárdalo aquí."}</p>
     </details>
   </section>` : "";
   const bloquesAdmin = admin ? `<section class="card"><h3 class="icoTxt">${icono("respaldo")}<span>Datos guardados aquí</span></h3>
     <div class="ajdatos"><span>Pedidos</span><b>${nPed}</b><span>Espacio usado</span><b>${kb.toLocaleString("es-VE")} KB de ~5.000 KB</b></div>
     <div class="barra${pct > 80 ? " llena" : ""}"><i style="width:${pct}%"></i></div>
-    <p class="hint">${pct > 80 ? "Se está llenando. Descarga un respaldo." : "Todo lo de este equipo también queda en la nube."} El respaldo descarga todo en un archivo, por si acaso.</p>
+    ${pct > 80 ? `<p class="hint">Espacio casi lleno · descarga un respaldo.</p>` : ""}
     <div class="acts"><button class="btn ghost" data-a="respaldo">Descargar respaldo</button></div>
   </section>
   <section class="card"><h3 class="icoTxt">${icono("menu")}<span>Productos y precios</span></h3>
-    <p class="hint">Salen del menú del enlace. Para cambiar un producto o un precio, ve a Administración › Menú del enlace. Lo que lleva cada uno se anota en Inventario › Recetas.</p>
     <div class="acts"><button class="btn ghost" data-a="irMenu">Abrir Menú del enlace</button></div>
   </section>` : "";
   const apkVer = apkVersionActual(), apkVieja = esApkVieja();
   const btnAvisosCaja = typeof Notification !== "undefined" && Notification.permission === "default" ? `<button type="button" class="btn ghost" onclick="activarAvisosCaja()">Activar avisos</button>` : "";
-  return `<p class="hint">Estos ajustes son solo de este equipo.</p>
-  <div class="ajustes">
+  return `<div class="ajustes">
   <section class="card" id="cardEquipo"><h3 class="icoTxt">${icono("equipo")}<span>Este equipo</span></h3>
     <div class="fields"><label class="ancho">Nombre de este equipo o persona<input data-cfg="equipo" value="${esc(cfg.equipo)}" placeholder="Ej. Ana (teléfono)"></label></div>
-    <p class="hint">Sale en los pedidos y en el cierre como "lo mandó…".</p>
     ${apkVieja ? `<p class="msg w icoTxt">${icono("alerta")}<span>Estás usando el <b>APK v${esc(apkVer)}</b>. Para abrir la cámara directo en la tablet, desinstala esta app e instala el <b>APK v1.3</b>.</span></p>` : ""}
     ${nuevaVersion ? `<p class="msg w icoTxt">${icono("nuevo")}<span>Hay una versión nueva lista (<b>${esc(nuevaVersion)}</b>). Toca <b>Actualizar app</b> para cargarla.</span></p>` : ""}
     <div class="acts">${btnInstalar}${apkVieja ? `<a class="btn brand" href="${APK_URL}" download="pal-antojo-caja.apk">Descargar APK v1.3</a>` : ""}<button type="button" id="btnActualizarApp" class="btn ${nuevaVersion ? "brand" : "ghost"}" onclick="actualizarApp()">Actualizar app</button>${btnAvisosCaja}<span class="meta">Versión ${APP_VERSION}${apkVer ? ` · APK v${esc(apkVer)}` : ""}</span></div>
@@ -5691,7 +5667,7 @@ function pAjustes() {
   </section>
   ${bloqueImpresora}
   <section class="card"><h3 class="icoTxt">${icono("llave")}<span>Mi contraseña</span></h3>
-    <p class="hint">Al entrar por primera vez se pide crear una clave personal; cada 3 meses la app te recuerda si quieres actualizarla.${ec && ec.dias_desde != null ? ` Último cambio: hace ${ec.dias_desde} día(s).` : ""}</p>
+    ${ec && ec.dias_desde != null ? `<p class="hint">Último cambio: hace ${ec.dias_desde} día(s).</p>` : ""}
     ${ec && ec.sinSQL && admin ? `<p class="msg w">Falta correr <b>base-de-datos/10-claves.sql</b> en Supabase › SQL Editor › Run una sola vez para activar la clave obligatoria al primer ingreso y el aviso cada 3 meses.</p>` : ""}
     <div class="fields">
       <label>Nueva contraseña<input id="mi-clave1" type="password" autocomplete="new-password" minlength="6" placeholder="Mínimo 6 caracteres"></label>
@@ -5701,7 +5677,6 @@ function pAjustes() {
     <p class="note" id="miClaveMsg"></p>
   </section>
   <section class="card"><h3 class="icoTxt">${icono("recargar")}<span>Conexión entre equipos</span></h3>
-    <p class="hint">El teléfono y la PC ven los mismos pedidos con solo entrar con un usuario de la tienda.</p>
     <div class="ajdatos"><span>Usuario</span><b>${esc(ses.email || "Sin entrar")}</b>
       <span>Permiso</span><b>${esc(ROL_ETIQUETAS[rol] || rol)}</b>
       <span>Seguridad</span><b>${modoSync === "v2" ? "✓ Con usuario" : "Con clave de la tienda (falta el SQL de seguridad)"}</b>
@@ -6407,7 +6382,6 @@ function pDelivery() {
   if (dlvVista === "retiros") contenido = `<section class="card"><h3>Retiros pendientes</h3>${errorRetiros ? esc(errorRetiros) : retirosCaja.map(r=>dlvFichaRetiro(d,r)).join("") || '<p class="note">Sin solicitudes pendientes.</p>'}</section>`;
   else if (dlvVista === "cuentas") contenido = `<section class="card"><div class="oh"><h3>Cuentas de envíos</h3><div class="chips seg">${[["hoy", "Hoy"], ["semana", "Esta semana"], ["mes", "Este mes"]].map(([k, t]) => `<button data-dlvrango="${k}"${k === dlv.rango ? ` aria-pressed="true"` : ""}>${t}</button>`).join("")}</div></div>
     <div class="dlvSaldo"><span>Por pagar a repartidores</span><strong>${fmt(cuentas.reduce((total,c)=>total+c.debe,0))}</strong></div>
-    <p class="note">El saldo pendiente incluye todos los días. El período filtra los pedidos, los envíos y el efectivo cobrado.</p>
     ${cuentas.length ? cuentas.map(c => `<article class="dlvLinea"><header><h4>${esc(c.r.nombre)}</h4><b>${fmt(c.debe)} por pagar</b></header>
       <p class="note">${c.n} pedidos · Envíos ${fmt(c.envios)} · Efectivo cobrado ${fmt(c.efectivo)}${c.r.borrado?" · Ya no está en el equipo":""}</p>
       ${c.debe > 0 && !retirosCaja.some(r=>r.email===c.r.email) ? `<button class="btn ghost" data-a="dlvLiquidar" data-email="${esc(c.r.email)}" data-monto="${c.debe}" data-n="${c.nDebe}">Pagué sus envíos</button>` : ""}</article>`).join("") : '<p class="note">Todavía no hay entregas.</p>'}
@@ -6416,7 +6390,6 @@ function pDelivery() {
   else if (dlvVista === "equipo") contenido = `${soli.length ? `<section class="card"><h3>Solicitudes de registro (${soli.length})</h3>
     ${soli.map(r => `<div class="dlvFila"><div><b>${esc(r.nombre)}</b> <span class="note">${esc(r.telefono || "")} · ${esc(r.email)} · ${esc(dlvHace(r.solicitado))}</span></div>
       <div class="acts">${dlvAdmin ? `<button class="btn brand" data-a="dlvAprobar" data-email="${esc(r.email)}">Aprobar</button><button class="btn link" data-a="dlvRechazar" data-email="${esc(r.email)}">Rechazar</button>` : `<span class="note">La aprueba Administración.</span>`}</div></div>`).join("")}
-    <p class="hint">Se registraron solos desde la app del delivery. Hasta que los apruebes no les llegan pedidos.</p>
   </section>` : ""}
 <section class="card"><h3>Repartidores</h3>
     ${rs.length ? rs.map(r => dlv.editando?.email === r.email ? `<article class="dlvLinea dlvFicha"><strong>Editar repartidor</strong><small class="note">${esc(r.email)}</small><div class="fields"><label>Nombre<input id="ed-nombre" value="${esc(dlv.editando.nombre)}" maxlength="60"></label><label>Teléfono<input id="ed-tel" type="tel" value="${esc(dlv.editando.telefono)}"></label>
@@ -6428,10 +6401,10 @@ function pDelivery() {
     ${dlvAdmin ? `<details${rs.length ? "" : " open"}><summary>Agregar repartidor</summary>
       <div class="fields" style="margin-top:10px"><label>Nombre<input id="dr-nombre" autocomplete="off"></label><label>Teléfono<input id="dr-tel" inputmode="tel" autocomplete="off"></label><label class="ancho">Correo<input id="dr-email" type="email" autocomplete="off"></label><label class="ancho">Contraseña inicial (opcional, mín. 6)<input id="dr-clave" type="password" autocomplete="new-password" placeholder="Solo si creas su cuenta aquí"></label>
       <button class="btn brand" data-a="dlvRep">Agregar</button></div>
-      <p class="hint" style="margin-top:8px">Lo más fácil: que el repartidor abra <b>${esc(location.origin)}/delivery/</b>, toque "Crea tu cuenta" y tú lo apruebes aquí arriba. Si prefieres agregarlo tú, escribe su contraseña inicial arriba para crear su acceso de una vez.</p></details>` : ""}
+      <p class="hint" style="margin-top:8px">También puede registrarse en <b>${esc(location.origin)}/delivery/</b> y aprobarlo arriba.</p></details>` : ""}
   </section>`;
   else if (dlvVista === "ajustes") contenido = `<section class="card"><h3>Regla para repartir</h3>
-    <p class="note">El pedido le llega primero al repartidor disponible más cerca del local. Si no acepta a tiempo o dice "No puedo", pasa al siguiente más cerca, y así. Los que ya llevan un pedido van de últimos; los que no tienen GPS, después de los que sí. Si nadie acepta, aquí sale "Sin repartidor".</p>
+    <p class="note">Ofrece el pedido al repartidor libre más cercano.</p>
     <label style="max-width:220px">Segundos para aceptar<input id="dlvSeg" inputmode="numeric" value="${+cfg.dlvSeg || 45}"></label>
   </section>`;
   else contenido = `${menuDeliveryCardHTML()}<section class="card"><h3>Por despachar</h3>

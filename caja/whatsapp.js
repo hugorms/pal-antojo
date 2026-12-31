@@ -1413,7 +1413,7 @@
 
   function waChatPaneHTML(activo) {
     if (!activo) {
-      return `<div class="waEmptyCard"><div class="waEmptyIco">${waIco("chat")}</div><h3>WhatsApp · Pa'l Antojo</h3><p class="note">Elige un chat para responder en 1 toque, enviar el menú, datos de Pago Móvil con QR o pasar pedidos a Caja.</p></div>`;
+      return `<div class="waEmptyCard"><div class="waEmptyIco">${waIco("chat")}</div><h3>WhatsApp · Pa'l Antojo</h3><p class="note">Selecciona un chat.</p></div>`;
     }
     const msgs = waMsgs.has(activo.jid) ? (waMsgs.get(activo.jid) || []) : null;
     const draft = waDrafts.get(activo.jid) || "";
@@ -1521,7 +1521,6 @@
         </div>
         <section class="drop" id="drop">
           <h2>Pegar pedido manual</h2>
-          <p class="hint">Respaldo por si copias un mensaje de WhatsApp afuera o te comparten una captura.</p>
           <label for="pegar">Mensaje del pedido</label>
           <textarea id="pegar" rows="5" placeholder="Pega aquí el mensaje que llegó por WhatsApp (empieza con 'ID de venta')"></textarea>
           <div class="acts"><button class="btn brand big" data-a="leer">Leer pedido</button></div>
@@ -1598,7 +1597,7 @@
     return `<section class="card"><h3 class="icoTxt">${waIco("chat")}<span>WhatsApp Web (Evolution API)</span></h3>
       <div class="oh"><span>Estado de la línea</span>${waEstadoChip()}</div>
       ${!waCfg.habilitado ? `<p class="msg w">Falta configurar <b>EVOLUTION_API_KEY</b> en Dokploy para activar el escaneo QR.</p>` : `
-      <p class="hint">Vincula tu WhatsApp Business una sola vez escaneando el QR desde tu teléfono (Dispositivos vinculados). Todos los mensajes llegarán directo a <b>Recibir</b>.</p>
+      ${waCfg.estado !== "open" ? `<p class="hint">Escanea el QR desde WhatsApp › Dispositivos vinculados.</p>` : ""}
       ${waCfg.numero ? `<p class="note">Número conectado: <b>+${esc(waCfg.numero)}</b></p>` : ""}
       ${waQrUrl && waCfg.estado !== "open" ? `<div class="waQrBox"><img src="${esc(waQrUrl)}" alt="Código QR WhatsApp"><p class="hint">Abre WhatsApp en tu teléfono › <b>Dispositivos vinculados</b> › <b>Vincular un dispositivo</b>.</p></div>` : ""}
       <div class="acts">
@@ -1612,7 +1611,6 @@
       </div>
       <hr style="border:0;border-top:1px dashed var(--line);margin:8px 0">
       <h3 class="icoTxt">${waIco("banco")}<span>Pago Móvil · Códigos QR (/venezuela y /bancamiga)</span></h3>
-      <p class="hint">Al usar el botón o escribir el comando en un chat, se envía la imagen QR y enseguida la línea exacta para copiar y pegar.</p>
       <div id="waBancosAjustes">${waBancosTarjetasHTML()}</div>
     </section>`;
   }

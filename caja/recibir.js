@@ -327,7 +327,7 @@ function pNuevo() {
     return `
     <section class="drop" id="drop">
       <h2>Recibir un pedido</h2>
-      <p class="hint">Desde el teléfono: en WhatsApp toca el pedido y el capture, Compartir y "Caja Pa'l Antojo". En la PC con WhatsApp Web: copia el mensaje del pedido y pégalo aquí (Ctrl+V). El capture también se puede pegar o arrastrar.</p>
+      <p class="hint">Pega el mensaje del pedido o arrastra el capture.</p>
       <label for="pegar">Mensaje del pedido</label>
       <textarea id="pegar" rows="5" placeholder="Pega aquí el mensaje que llegó por WhatsApp (empieza con 'ID de venta')"></textarea>
       <div class="acts"><button class="btn brand big" data-a="leer">Leer pedido</button></div>

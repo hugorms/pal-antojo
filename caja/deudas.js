@@ -392,7 +392,7 @@ function deuFormCobrarHTML() {
       fotoHTML = `<div class="vpmFotoBox">
         <div class="acts"><button type="button" class="btn ghost" data-da="camFotoCobro">${deuIco("camara")} Tomar foto del comprobante</button><label class="btn ghost subir">${deuIco("galeria")} Galería<input type="file" accept="image/*" data-dcfoto="gal"></label></div>
         <input type="file" accept="image/*" capture="environment" data-dcfoto="cam" hidden>
-        <small class="hint">Opcional en abonos: guarda el capture en el servidor para verificarlo en Banco.</small>
+        <small class="hint">Capture opcional</small>
       </div>`;
     }
   }

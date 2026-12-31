@@ -349,7 +349,6 @@ function tvListaHTML(pend, soloLectura, dis) {
     <div class="tvTopRow">
       <div>
         <h3>Tus televisores (${tvState.cfg.pantallas.length})</h3>
-        <p class="hint">Toca una tarjeta para cambiar sus imágenes, tiempo, orientación o menú en vivo.</p>
       </div>
       <div class="acts">
         <button type="button" class="btn ghost" data-tv="nuevaTv"${dis}>+ Agregar TV</button>
@@ -357,7 +356,7 @@ function tvListaHTML(pend, soloLectura, dis) {
         <button type="button" class="btn brand" data-tv="publicar"${dis}>${tvState.publicando ? "Publicando…" : pend ? "Publicar en TV" : "Publicado ✓"}</button>
       </div>
     </div>
-    <p class="hint">${pend ? "Tienes cambios sin publicar en las pantallas." : "Todas las pantallas tienen esta configuración publicada."}</p>
+    ${pend ? `<p class="hint">Tienes cambios sin publicar.</p>` : ""}
     <details class="tvGuia">
       <summary>¿Cómo ponerlo en la 2.ª Google TV (sin estar en la misma red)?</summary>
       <p class="hint">Todo funciona por internet (no necesita red local):<br>
@@ -398,7 +397,7 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
     </div>
     ${tvState.cargado && !tvEstaPublicada(tv.id)
       ? `<p class="msg w">Esta pantalla aún no existe en la nube: toca <b>Publicar en TV</b> arriba antes de abrir este enlace en el televisor.</p>`
-      : `<p class="hint">${pend ? "Tienes cambios sin publicar en el televisor." : "El televisor ya tiene esta configuración publicada."}</p>`}
+      : (pend ? `<p class="hint">Tienes cambios sin publicar.</p>` : "")}
   </section>
 
   <div class="tvGrid">
@@ -466,7 +465,6 @@ function tvDetalleHTML(tv, pend, soloLectura, dis) {
     <div class="tvTopRow">
       <div>
         <h3>Imágenes / Láminas del televisor (${tv.laminas.length})</h3>
-        <p class="hint">Activa, oculta, ordena o sube nuevas imágenes desde tu teléfono o PC.</p>
       </div>
       <div class="acts">
         <label class="btn brand${tvState.subiendo || soloLectura ? " disabled" : ""}">
