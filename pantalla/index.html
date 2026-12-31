@@ -69,12 +69,14 @@ html, body {
 
 #contenido { position: relative; flex: 1; width: 100%; min-height: 0; overflow: hidden; }
 
-/* Modo carrusel de láminas */
+/* Modo carrusel de láminas (doble buffer sin pantallazo negro) */
 .lamina {
   position: absolute; inset: 0; display: grid; place-items: center;
   background: #0D0C0A; opacity: 0; transition: opacity .45s ease;
+  z-index: 1; will-change: opacity; backface-visibility: hidden;
 }
 .lamina.activa { opacity: 1; }
+.lamina.entrando { z-index: 2; }
 .lamina img {
   width: 100%; height: 100%; object-fit: contain; display: block;
 }
@@ -427,7 +429,83 @@ function construirPasos() {
   return activas;
 }
 
+const cacheImgs = new Map();
+let turnoPintar = 0;
+let precargaToken = 0;
+
+function urlLamina(lamina) {
+  const baseImg = urlSegura(lamina && lamina.url);
+  if (!baseImg) return "";
+  return `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=55`;
+}
+
+function precargarImagen(src, timeoutMs = 8000) {
+  if (!src) return Promise.resolve({ ok: false, img: null });
+  const prev = cacheImgs.get(src);
+  if (prev && (prev.ok === true || prev.pendiente)) return prev.promise;
+  let resolver;
+  const entry = { ok: null, img: null, pendiente: true, promise: null };
+  entry.promise = new Promise(r => { resolver = r; });
+  cacheImgs.set(src, entry);
+  let cerrado = false;
+  const terminar = (ok, img) => {
+    if (cerrado) return;
+    cerrado = true;
+    clearTimeout(t);
+    entry.pendiente = false;
+    entry.ok = ok;
+    entry.img = ok ? img : null;
+    if (!ok && cacheImgs.get(src) === entry) cacheImgs.delete(src);
+    resolver({ ok, img: entry.img });
+  };
+  const t = setTimeout(() => terminar(false, null), timeoutMs);
+  const img = new Image();
+  img.decoding = "async";
+  const alCargar = () => {
+    if (typeof img.decode === "function") {
+      img.decode().catch(() => {}).then(() => terminar(img.naturalWidth > 0, img));
+    } else {
+      terminar(img.naturalWidth > 0, img);
+    }
+  };
+  img.onload = alCargar;
+  img.onerror = () => terminar(false, null);
+  img.src = src;
+  if (img.complete && img.naturalWidth > 0) alCargar();
+  return entry.promise;
+}
+
+function limpiarCacheImgs(urlsVigentes) {
+  for (const key of cacheImgs.keys()) {
+    if (!urlsVigentes.has(key)) cacheImgs.delete(key);
+  }
+}
+
+function precargarPasos() {
+  const token = ++precargaToken;
+  const orden = [];
+  const vistas = new Set();
+  for (let i = 0; i < pasos.length; i++) {
+    const p = pasos[(idxPaso + i) % pasos.length];
+    if (p && p.tipo === "imagen") {
+      const u = urlLamina(p.lamina);
+      if (u && !vistas.has(u)) {
+        vistas.add(u);
+        orden.push(u);
+      }
+    }
+  }
+  limpiarCacheImgs(vistas);
+  (async () => {
+    for (const u of orden) {
+      if (token !== precargaToken) return;
+      await precargarImagen(u);
+    }
+  })();
+}
+
 function pintarPaso() {
+  const miTurno = ++turnoPintar;
   clearTimeout(timerPaso);
   const tv = tvActual();
   const cont = $("#contenido");
@@ -441,25 +519,51 @@ function pintarPaso() {
   const tasa = tasaVigente(tv);
 
   if (actual.tipo === "imagen") {
-    const cls = tv.ajuste === "cover" ? "lamina activa cover" : "lamina activa";
-    const dots = tv.mostrarIndicadores && pasos.length > 1
-      ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
-      : "";
-    const baseImg = urlSegura(actual.lamina.url);
-    const imgSrc = baseImg ? `${baseImg}${baseImg.includes("?") ? "&" : "?"}r=${Number(cfgGlobal.recarga) || 0}&a=${Number(cfgGlobal.actualizado) || 0}&v=43` : "";
-    cont.innerHTML = `<div class="${cls}">
-      <img src="${esc(imgSrc)}" alt="${esc(actual.lamina.titulo || "")}">
-      ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
-      ${dots}
-    </div>`;
-    const imgEl = cont.querySelector("img");
-    if (imgEl) imgEl.addEventListener("error", () => {
-      imgEl.remove();
-      actual._err = true;
-      const conImagen = pasos.filter(p => !p._err);
-      if (pasos.length > 1 && conImagen.length > 0) {
-        const estePaso = idxPaso;
-        setTimeout(() => { if (idxPaso === estePaso) avanzar(1); }, 1200);
+    const imgSrc = urlLamina(actual.lamina);
+    const sigPaso = pasos.length > 1 ? pasos[(idxPaso + 1) % pasos.length] : null;
+    if (sigPaso && sigPaso.tipo === "imagen") {
+      const sigSrc = urlLamina(sigPaso.lamina);
+      if (sigSrc) precargarImagen(sigSrc);
+    }
+    precargarImagen(imgSrc).then(res => {
+      if (miTurno !== turnoPintar) return;
+      if (!res.ok) {
+        actual._err = true;
+        const conImagen = pasos.filter(p => !p._err);
+        if (!cont.children.length) {
+          cont.innerHTML = `<div class="vacio"><div><h1>Pa'l Antojo · ${esc(tv.nombre || tv.id)}</h1>
+            <p>Cargando imagen de la pantalla…</p></div></div>`;
+        }
+        if (pasos.length > 1 && conImagen.length > 0) {
+          timerPaso = setTimeout(() => { if (miTurno === turnoPintar) avanzar(1); }, 1200);
+        }
+        return;
+      }
+      actual._err = false;
+      const dots = tv.mostrarIndicadores && pasos.length > 1
+        ? `<div class="indicadores">${pasos.map((_, i) => `<i class="${i === idxPaso ? "on" : ""}"></i>`).join("")}</div>`
+        : "";
+      const nueva = document.createElement("div");
+      nueva.className = tv.ajuste === "cover" ? "lamina cover entrando" : "lamina entrando";
+      nueva.innerHTML = `<img src="${esc(imgSrc)}" decoding="async" alt="${esc(actual.lamina.titulo || "")}">
+        ${actual.lamina.mostrarTitulo && actual.lamina.titulo ? `<div class="pie">${esc(actual.lamina.titulo)}</div>` : ""}
+        ${dots}`;
+      const habiaPrevio = cont.children.length > 0;
+      cont.appendChild(nueva);
+      if (habiaPrevio) {
+        void nueva.offsetWidth;
+        nueva.classList.add("activa");
+        setTimeout(() => {
+          if (nueva.parentNode !== cont) return;
+          Array.from(cont.children).forEach(el => { if (el !== nueva) el.remove(); });
+          nueva.classList.remove("entrando");
+        }, 520);
+      } else {
+        nueva.classList.add("activa");
+        nueva.classList.remove("entrando");
+      }
+      if (pasos.length > 1) {
+        timerPaso = setTimeout(() => avanzar(1), actual.seg * 1000);
       }
     });
   } else {
@@ -484,10 +588,9 @@ function pintarPaso() {
         </article>`).join("")}
       </div>
     </section>`;
-  }
-
-  if (pasos.length > 1) {
-    timerPaso = setTimeout(() => avanzar(1), actual.seg * 1000);
+    if (pasos.length > 1) {
+      timerPaso = setTimeout(() => avanzar(1), actual.seg * 1000);
+    }
   }
 }
 
@@ -520,6 +623,7 @@ function aplicarConfig() {
     pasos = nuevos;
     if (idxPaso >= pasos.length) idxPaso = 0;
     pintarPaso();
+    precargarPasos();
   }
 }
 
