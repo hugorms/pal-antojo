@@ -1120,8 +1120,9 @@ document.addEventListener("click", e => {
   if (a === "impAInventario") {
     gfImpForm = null;
     if (typeof tabPermitida === "function" && tabPermitida("inventario")) {
-      if (typeof invVista !== "undefined") invVista = "movimientos";
-      if (typeof LS !== "undefined") { LS.set("pa.invVista", "movimientos"); LS.set("pa.tab", "inventario"); }
+      if (typeof invVista !== "undefined") invVista = "entradas";
+      if (typeof entModo !== "undefined") entModo = "factura";
+      if (typeof LS !== "undefined") { LS.set("pa.invVista", "entradas"); LS.set("pa.entModo", "factura"); LS.set("pa.tab", "inventario"); }
       tab = "inventario";
     }
     pintar();

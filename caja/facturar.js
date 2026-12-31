@@ -412,10 +412,7 @@ function venCatalogoHTML(cats, c, hayV) {
   if (!c) {
     return `${elegirHTML}<div class="vgrid">${cats.map(x => `<button class="vcard" data-v="cat" data-c="${esc(x.cat)}">${fotoHTML(foto(x), x.icono)}<b>${esc(x.cat)}</b></button>`).join("")}</div>`;
   }
-  const btnRell = c && c.prefijo === "Empanada" && tabPermitida("inventario")
-    ? `<button type="button" class="btn ghost" style="margin-left:auto" data-v="irRellenos">🥟 Actualizar 60 g</button>`
-    : "";
-  return `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2>${btnRell}</div>
+  return `<div class="vbar"><button class="btn ghost" data-v="volver">‹ Categorías</button><h2>${esc(c.cat)}</h2></div>
     ${elegirHTML}
     <div class="vprods">${fsCat.map(f => tarjetaProd(c, f, false)).join("")}</div>`;
 }
@@ -2092,7 +2089,6 @@ document.addEventListener("click", e => {
   }
   if (a === "cat") { ventaQ = ""; venta.cat = b.dataset.c; venta.elegir = null; window.scrollTo(0, 0); }
   if (a === "volver") { ventaQ = ""; venta.cat = null; venta.elegir = null; }
-  if (a === "irRellenos") { if (tabPermitida("inventario")) { tab = "inventario"; invVista = "rellenos"; LS.set("pa.tab", tab); LS.set("pa.invVista", invVista); pintar(); } return; }
   if (a === "prod" && c) {
     const ii = +b.dataset.ii, fi = +b.dataset.fi, it = c.items[ii], f = it.flavors && it.flavors.length ? it.flavors[fi] : null;
     const op = opcionesVenta(it, f);

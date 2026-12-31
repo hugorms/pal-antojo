@@ -102,18 +102,36 @@ main.ancho { max-width: 1200px; }
 .relNum { width: 74px !important; min-height: 38px !important; text-align: center; font: 800 1rem var(--body) !important; padding: 6px !important; border-radius: 9px !important; }
 .relQBtns { display: flex; gap: 4px; }
 .relQBtn { min-width: 34px; min-height: 36px; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: 800 .8rem var(--body); cursor: pointer; }
-.relQBtn.z { color: var(--bad); border-color: rgba(179,38,30,.28); background: var(--badbg); }
+.relQBtn.z { color: var(--muted); border-color: var(--line); background: var(--bg); }
 .relSaveBar { position: sticky; bottom: calc(var(--navH, 0px) + 8px); z-index: 2; padding: 10px 12px; border-radius: 14px; background: var(--ink); color: #FBF8EF; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; box-shadow: 0 10px 24px rgba(0,0,0,.28); }
 .relSaveBar .btn.brand { min-height: 44px; flex: 1 1 200px; }
-.basGrp { display: grid; gap: 6px; }
-.basGrp h4 { margin: 8px 0 0; font: 800 .8rem var(--body); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.basEditBtn { min-height: 32px; padding: 4px 9px; font-size: .78rem; }
-#mermaVelo { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 14px; }
-.mermaCard { width: 100%; max-width: 440px; max-height: 92dvh; overflow-y: auto; background: var(--surface); color: var(--fg); border-radius: 18px; padding: 16px; display: grid; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+.basGrp { display: grid; gap: 6px; padding-top: 4px; }
+.basGrp + .basGrp { border-top: 1px solid var(--line); padding-top: 12px; }
+.basGrp h4 { margin: 0; font: 800 .78rem var(--body); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tbl .invStockTbl { table-layout: auto; width: 100%; border-collapse: collapse; font-size: .88rem; }
+.tbl .invStockTbl th { text-align: left; font: 700 .7rem var(--body); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 6px 0; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
+.tbl .invStockTbl td { padding: 9px 0; border-bottom: 1px solid var(--line); color: var(--fg); vertical-align: middle; }
+.tbl .invStockTbl tr:last-child td { border-bottom: none; }
+.tbl .invStockTbl th:first-child, .tbl .invStockTbl td.nm { width: 100%; padding-right: 14px; overflow-wrap: anywhere; white-space: normal; line-height: 1.25; }
+.tbl .invStockTbl td.nm { font-weight: 600; }
+.tbl .invStockTbl td.nm small { color: var(--muted); font-size: .75rem; font-weight: 600; margin-left: 5px; }
+.tbl .invStockTbl th.q, .tbl .invStockTbl td.q { width: 1%; min-width: 78px; padding-left: 14px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl .invStockTbl td.q { font-weight: 800; font-size: .92rem; }
+.tbl .invStockTbl td.q.bad { color: var(--bad); }
+.tbl .invStockTbl td.q.warn { color: #9A5B00; }
+@media (prefers-color-scheme: dark) { .tbl .invStockTbl td.q.warn { color: #FCD34D; } }
+.tbl .invStockTbl td.q.sin { color: var(--muted); font-weight: 600; }
+.tbl .invStockTbl th.m, .tbl .invStockTbl td.m { width: 1%; min-width: 48px; padding-left: 14px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); font-size: .84rem; font-weight: 600; }
+@media (max-width: 480px) { .relKpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .relKpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.histFiltros { display: flex; flex-wrap: wrap; gap: 6px; }
+.histFiltros button { min-height: 36px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); font: 700 .82rem var(--body); cursor: pointer; }
+.histFiltros button.on { background: var(--fg); color: var(--surface); border-color: var(--fg); }
 .mermaTipos { display: grid; gap: 8px; }
 .mermaTipoBtn { text-align: left; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 12px; padding: 11px 12px; cursor: pointer; display: grid; gap: 3px; font: inherit; }
 .mermaTipoBtn.on { border-color: var(--brand); background: var(--warnbg); box-shadow: 0 0 0 1.5px var(--brand); }
 .mermaTipoBtn b { font-size: .95rem; } .mermaTipoBtn small { font-size: .8rem; color: var(--muted); }
+.relRow.add { border-color: var(--line); background: var(--surface); }
+.relRow.add.edit { border-color: var(--brand); box-shadow: 0 0 0 1.5px var(--brand); }
 @media (max-width: 420px) { .relRow { grid-template-columns: minmax(0, 1fr) 68px; } .relQBtns { grid-column: 1 / -1; justify-content: flex-end; } }
 main.modulo { max-width: none; padding: 0; display: block; }
 main.modulo iframe { display: block; width: 100%; height: calc(100vh - var(--topH, 48px)); height: calc(100dvh - var(--topH, 48px)); border: 0; }
@@ -410,10 +428,9 @@ main:has(> .invMenu), main:has(> .gfMenu), main:has(> .repMenu) {padding-top:0}
 .repRefBox {padding:9px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:grid;gap:4px;font-size:.83rem;margin-bottom:8px;line-height:1.35}
 @media (max-width:400px) { .invMenu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:599px) {
-  .hayTbl table { table-layout: fixed; width: 100%; font-size: .82rem; }
-  .hayTbl th, .hayTbl td { padding: 7px 5px; }
-  .hayTbl td:first-child { overflow-wrap: anywhere; white-space: normal; }
-  .hayTbl th.n, .hayTbl td.n { width: 27%; white-space: nowrap; }
+  .tbl .invStockTbl { font-size: .84rem; }
+  .tbl .invStockTbl th.q, .tbl .invStockTbl td.q { min-width: 68px; padding-left: 10px; }
+  .tbl .invStockTbl th.m, .tbl .invStockTbl td.m { min-width: 40px; padding-left: 10px; }
 }
 .dlvContenido {max-width:560px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:14px}
 .dlvContenido .card {min-width:0;display:grid;gap:12px;padding:16px;border:1.5px solid var(--line);border-radius:16px;background:var(--surface)}
@@ -1895,6 +1912,9 @@ $("#main").addEventListener("input", e => {
     invQ.hay = e.target.value;
     document.querySelectorAll(".hayTbl").forEach(t => {
       filtrarBloque(invQ.hay, t, "tbody tr[data-nm]");
+      t.querySelectorAll(".basGrp").forEach(g => {
+        g.hidden = ![...g.querySelectorAll("tbody tr[data-nm]")].some(r => !r.hidden);
+      });
       const vacio = t.querySelector(".hayVacio"), hayAlg = [...t.querySelectorAll("tbody tr[data-nm]")].some(r => !r.hidden);
       if (vacio) vacio.hidden = hayAlg;
     });
@@ -3957,8 +3977,15 @@ function aplicarLimpiezaMovs() {
   }
 }
 aplicarLimpiezaMovs();
-let invVista = LS.get("pa.invVista", "rellenos"), invSel = "", mvIns = "", invQ = { hay: "", ing: "", rec: "" };
-let relModo = "conteo", relDraft = {}, mermaAbierta = false, mermaTipo = "rota_total", mermaSabor = "", mermaCant = "1", mermaNota = "";
+let invVista = (() => {
+  const v = LS.get("pa.invVista", "hay");
+  return (v === "rellenos" || v === "movimientos") ? "entradas" : v;
+})();
+let entModo = LS.get("pa.entModo", "cocina") === "factura" ? "factura" : "cocina";
+let histFiltro = "todos";
+let invSel = "", invQ = { hay: "", ing: "", rec: "" };
+let relDraft = {}, mermaTipo = "rota_total", mermaSabor = "", mermaProd = "", mermaCant = "1", mermaNota = "";
+let cuadreIns = "", cuadreAbierto = false;
 const modoInsumo = x => !x ? "basico" : (x.modo || (String(x.id || "").startsWith("r-") ? "relleno" : "basico"));
 const nombreCortoRelleno = n => String(n || "").replace(/\s*\(60\s*g\)\s*/i, "").trim();
 const cant = n => (Math.round(n * 100) / 100).toLocaleString("es-VE", { maximumFractionDigits: 2 });
@@ -4403,7 +4430,7 @@ function compraHTML() {
     : facOcr.texto ? `<span class="hint" style="margin:0">Foto guardada. No encontré filas claras; llena los productos abajo.</span>`
     : `<span class="hint" style="margin:0">Foto lista. Toca <b>Releer OCR</b> si quieres llenar los productos automáticamente.</span>`;
   return `<section class="card" id="facRev">
-    <div class="oh"><div><h3>Llegó una factura</h3><p class="hint" style="margin:2px 0 0">Toma foto para leerla automático con OCR o anota las líneas abajo.</p></div></div>
+    <div class="oh"><div><h3>Factura o compra de mercancía</h3><p class="hint" style="margin:2px 0 0">Única entrada para compras de bebidas, masa, café, vasos u otros insumos (con foto OCR o a mano).</p></div></div>
     <div class="facFotoBox${fotoSrcSegura(fac.foto) ? " conFoto" : ""}">
       ${fotoSrcSegura(fac.foto) ? `<div class="facFotoTop">
         <img class="facFotoPreview" src="${esc(fotoSrcSegura(fac.foto))}" alt="Foto de la factura" data-iv="fverfoto">
@@ -4459,130 +4486,167 @@ function compraHTML() {
 }
 function pInventario() {
   const vistas = esRolCocina()
-    ? [["rellenos", "Rellenos 60 g"], ["hay", "Básicos"], ["movimientos", "Movimientos"]]
-    : [["rellenos", "Rellenos 60 g"], ["hay", "Básicos"], ["movimientos", "Movimientos"], ["recetas", "Recetas"], ["ingredientes", "Ingredientes"]];
-  if (!vistas.some(([k]) => k === invVista)) invVista = "rellenos";
+    ? [["hay", "Stock"], ["entradas", "Entradas"], ["merma", "Merma / Dañado"], ["historial", "Historial"]]
+    : [["hay", "Stock"], ["entradas", "Entradas"], ["merma", "Merma / Dañado"], ["historial", "Historial"], ["recetas", "Recetas"], ["ingredientes", "Ingredientes"]];
+  if (!vistas.some(([k]) => k === invVista)) invVista = "hay";
   const cab = `<nav class="moduloMenu invMenu" aria-label="Secciones de Inventario">${vistas.map(([k,t]) => `<button data-iv="vista" data-k="${k}" aria-current="${k === invVista ? "page" : "false"}">${t}</button>`).join("")}</nav>`;
   if (!inv.insumos.length && invVista !== "ingredientes")
     return cab + `<section class="card"><p>Primero anota los ingredientes (carne, harina, queso…) con su unidad. Después le pones a cada producto cuánto lleva de cada uno, y la caja descuenta sola con cada venta.</p>
       <div class="acts"><button class="btn brand" data-iv="vista" data-k="ingredientes">Anotar ingredientes</button></div></section>`;
   const borrador = !fac.hecho && (fac.revisar || fac.foto || fac.prov || fac.lineas.some(l => l.ins || l.nombre || l.c));
-  const aviso = invVista === "hay" && borrador ? `<div class="acts"><button class="btn ghost" data-iv="vista" data-k="movimientos">Continuar factura en Movimientos</button></div>` : "";
-  return cab + aviso + { rellenos: invRellenos, hay: invHay, movimientos: invMovimientos, recetas: invRecetas, ingredientes: invIngredientes }[invVista]() + mermaModalHTML();
+  const aviso = invVista !== "entradas" && borrador ? `<div class="acts"><button class="btn ghost" data-iv="irFactura">Continuar factura pendiente en Entradas</button></div>` : "";
+  return cab + aviso + { hay: invHay, entradas: invEntradas, merma: invMerma, historial: invHistorial, recetas: invRecetas, ingredientes: invIngredientes }[invVista]();
 }
 function mermasEmpanadaHoy() {
   const hoy = ahoraCaracas().fecha;
-  let total = 0, soloMasa = 0;
+  let total = 0, soloMasa = 0, otros = 0;
   Object.values(movs).forEach(m => {
     if (!m || m.anulado || m.tipo !== "merma" || !m.t) return;
     const f = ahoraCaracas(new Date(m.t)).fecha;
     if (f !== hoy) return;
     if (m.subtipo === "rota_total") total += num(m.c);
     else if (m.subtipo === "solo_masa") soloMasa += num(m.mermaCant || 1);
+    else if (m.subtipo !== "masa_de_total" && m.subtipo !== "masa_de_solo") otros += 1;
   });
-  return { total: Math.round(total), soloMasa: Math.round(soloMasa) };
+  return { total: Math.round(total), soloMasa: Math.round(soloMasa), otros };
 }
 function relRowHTML(x, hay, esRelleno) {
   const h = hay[x.id];
   const draftVal = Object.prototype.hasOwnProperty.call(relDraft, x.id) ? relDraft[x.id] : "";
-  const hasDraft = draftVal !== "";
-  const low = h != null && h > 0 && h <= (num(x.min) > 0 ? num(x.min) : 5);
-  const zero = h != null && h <= 0;
-  const dotCls = h == null ? "" : zero ? "bad" : low ? "warn" : "ok";
-  const rowCls = `relRow${hasDraft ? " edit" : zero ? " zero" : low ? " low" : ""}`;
-  const stockTxt = h == null ? "Sin anotar" : zero ? `Agotado (${cant(h)})` : `Hay: ${cant(h)}${esRelleno ? "" : " " + (x.u || "und")}`;
-  return `<div class="${rowCls}" data-rel-row="${esc(x.id)}">
+  const draftNum = draftVal !== "" && Number.isFinite(Number(draftVal)) ? Math.round(Number(draftVal)) : 0;
+  const hasDraft = draftNum > 0;
+  const base = h != null ? Math.max(0, h) : 0;
+  const uni = esRelleno ? "" : (" " + (x.u || "und"));
+  const stockTxt = h == null ? "Sin anotar" : h <= 0 ? `Agotado (${cant(h)}${uni})` : `Hay: ${cant(h)}${uni}`;
+  const previewTxt = hasDraft ? ` · <b style="white-space:nowrap">+${draftNum} → queda ${cant(base + draftNum)}${uni}</b>` : "";
+  return `<div class="relRow add${hasDraft ? " edit" : ""}" data-rel-row="${esc(x.id)}" data-rel-base="${esc(String(base))}" data-rel-stock="${esc(stockTxt)}" data-rel-uni="${esc(uni)}">
     <div class="relInfo">
-      <b><span class="relDot ${dotCls}"></span>${esc(esRelleno ? nombreCortoRelleno(x.n) : x.n)}</b>
-      <small>${esc(stockTxt)}${hasDraft ? ` · <b>${relModo === "sumar" ? "+" : "="} ${esc(draftVal)}</b>` : ""}</small>
+      <b>${esc(esRelleno ? nombreCortoRelleno(x.n) : x.n)}</b>
+      <small>${esc(stockTxt)}${previewTxt}</small>
     </div>
-    <input class="relNum" type="number" inputmode="numeric" min="0" step="1" data-rel-inp="${esc(x.id)}" value="${esc(draftVal)}" placeholder="${h == null ? "0" : cant(Math.max(0, h))}">
+    <input class="relNum" type="number" inputmode="numeric" min="1" step="1" data-rel-inp="${esc(x.id)}" value="${esc(draftVal)}" placeholder="+0">
     <div class="relQBtns">
       <button type="button" class="relQBtn" data-iv="relQ" data-id="${esc(x.id)}" data-q="5">+5</button>
       <button type="button" class="relQBtn" data-iv="relQ" data-id="${esc(x.id)}" data-q="10">+10</button>
-      <button type="button" class="relQBtn z" data-iv="relQ" data-id="${esc(x.id)}" data-q="0">0</button>
+      ${hasDraft || draftVal !== "" ? `<button type="button" class="relQBtn z" data-iv="relClear" data-id="${esc(x.id)}" aria-label="Limpiar entrada">×</button>` : ""}
     </div>
   </div>`;
 }
-function invRellenos() {
+function invEntradas() {
   const hay = existencias();
   const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
   const cocs = inv.insumos.filter(x => modoInsumo(x) === "cocina");
+  const nEdits = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)) && Number(v) > 0).length;
+  const seg = `<section class="card" style="display:grid;gap:10px">
+    <div class="relModeSeg" role="group" aria-label="Tipo de entrada">
+      <button type="button" class="${entModo === "cocina" ? "on" : ""}" data-iv="entModo" data-m="cocina">Entregas de cocina (+)</button>
+      <button type="button" class="${entModo === "factura" ? "on" : ""}" data-iv="entModo" data-m="factura">Factura / Compra (+)</button>
+    </div>
+    ${entModo === "cocina"
+      ? `<div><h2>Entregas de cocina (+)</h2><p class="hint" style="margin:2px 0 0">Única entrada para rellenos de 60 g, quesillo y tortas. Solo suma al stock actual; nunca sobrescribe ni resta.</p></div>`
+      : `<div><h2>Factura / Compra (+)</h2><p class="hint" style="margin:2px 0 0">Única entrada para compras de mercancía (bebidas, masa, café, vasos y otros insumos).</p></div>`}
+  </section>`;
+  if (entModo === "factura") {
+    return pendientesConfirmarHTML() + seg + compraHTML();
+  }
+  return pendientesConfirmarHTML() + seg + `
+  <section class="card" style="display:grid;gap:8px">
+    <h3>Empanadas · Contornos de 60 g</h3>
+    <div class="relList">${rells.map(x => relRowHTML(x, hay, true)).join("") || `<p class="note">Sin sabores de relleno configurados.</p>`}</div>
+  </section>
+  <section class="card" style="display:grid;gap:8px">
+    <div class="oh"><h3>Entregas de cocina (Quesillo, tortas…)</h3><button type="button" class="btn ghost" data-iv="cocinaNuevo">+ Nuevo producto</button></div>
+    <p class="hint" style="margin:0">Todo lo que cocina prepara y entrega al encargado o caja. Se suma directo al stock.</p>
+    <div class="relList">${cocs.map(x => relRowHTML(x, hay, false)).join("") || `<p class="note">Aún no hay productos de cocina. Toca + Nuevo producto.</p>`}</div>
+  </section>
+  <div class="relSaveBar">
+    <span>${nEdits ? `<b>${nEdits}</b> entrada${nEdits === 1 ? "" : "s"} lista${nEdits === 1 ? "" : "s"} para sumar` : "Escribe cuánto entregó cocina (+)"}</span>
+    <button type="button" class="btn brand" data-iv="relGuardar"${nEdits ? "" : " disabled"}>✓ Guardar entradas (+)</button>
+  </div>`;
+}
+function invMerma() {
+  const hay = existencias();
+  const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
+  if (!mermaSabor && mermaTipo === "rota_total" && rells[0]) mermaSabor = rells[0].id;
+  const prodSel = mermaProd ? insumoDe(mermaProd) : null;
+  const prodHay = prodSel ? hay[prodSel.id] : null;
+  const mermas = mermasEmpanadaHoy();
+  const hoy = ahoraCaracas().fecha;
+  const listaHoy = Object.values(movs)
+    .filter(m => m && !m.anulado && m.tipo === "merma" && m.t && ahoraCaracas(new Date(m.t)).fecha === hoy && m.subtipo !== "masa_de_total" && m.subtipo !== "masa_de_solo")
+    .sort((a, b) => b.t - a.t);
+  return `
+  <section class="card" style="display:grid;gap:12px">
+    <div>
+      <h2>Merma o producto dañado</h2>
+      <p class="hint" style="margin:2px 0 0">Única salida manual del inventario. Todo lo demás sale únicamente por <b>Ventas</b>.</p>
+    </div>
+    <div class="mermaTipos">
+      <button type="button" class="mermaTipoBtn${mermaTipo === "rota_total" ? " on" : ""}" data-iv="mermaTipo" data-m="rota_total">
+        <b>Empanada rota (pérdida total)</b>
+        <small>Descuenta 1 bolsita del sabor + masa (harina y maicena).</small>
+      </button>
+      <button type="button" class="mermaTipoBtn${mermaTipo === "solo_masa" ? " on" : ""}" data-iv="mermaTipo" data-m="solo_masa">
+        <b>Empanada rota (relleno reutilizado · solo masa)</b>
+        <small>NO descuenta relleno. Solo resta la masa perdida.</small>
+      </button>
+      <button type="button" class="mermaTipoBtn${mermaTipo === "otro" ? " on" : ""}" data-iv="mermaTipo" data-m="otro">
+        <b>Otro producto dañado o botado</b>
+        <small>Bebidas, postres, vasos o cualquier insumo roto, vencido o perdido.</small>
+      </button>
+    </div>
+    <div class="fields">
+      ${mermaTipo === "otro"
+        ? `<label class="ancho">Producto *
+            <button type="button" class="pickBtn" data-iv="pick" data-k="merma"><span>${prodSel ? `${esc(prodSel.n)} (${esc(prodSel.u)})${prodHay != null ? ` · Hay: ${cant(prodHay)}` : ""}` : "Elegir producto dañado"}</span></button>
+          </label>
+          <label>Cantidad (${prodSel ? esc(prodSel.u) : "und"}) *<input id="merma-cant" type="text" inputmode="decimal" value="${esc(mermaCant)}" placeholder="Ej. 1"></label>
+          <label class="ancho">Motivo *<input id="merma-nota" value="${esc(mermaNota)}" placeholder="Obligatorio (ej. botella rota, vencido, se cayó)"></label>`
+        : `<label class="ancho">${mermaTipo === "rota_total" ? "Sabor *" : "Sabor (opcional, solo nota)"}
+            <select id="merma-sabor">
+              ${mermaTipo === "solo_masa" ? `<option value=""${!mermaSabor ? " selected" : ""}>Cualquiera / sin especificar</option>` : ""}
+              ${rells.map(r => `<option value="${esc(r.id)}"${mermaSabor === r.id ? " selected" : ""}>${esc(nombreCortoRelleno(r.n))}${hay[r.id] != null ? ` (hay ${cant(hay[r.id])})` : ""}</option>`).join("")}
+            </select>
+          </label>
+          <label>Cantidad *<input id="merma-cant" type="number" inputmode="numeric" min="1" step="1" value="${esc(mermaCant)}"></label>
+          <label>Nota (opcional)<input id="merma-nota" value="${esc(mermaNota)}" placeholder="Ej. se abrió al freír"></label>`}
+    </div>
+    <div class="acts" style="margin:0">
+      <button type="button" class="btn brand" style="flex:1" data-iv="mermaGuardar">Registrar salida por merma / dañado</button>
+    </div>
+  </section>
+  <section class="card" style="display:grid;gap:10px">
+    <h3>Mermas y dañados de hoy</h3>
+    <div class="relKpis k3">
+      <div class="relKpi"><b>${mermas.total}</b><small>emp. pérdida total</small></div>
+      <div class="relKpi"><b>${mermas.soloMasa}</b><small>emp. solo masa</small></div>
+      <div class="relKpi"><b>${mermas.otros}</b><small>otros dañados</small></div>
+    </div>
+    ${listaHoy.length ? `<div>${listaHoy.map(m => {
+      const x = insumoDe(m.ins);
+      const nom = m.subtipo === "solo_masa" ? "Masa de empanada (solo masa)" : (x ? (modoInsumo(x) === "relleno" ? nombreCortoRelleno(x.n) : x.n) : "?");
+      const cTxt = m.subtipo === "solo_masa" ? `− ${cant(num(m.mermaCant || 1))} emp.` : `− ${cant(num(m.c))} ${x ? esc(x.u) : ""}`;
+      const hora = new Date(m.t).toLocaleTimeString("es-VE", { timeZone: "America/Caracas", hour: "numeric", minute: "2-digit", hour12: true });
+      return `<div class="mov">
+        <div><b>${esc(nom)}</b><br><span class="meta">${hora}${m.quien ? ` · ${esc(m.quien)}` : ""}${m.nota ? ` · ${esc(m.nota)}` : ""}</span></div>
+        <div class="mq"><span>${cTxt}</span><button class="x" style="padding:4px 0;font-size:.86rem" data-iv="anular" data-k="${esc(m.id)}">Anular</button></div>
+      </div>`;
+    }).join("")}</div>` : `<p class="note">Sin mermas registradas hoy.</p>`}
+  </section>`;
+}
+function invHay() {
+  const hay = existencias(), nq = norm(invQ.hay), oculto = n => (nq && !norm(n).includes(nq) ? " hidden" : "");
+  const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
+  const basicos = inv.insumos.filter(x => { const m = modoInsumo(x); return m === "basico" || m === "cocina"; });
+  const soloCosto = inv.insumos.filter(x => modoInsumo(x) === "solo_costo");
+  const al = typeof invAlertas === "function" ? invAlertas() : { neg: [], bajos: [] };
   const totBols = rells.reduce((a, x) => a + (hay[x.id] != null && hay[x.id] > 0 ? Math.floor(hay[x.id]) : 0), 0);
   const conStock = rells.filter(x => hay[x.id] != null && hay[x.id] > 0).length;
   const enCero = rells.filter(x => hay[x.id] != null && hay[x.id] <= 0).length;
   const mermas = mermasEmpanadaHoy();
-  const nEdits = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)) && (relModo === "conteo" ? Number(v) >= 0 : Number(v) > 0)).length;
-  return `
-  <section class="card" style="display:grid;gap:10px">
-    <div class="oh"><div><h2>Rellenos 60 g y entregas</h2><p class="hint" style="margin:2px 0 0">Al guardar se actualiza al instante en Caja y Menú delivery.</p></div>
-      <button type="button" class="btn ghost" data-iv="mermaAbrir">⚠️ Anotar merma</button></div>
-    <div class="relModeSeg" role="group" aria-label="Modo de carga">
-      <button type="button" class="${relModo === "conteo" ? "on" : ""}" data-iv="relModo" data-m="conteo">Conteo real (reemplazar)</button>
-      <button type="button" class="${relModo === "sumar" ? "on" : ""}" data-iv="relModo" data-m="sumar">Sumar lote (+)</button>
-    </div>
-    <div class="relKpis">
-      <div class="relKpi"><b>${totBols}</b><small>bolsitas listas</small></div>
-      <div class="relKpi ok"><b>${conStock}</b><small>sabores con stock</small></div>
-      <div class="relKpi bad"><b>${enCero}</b><small>en 0 (agot.)</small></div>
-      <div class="relKpi warn"><b>${mermas.total} / ${mermas.soloMasa}</b><small>merma total / solo masa</small></div>
-    </div>
-  </section>
-  <section class="card" style="display:grid;gap:8px">
-    <h3>Empanadas · Bolsitas de 60 g</h3>
-    <div class="relList">${rells.map(x => relRowHTML(x, hay, true)).join("") || `<p class="note">Sin sabores de relleno configurados.</p>`}</div>
-  </section>
-  <section class="card" style="display:grid;gap:8px">
-    <div class="oh"><h3>Entregas de cocina (Quesillo, tortitas…)</h3><button type="button" class="btn ghost" data-iv="cocinaNuevo">+ Nuevo producto</button></div>
-    <p class="hint" style="margin:0">Todo lo que cocina prepara y entrega al encargado o caja (se suma o reemplaza junto con los rellenos).</p>
-    <div class="relList">${cocs.map(x => relRowHTML(x, hay, false)).join("") || `<p class="note">Aún no hay productos de cocina. Toca + Nuevo producto.</p>`}</div>
-  </section>
-  <div class="relSaveBar">
-    <span>${nEdits ? `<b>${nEdits}</b> cambio${nEdits === 1 ? "" : "s"} listo${nEdits === 1 ? "" : "s"} para guardar` : "Escribe las cantidades que tienes o sumas"}</span>
-    <button type="button" class="btn brand" data-iv="relGuardar"${nEdits ? "" : " disabled"}>✓ Guardar cambios (actualiza Caja y Menú)</button>
-  </div>`;
-}
-function mermaModalHTML() {
-  if (!mermaAbierta) return "";
-  const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
-  if (!mermaSabor && mermaTipo === "rota_total" && rells[0]) mermaSabor = rells[0].id;
-  return `<div id="mermaVelo" role="dialog" aria-modal="true" aria-label="Anotar merma de empanada">
-    <div class="mermaCard">
-      <div class="oh"><h3>⚠️ Anotar merma</h3><button type="button" class="btn ghost" data-iv="mermaCerrar">Cerrar</button></div>
-      <div class="mermaTipos">
-        <button type="button" class="mermaTipoBtn${mermaTipo === "rota_total" ? " on" : ""}" data-iv="mermaTipo" data-m="rota_total">
-          <b>🥟 Empanada rota (pérdida total)</b>
-          <small>Descuenta 1 bolsita del sabor + 1 bolita de masa (harina y maicena).</small>
-        </button>
-        <button type="button" class="mermaTipoBtn${mermaTipo === "solo_masa" ? " on" : ""}" data-iv="mermaTipo" data-m="solo_masa">
-          <b>🫓 Rota · relleno reutilizado (solo masa)</b>
-          <small>NO descuenta bolsitas de relleno. Solo resta la masa perdida.</small>
-        </button>
-      </div>
-      <div class="fields">
-        <label class="ancho">${mermaTipo === "rota_total" ? "Sabor *" : "Sabor (opcional, solo nota)"}
-          <select id="merma-sabor">
-            ${mermaTipo === "solo_masa" ? `<option value=""${!mermaSabor ? " selected" : ""}>Cualquiera / sin especificar</option>` : ""}
-            ${rells.map(r => `<option value="${esc(r.id)}"${mermaSabor === r.id ? " selected" : ""}>${esc(nombreCortoRelleno(r.n))}</option>`).join("")}
-          </select>
-        </label>
-        <label>Cantidad<input id="merma-cant" type="number" inputmode="numeric" min="1" step="1" value="${esc(mermaCant)}"></label>
-        <label>Nota (opcional)<input id="merma-nota" value="${esc(mermaNota)}" placeholder="Ej. se abrió al freír"></label>
-      </div>
-      <div class="acts" style="margin:0">
-        <button type="button" class="btn brand" style="flex:1" data-iv="mermaGuardar">Guardar merma</button>
-        <button type="button" class="btn ghost" data-iv="mermaCerrar">Cancelar</button>
-      </div>
-    </div>
-  </div>`;
-}
-function invHay() {
-  const hay = existencias(), nq = norm(invQ.hay), oculto = n => (nq && !norm(n).includes(nq) ? " hidden" : "");
-  const basicos = inv.insumos.filter(x => { const m = modoInsumo(x); return m === "basico" || m === "cocina"; });
-  const soloCosto = inv.insumos.filter(x => modoInsumo(x) === "solo_costo");
-  const al = typeof invAlertas === "function" ? invAlertas() : { neg: [], bajos: [] };
-  const ordenGrp = ["Entregas de cocina", "Bebidas", "Masa y cocina", "Café y jugos", "Desechables"];
+  const ordenGrp = ["Contornos de empanada (60 g)", "Entregas de cocina", "Bebidas", "Masa y cocina", "Café y jugos", "Desechables"];
   const gruposMap = new Map();
+  if (rells.length) gruposMap.set("Contornos de empanada (60 g)", rells);
   basicos.forEach(x => {
     const g = x.grp || (modoInsumo(x) === "cocina" ? "Entregas de cocina" : "Otros básicos");
     if (!gruposMap.has(g)) gruposMap.set(g, []);
@@ -4592,25 +4656,42 @@ function invHay() {
     const ia = ordenGrp.indexOf(a[0]), ib = ordenGrp.indexOf(b[0]);
     return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a[0].localeCompare(b[0], "es");
   });
+  const filaStock = x => {
+    const esRell = modoInsumo(x) === "relleno";
+    const h = hay[x.id], neg = h != null && h < -1e-6, bajo = h != null && h >= 0 && ((h <= 0 && esRell) || (num(x.min) > 0 && h <= num(x.min)));
+    const qCls = h == null ? "sin" : neg ? "bad" : bajo ? "warn" : "";
+    const nom = esRell ? nombreCortoRelleno(x.n) : x.n;
+    const valTxt = h == null ? "Sin anotar" : `${cant(h)}${esRell ? "" : ` ${x.u}`}`;
+    const minTxt = x.min !== "" && x.min != null && num(x.min) > 0 ? cant(num(x.min)) : "—";
+    return `<tr data-nm="${esc(norm(x.n + " " + nom))}"${oculto(x.n + " " + nom)}>
+      <td class="nm">${esc(nom)}</td>
+      <td class="q${qCls ? " " + qCls : ""}">${esc(valTxt)}</td>
+      <td class="m">${esc(minTxt)}</td>
+    </tr>`;
+  };
   return `
   ${al.neg.length ? `<section class="card" style="border-color:var(--bad)"><h3 class="low icoTxt">${icono("alerta")}<span>Stock en negativo (${al.neg.length})</span></h3>
     <p class="note">${al.neg.map(x => `<b>${esc(x.n)}</b>: <span class="low">${cant(hay[x.id])} ${esc(x.u)}</span>`).join(" · ")}</p>
-    <p class="hint">Solo muestra Rellenos 60 g y Básicos. Las materias primas de Solo costo ya no dan falsas alertas.</p></section>` : ""}
-  <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar bebida, masa, quesillo, vaso…" aria-label="Buscar en básicos">
-  <section class="card hayTbl" style="display:grid;gap:10px">
-    <div><h3>Inventario básico</h3><p class="hint" style="margin:2px 0 0">Los rellenos de 60 g se cuentan en la pestaña <b>Rellenos 60 g</b>. Aquí quedan solo productos fáciles de contar.</p></div>
+    <p class="hint">Solo muestra Rellenos 60 g y Básicos. Para registrar mercancía faltante usa <b>Entradas</b>.</p></section>` : ""}
+  <div class="relKpis">
+    <div class="relKpi"><b>${totBols}</b><small>bolsitas 60 g</small></div>
+    <div class="relKpi ok"><b>${conStock}</b><small>sabores con stock</small></div>
+    <div class="relKpi bad"><b>${enCero}</b><small>agotados (0)</small></div>
+    <div class="relKpi"><b>${mermas.total} / ${mermas.soloMasa}</b><small>merma hoy (emp. / masa)</small></div>
+  </div>
+  <input type="search" id="hayBuscar" value="${esc(invQ.hay)}" placeholder="Buscar relleno, bebida, quesillo, vaso…" aria-label="Buscar en stock">
+  <section class="card hayTbl" style="display:grid;gap:12px">
+    <div><h3>Stock actual</h3><p class="hint" style="margin:2px 0 0">Solo vista en tiempo real. Para sumar mercancía o entregas usa <b>Entradas</b>; para pérdidas o roturas usa <b>Merma / Dañado</b>.</p></div>
     ${grupos.map(([gNom, items]) => {
-      const vis = items.some(x => !nq || norm(x.n).includes(nq));
+      const vis = items.some(x => !nq || norm(x.n + " " + nombreCortoRelleno(x.n)).includes(nq));
       return `<div class="basGrp"${vis ? "" : " hidden"}>
         <h4>${esc(gNom)} (${items.length})</h4>
-        <div class="tbl"><table><thead><tr><th>Producto</th><th class="n">Hay</th><th class="n">Mín.</th><th class="n"></th></tr></thead><tbody>
-        ${items.map(x => {
-          const h = hay[x.id], neg = h != null && h < -1e-6, bajo = h != null && h > 0 && num(x.min) > 0 && h <= num(x.min);
-          return `<tr data-nm="${esc(norm(x.n))}"${oculto(x.n)}><td>${esc(x.n)}</td><td class="n${neg || bajo ? " low" : ""}"${neg ? ` style="font-weight:800"` : ""}>${h == null ? `<span class="meta" style="white-space:nowrap">Sin anotar</span>` : `${cant(h)} ${esc(x.u)}`}</td><td class="n">${x.min !== "" && x.min != null ? `${cant(num(x.min))}` : ""}</td><td class="n"><button type="button" class="btn ghost basEditBtn" data-iv="basEdit" data-id="${esc(x.id)}">✏️</button></td></tr>`;
-        }).join("")}
+        <div class="tbl"><table class="invStockTbl"><thead><tr><th>Producto</th><th class="q">Queda</th><th class="m">Mín.</th></tr></thead><tbody>
+        ${items.map(filaStock).join("")}
         </tbody></table></div>
       </div>`;
     }).join("")}
+    <p class="note hayVacio"${grupos.some(([, items]) => items.some(x => !nq || norm(x.n + " " + nombreCortoRelleno(x.n)).includes(nq))) ? " hidden" : ""}>No encontré productos con ese nombre.</p>
   </section>
   ${soloCosto.length ? `<section class="card"><details><summary><b>Ver ingredientes de Solo costo (${soloCosto.length})</b> · ocultos del conteo diario</summary>
     <p class="hint" style="margin:8px 0">Carnes crudas, quesos sueltos, aliños, condimentos e inactivos. No generan alertas ni negativos, pero siguen calculando el costo real en <b>Reportes</b>.</p>
@@ -4620,7 +4701,7 @@ function invHay() {
 function pendientesConfirmarHTML() {
   const pend = invPendientesConfirmar();
   if (!pend.length) return "";
-  const tipos = { entrada: "Llegó compra", conteo: "Conteo real", merma: "Se dañó o se botó" };
+  const tipos = { entrada: "Entrada", conteo: "Cuadre físico", merma: "Merma / Dañado" };
   const conf = esEncargadoOAdmin();
   const hayCosto = pend.some(m => m.tipo === "entrada" && num(m.usd) > 0 && !m.gastoId);
   const diaHoy = ahoraCaracas().fecha;
@@ -4688,44 +4769,44 @@ function confirmarMovimientoInv(m, nuevaCant, anotarCierre) {
   cola.push("mov:" + m.id);
   return true;
 }
-function invMovimientos() {
-  const ult = Object.values(movs).sort((a, b) => b.t - a.t).slice(0, 15);
-  const tipos = { entrada: "Llegó compra", conteo: "Conteo real", merma: "Se dañó o se botó" };
-  const ingAct = insumoDe(mvIns) || inv.insumos.find(x => x.n) || inv.insumos[0];
-  if (ingAct) mvIns = ingAct.id;
-  const puedeCierre = tabPermitida("cierre");
-  const soloInv = esSoloInventario();
-  return pendientesConfirmarHTML() + compraHTML() + `
-  <section class="card"><h3>Anotar a mano</h3>
-    <div class="fields">
-      <label class="ancho">Ingrediente<input type="hidden" id="mv-ins" value="${esc(mvIns)}"><button type="button" class="pickBtn" data-iv="pick" data-k="mov"><span>${ingAct ? `${esc(ingAct.n || "Sin nombre")} (${esc(ingAct.u)})` : "Elige un ingrediente"}</span></button></label>
-      <label>Qué pasó<select id="mv-tipo">${Object.entries(tipos).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
-      <label>Cantidad<input id="mv-c" inputmode="decimal" placeholder="Ej. 2000"></label>
-      <label>Nota<input id="mv-nota" placeholder="Opcional"></label></div>
-    <div id="mvPagoBox" style="display:grid;gap:8px;margin-top:8px">
+function invHistorial() {
+  const todos = Object.values(movs).filter(Boolean).sort((a, b) => b.t - a.t);
+  const hayCuadres = todos.some(m => m.tipo === "conteo");
+  if (histFiltro === "conteo" && !hayCuadres) histFiltro = "todos";
+  const ult = todos.filter(m => histFiltro === "todos" || m.tipo === histFiltro).slice(0, 30);
+  const tipos = { entrada: "Entrada", conteo: "Cuadre físico", merma: "Merma / Dañado" };
+  const filtros = [["todos", "Todos"], ["entrada", "Entradas"], ["merma", "Mermas"], ...(hayCuadres ? [["conteo", "Cuadres"]] : [])];
+  const cuadreObj = cuadreIns ? insumoDe(cuadreIns) : null;
+  const cuadreHay = cuadreObj ? existencias()[cuadreObj.id] : null;
+  const bloqueAdmin = esAdmin() ? `<section class="card">
+    <details id="detCuadre"${cuadreAbierto ? " open" : ""}>
+      <summary><b>Ajuste por conteo físico (solo Administración)</b></summary>
+      <p class="hint" style="margin:8px 0">Solo para corregir diferencias excepcionales de auditoría física. No usar para entradas ni mermas diarias. Exige motivo.</p>
       <div class="fields">
-        <label>Costo (opcional)<input id="mv-monto" inputmode="decimal" placeholder="Ej. 15"></label>
-        <label>Moneda<select id="mv-mon">${monedaOptsHTML("$", "Pago móvil")}</select></label>
-        <label>Cómo se pagó<select id="mv-pago">${GASTO_FORMAS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
+        <label class="ancho">Producto *
+          <button type="button" class="pickBtn" data-iv="pick" data-k="cuadre"><span>${cuadreObj ? `${esc(cuadreObj.n)} (${esc(cuadreObj.u)})${cuadreHay != null ? ` · Hay: ${cant(cuadreHay)}` : ""}` : "Elegir producto"}</span></button>
+        </label>
+        <label>Cantidad real (${cuadreObj ? esc(cuadreObj.u) : "und"}) *<input id="cuadre-c" inputmode="decimal" placeholder="Ej. 12"></label>
+        <label class="ancho">Motivo *<input id="cuadre-nota" placeholder="Obligatorio (ej. conteo físico de cierre)"></label>
       </div>
-      <p class="msg w" id="mvEfUsdAviso" hidden style="margin:0">⚠️ Descuenta de <b>Divisas físicas ($ en billetes)</b>. Si pagaste en Bs a tasa BCV, elige Pago móvil, Efectivo Bs o Punto.</p>
-      ${puedeCierre ? `<label class="chk"><input type="checkbox" id="mv-cierre" checked> Anotar también en Cierre de hoy (Compra mercancía)</label>` : `<p class="hint" style="margin:0">✓ Se actualiza al instante en Caja y Menú.</p>`}
-    </div>
-    <p class="hint">Conteo real: lo que hay de verdad ahora. Desde ahí se vuelve a descontar lo vendido.</p>
-    <div class="acts"><button class="btn brand" data-iv="mov">Guardar</button></div>
-  </section>
-  <section class="card"><h3>Últimos movimientos</h3>
+      <div class="acts" style="margin-top:8px"><button type="button" class="btn brand" data-iv="cuadreGuardar">Guardar ajuste físico</button></div>
+    </details>
+  </section>` : "";
+  return pendientesConfirmarHTML() + `
+  <section class="card" style="display:grid;gap:10px">
+    <div class="oh"><h3>Movimientos recientes</h3><span class="meta">${ult.length} mostrado${ult.length === 1 ? "" : "s"}</span></div>
+    <div class="histFiltros">${filtros.map(([k, t]) => `<button type="button" class="${histFiltro === k ? "on" : ""}" data-iv="histFiltro" data-m="${k}">${t}</button>`).join("")}</div>
     ${ult.length ? `<div>${ult.map(m => {
       const x = insumoDe(m.ins);
       const costoTxt = num(m.usd) > 0 ? ` · ${m.mon === "Bs" && m.bs ? fbs(m.bs) : fmt(m.usd)}` : "";
-      const estPill = m.anulado ? "" : m.porConfirmar ? ` <span class="pill w">⏳ Por confirmar</span>` : m.confirmadoPor ? ` <span class="pill g">✓ Conf. ${esc(m.confirmadoPor)}</span>` : "";
+      const estPill = m.anulado ? "" : m.porConfirmar ? ` <span class="pill w">Por confirmar</span>` : m.confirmadoPor ? ` <span class="pill g">Conf. ${esc(m.confirmadoPor)}</span>` : "";
       const repTxt = m.cantReportada != null ? ` · Reportado: ${cant(num(m.cantReportada))} → Recibido: ${cant(num(m.c))}` : "";
-      const puedeAnular = !m.anulado;
+      const pref = m.tipo === "entrada" ? "+ " : m.tipo === "merma" ? "− " : "= ";
       return `<div class="mov"${m.anulado ? ` style="opacity:.45"` : ""}>
-      <div><b>${tipos[m.tipo]}</b> · ${x ? esc(x.n) : "?"}${estPill}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${esc(costoTxt)}${esc(repTxt)}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}</div>
-      <div class="mq"><span>${cant(num(m.c))} ${x ? esc(x.u) : ""}</span>${m.anulado ? `<span class="meta">Anulado</span>` : puedeAnular ? `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${m.id}">Anular</button>` : ""}</div></div>`;
-    }).join("")}</div>` : `<p class="note">Todavía no hay movimientos. Empieza con un conteo real de cada ingrediente.</p>`}
-  </section>`;
+      <div><b>${tipos[m.tipo] || m.tipo}</b> · ${x ? esc(x.n) : "?"}${estPill}<br><span class="meta">${new Date(m.t).toLocaleString("es-VE", { timeZone: "America/Caracas", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}${m.quien ? ` · ${esc(m.quien)}` : ""}${esc(costoTxt)}${esc(repTxt)}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.anulado && m.motivo ? `<br>Anulado: ${esc(m.motivo)}${m.anuladoPor ? ` (${esc(m.anuladoPor)})` : ""}` : ""}</span>${m.foto ? `<br><button class="x icoTxt" style="color:var(--fg);padding:4px 0;font-size:.9rem" data-iv="verfoto" data-k="${esc(m.foto)}">${icono("documento")} Ver factura</button>` : ""}</div>
+      <div class="mq"><span>${pref}${cant(num(m.c))} ${x ? esc(x.u) : ""}</span>${m.anulado ? `<span class="meta">Anulado</span>` : `<button class="x" style="padding:4px 0;font-size:.9rem" data-iv="anular" data-k="${esc(m.id)}">Anular</button>`}</div></div>`;
+    }).join("")}</div>` : `<p class="note">Sin movimientos en este filtro.</p>`}
+  </section>` + bloqueAdmin;
 }
 function invRecetas() {
   if (invSel && recetaSel()) return invEditorReceta();
@@ -4798,22 +4879,32 @@ function invIngredientes() {
 function abrirBuscadorIng(spec) {
   const [modo, kStr, prepsFlag] = String(spec || "").split(":");
   const k = +kStr, conPreps = prepsFlag === "1", conNuevo = modo === "fac";
-  const actual = modo === "fac" ? (fac.lineas[k]?.ins || "") : modo === "mov" ? mvIns : (recetaSel()?.partes[k]?.i || "");
-  const ingsBase = [...inv.insumos].filter(x => x.n && (modo !== "fac" || modoInsumo(x) !== "relleno")).sort((a, b) => a.n.localeCompare(b.n, "es"));
-  const ingsBasicos = modo === "fac" ? ingsBase.filter(x => modoInsumo(x) !== "solo_costo") : ingsBase;
-  const ingsSoloCosto = modo === "fac" ? ingsBase.filter(x => modoInsumo(x) === "solo_costo") : [];
+  const actual = modo === "fac" ? (fac.lineas[k]?.ins || "") : modo === "merma" ? mermaProd : modo === "cuadre" ? cuadreIns : (recetaSel()?.partes[k]?.i || "");
+  const esStockModo = modo === "merma" || modo === "cuadre";
+  const ingsBase = [...inv.insumos]
+    .filter(x => x.n && (modo === "fac" ? modoInsumo(x) !== "relleno" : esStockModo ? modoInsumo(x) !== "solo_costo" : true))
+    .sort((a, b) => a.n.localeCompare(b.n, "es"));
+  const ingsGrupo1 = modo === "fac" ? ingsBase.filter(x => modoInsumo(x) !== "solo_costo") : esStockModo ? ingsBase.filter(x => modoInsumo(x) !== "relleno") : ingsBase;
+  const ingsGrupo2 = modo === "fac" ? ingsBase.filter(x => modoInsumo(x) === "solo_costo") : esStockModo ? ingsBase.filter(x => modoInsumo(x) === "relleno") : [];
+  const hayMap = esStockModo ? existencias() : null;
   const preps = conPreps ? [...inv.preps].filter(p => p.n).sort((a, b) => a.n.localeCompare(b.n, "es")) : [];
   $("#pickVelo")?.remove();
   const v = document.createElement("div"); v.id = "pickVelo";
-  const optIngHTML = x => `<button type="button" class="pickOpt${x.id === actual ? " on" : ""}" data-pid="${esc(x.id)}" data-nm="${esc(norm(x.n))} ${esc(norm(x.pres || ""))} ${esc(norm(x.grp || ""))}"><span>${esc(x.n)}</span><small>${esc(x.pres ? `${x.pres} · ${x.u}` : x.u)}</small></button>`;
-  v.innerHTML = `<div id="pickCaja" role="dialog" aria-modal="true" aria-label="Elegir ingrediente">
-    <div class="oh"><h3>${conPreps ? "Elegir ingrediente o preparación" : modo === "fac" ? "Elegir producto de factura" : "Elegir ingrediente"}</h3><button type="button" class="btn ghost" id="pickCerrar">Cerrar</button></div>
+  const optIngHTML = x => {
+    const sub = esStockModo ? (hayMap[x.id] != null ? `Hay: ${cant(hayMap[x.id])} ${x.u}` : `Sin anotar · ${x.u}`) : (x.pres ? `${x.pres} · ${x.u}` : x.u);
+    return `<button type="button" class="pickOpt${x.id === actual ? " on" : ""}" data-pid="${esc(x.id)}" data-nm="${esc(norm(x.n))} ${esc(norm(x.pres || ""))} ${esc(norm(x.grp || ""))}"><span>${esc(modoInsumo(x) === "relleno" && esStockModo ? nombreCortoRelleno(x.n) : x.n)}</span><small>${esc(sub)}</small></button>`;
+  };
+  const titulo = conPreps ? "Elegir ingrediente o preparación" : modo === "fac" ? "Elegir producto de factura" : modo === "merma" ? "Elegir producto dañado" : "Elegir producto para ajuste";
+  const lblG1 = modo === "fac" ? "Básicos y cocina" : esStockModo ? "Entregas de cocina y básicos" : preps.length ? "Ingredientes" : "";
+  const lblG2 = modo === "fac" ? "Solo costo (carnes, quesos, aliños)" : esStockModo ? "Rellenos 60 g" : "";
+  v.innerHTML = `<div id="pickCaja" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+    <div class="oh"><h3>${esc(titulo)}</h3><button type="button" class="btn ghost" id="pickCerrar">Cerrar</button></div>
     <input type="search" id="pickBuscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre">
     <div class="pickList">
       ${conNuevo ? `<button type="button" class="pickOpt${actual === "" ? " on" : ""}" data-pid="" data-nuevo="1"><span>➕ Producto nuevo</span><small>Crear</small></button>` : ""}
-      ${modo === "fac" ? `<div class="pickGrp">Básicos y cocina</div>` : preps.length ? `<div class="pickGrp">Ingredientes</div>` : ""}
-      ${ingsBasicos.map(optIngHTML).join("")}
-      ${ingsSoloCosto.length ? `<div class="pickGrp">Solo costo (carnes, quesos, aliños)</div>` + ingsSoloCosto.map(optIngHTML).join("") : ""}
+      ${lblG1 ? `<div class="pickGrp">${lblG1}</div>` : ""}
+      ${ingsGrupo1.map(optIngHTML).join("")}
+      ${ingsGrupo2.length ? `<div class="pickGrp">${lblG2}</div>` + ingsGrupo2.map(optIngHTML).join("") : ""}
       ${preps.length ? `<div class="pickGrp">Preparaciones</div>` + preps.map(p => `<button type="button" class="pickOpt${p.id === actual ? " on" : ""}" data-pid="${esc(p.id)}" data-nm="${esc(norm(p.n))}"><span>${esc(p.n)}</span><small>Prep.</small></button>`).join("") : ""}
       <p class="note" id="pickVacio"${ingsBase.length || preps.length ? " hidden" : ""}>Sin ingredientes que coincidan.</p>
     </div></div>`;
@@ -4824,13 +4915,14 @@ function abrirBuscadorIng(spec) {
     if (ev.target === v || ev.target.id === "pickCerrar") { cerrar(); return; }
     const opt = ev.target.closest(".pickOpt[data-pid]"); if (!opt) return;
     const pid = opt.dataset.pid;
-    let draftMov = null;
+    let draftMerma = null;
     if (modo === "fac") { const l = fac.lineas[k]; if (l) { l.ins = pid; l.en = ""; guardarFac(); } }
-    else if (modo === "mov") { mvIns = pid; draftMov = [$("#mv-tipo")?.value, $("#mv-c")?.value, $("#mv-nota")?.value]; }
+    else if (modo === "merma") { mermaProd = pid; draftMerma = [$("#merma-cant")?.value, $("#merma-nota")?.value]; }
+    else if (modo === "cuadre") { cuadreIns = pid; cuadreAbierto = true; }
     else if (modo === "part") { const r = recetaSel(); if (r && r.partes[k]) { r.partes[k].i = pid; tocarInv(); } }
     cerrar();
     pintar();
-    if (draftMov) { if ($("#mv-tipo") && draftMov[0]) $("#mv-tipo").value = draftMov[0]; if ($("#mv-c") && draftMov[1] != null) $("#mv-c").value = draftMov[1]; if ($("#mv-nota") && draftMov[2] != null) $("#mv-nota").value = draftMov[2]; }
+    if (draftMerma) { if ($("#merma-cant") && draftMerma[0] != null) $("#merma-cant").value = draftMerma[0]; if ($("#merma-nota") && draftMerma[1] != null) $("#merma-nota").value = draftMerma[1]; }
   });
   const inp = v.querySelector("#pickBuscar"), list = v.querySelector(".pickList"), vacio = v.querySelector("#pickVacio");
   inp.addEventListener("input", () => {
@@ -4845,14 +4937,18 @@ $("#main").addEventListener("click", e => {
   const b = e.target.closest("[data-iv]"); if (!b || tab !== "inventario" || !tabPermitida("inventario")) return;
   const a = b.dataset.iv, k = b.dataset.k;
   if (a === "vista") { invVista = k; invSel = ""; LS.set("pa.invVista", k); }
-  if (a === "relModo") { relModo = b.dataset.m === "sumar" ? "sumar" : "conteo"; relDraft = {}; }
+  if (a === "irFactura") { invVista = "entradas"; entModo = "factura"; LS.set("pa.invVista", invVista); LS.set("pa.entModo", entModo); }
+  if (a === "entModo") { entModo = b.dataset.m === "factura" ? "factura" : "cocina"; LS.set("pa.entModo", entModo); }
+  if (a === "histFiltro") { histFiltro = b.dataset.m || "todos"; }
   if (a === "relQ") {
-    const id = b.dataset.id, q = Number(b.dataset.q);
-    if (q === 0) relDraft[id] = "0";
-    else {
-      const prev = relDraft[id] !== undefined && relDraft[id] !== "" ? Number(relDraft[id]) : (relModo === "conteo" ? Math.max(0, Number(existencias()[id]) || 0) : 0);
-      relDraft[id] = String(Math.max(0, Math.round(prev + q)));
-    }
+    const id = b.dataset.id, q = Math.round(Number(b.dataset.q));
+    if (!(q > 0)) return;
+    const prev = relDraft[id] !== undefined && relDraft[id] !== "" ? Number(relDraft[id]) : 0;
+    relDraft[id] = String(Math.max(1, Math.round(prev + q)));
+    pintar(); return;
+  }
+  if (a === "relClear") {
+    delete relDraft[b.dataset.id];
     pintar(); return;
   }
   if (a === "cocinaNuevo") {
@@ -4873,14 +4969,14 @@ $("#main").addEventListener("click", e => {
     const tBase = ahoraReal().getTime();
     entradas.forEach(([insId, rawVal], idx) => {
       const val = Math.round(Number(rawVal));
-      if (relModo === "conteo" ? val < 0 : val <= 0) return;
+      if (!(val > 0)) return;
       const m = {
         id: uid() + uid(),
         ins: insId,
-        tipo: relModo === "sumar" ? "entrada" : "conteo",
+        tipo: "entrada",
         c: val,
         t: tBase + idx,
-        nota: relModo === "sumar" ? "Lote entregado por cocina" : "Conteo cocina/rellenos",
+        nota: "Entrega de cocina",
         quien: operadorActual(),
         porConfirmar: false,
         rev: 1,
@@ -4889,40 +4985,48 @@ $("#main").addEventListener("click", e => {
       cola.push("mov:" + m.id);
       nOk++;
     });
-    if (!nOk) { toast("Escribe al menos una cantidad válida para guardar."); return; }
+    if (!nOk) { toast("Escribe al menos una cantidad mayor que 0 para sumar."); return; }
     relDraft = {};
     LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
     pintar();
-    toast(`✓ ${nOk} actualizado${nOk === 1 ? "" : "s"} en vivo en Caja y Menú.`);
+    toast(`✓ ${nOk} entrada${nOk === 1 ? "" : "s"} sumada${nOk === 1 ? "" : "s"} en vivo en Caja y Menú.`);
     return;
   }
-  if (a === "mermaAbrir") {
-    mermaAbierta = true;
-    const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
-    if (!mermaSabor && mermaTipo === "rota_total" && rells[0]) mermaSabor = rells[0].id;
-    pintar(); return;
-  }
-  if (a === "mermaCerrar") { mermaAbierta = false; pintar(); return; }
   if (a === "mermaTipo") {
-    mermaTipo = b.dataset.m === "solo_masa" ? "solo_masa" : "rota_total";
+    const m = b.dataset.m;
+    mermaTipo = (m === "solo_masa" || m === "otro") ? m : "rota_total";
     const rells = inv.insumos.filter(x => modoInsumo(x) === "relleno");
     if (mermaTipo === "rota_total" && !mermaSabor && rells[0]) mermaSabor = rells[0].id;
+    mermaCant = "1"; mermaNota = "";
     pintar(); return;
   }
   if (a === "mermaGuardar") {
-    const sab = $("#merma-sabor") ? $("#merma-sabor").value : mermaSabor;
-    const qty = Math.max(0, Math.round(num($("#merma-cant") ? $("#merma-cant").value : mermaCant)));
     const extra = ($("#merma-nota") ? $("#merma-nota").value : mermaNota).trim();
-    if (!(qty > 0)) { toast("Pon una cantidad válida mayor que 0."); return; }
-    if (mermaTipo === "rota_total" && !sab) { toast("Elige el sabor de la empanada rota."); return; }
-    const ingSab = sab ? insumoDe(sab) : null;
+    const rawCant = $("#merma-cant") ? $("#merma-cant").value : mermaCant;
     const tBase = ahoraReal().getTime();
     const quien = operadorActual();
-    const notaExtra = extra ? ` · ${extra}` : "";
     const pushMov = (obj) => {
       const m = Object.assign({ id: uid() + uid(), tipo: "merma", quien, porConfirmar: false, rev: 1 }, obj);
       movs[m.id] = m; cola.push("mov:" + m.id);
     };
+    if (mermaTipo === "otro") {
+      const qty = num(rawCant);
+      if (!mermaProd || !insumoDe(mermaProd)) { toast("Elige el producto dañado."); return; }
+      if (!(qty > 0)) { toast("Pon una cantidad válida mayor que 0."); return; }
+      if (!extra) { toast("Escribe el motivo de la merma o daño."); return; }
+      const prod = insumoDe(mermaProd);
+      pushMov({ ins: mermaProd, c: qty, t: tBase, subtipo: "producto_danado", nota: `Dañado / merma: ${extra}` });
+      toast(`Salida guardada: −${cant(qty)} ${prod.u} de ${prod.n}.`);
+      mermaCant = "1"; mermaNota = ""; mermaProd = "";
+      LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
+      pintar(); return;
+    }
+    const sab = $("#merma-sabor") ? $("#merma-sabor").value : mermaSabor;
+    const qty = Math.max(0, Math.round(num(rawCant)));
+    if (!(qty > 0)) { toast("Pon una cantidad válida mayor que 0."); return; }
+    if (mermaTipo === "rota_total" && !sab) { toast("Elige el sabor de la empanada rota."); return; }
+    const ingSab = sab ? insumoDe(sab) : null;
+    const notaExtra = extra ? ` · ${extra}` : "";
     if (mermaTipo === "rota_total") {
       pushMov({ ins: sab, c: qty, t: tBase, subtipo: "rota_total", mermaSabor: ingSab ? nombreCortoRelleno(ingSab.n) : "", nota: `Empanada rota (pérdida total)${notaExtra}` });
       if (insumoDe("i-harina-maiz")) pushMov({ ins: "i-harina-maiz", c: 50 * qty, t: tBase + 1, subtipo: "masa_de_total", nota: `Masa de empanada rota (${qty})${notaExtra}` });
@@ -4938,24 +5042,24 @@ $("#main").addEventListener("click", e => {
       }
       toast(`Merma solo masa guardada (${qty}). Las bolsitas de relleno NO se descontaron.`);
     }
-    mermaAbierta = false; mermaCant = "1"; mermaNota = "";
+    mermaCant = "1"; mermaNota = "";
     LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
     pintar(); return;
   }
-  if (a === "basEdit") {
-    const x = insumoDe(b.dataset.id); if (!x) return;
-    const h = existencias()[x.id];
-    const raw = prompt(`Conteo real de "${x.n}" (${x.u})\nActual: ${h == null ? "Sin anotar" : cant(h)}\nEscribe un número (o +cantidad para sumar, ej. +12):`, h == null ? "" : String(Math.max(0, h)));
-    if (raw === null || !raw.trim()) return;
-    const s = raw.trim();
-    const esSuma = s.startsWith("+");
-    const val = num(esSuma ? s.slice(1) : s);
-    if (esSuma ? !(val > 0) : val < 0) { toast("Pon una cantidad válida."); return; }
-    const m = { id: uid() + uid(), ins: x.id, tipo: esSuma ? "entrada" : "conteo", c: val, t: ahoraReal().getTime(), nota: esSuma ? "Entrada rápida (Básicos)" : "Conteo rápido (Básicos)", quien: operadorActual(), porConfirmar: false, rev: 1 };
+  if (a === "cuadreGuardar") {
+    if (!esAdmin()) { toast("Solo Administración puede hacer ajustes por conteo físico."); return; }
+    const x = cuadreIns ? insumoDe(cuadreIns) : null;
+    if (!x) { toast("Elige un producto."); return; }
+    const rawC = String($("#cuadre-c")?.value || "").trim(), c = num(rawC);
+    if (!rawC || !/\d/.test(rawC) || c < 0) { toast("Pon una cantidad válida (0 o mayor)."); return; }
+    const motivo = ($("#cuadre-nota")?.value || "").trim();
+    if (!motivo) { toast("Escribe el motivo del ajuste físico."); return; }
+    const m = { id: uid() + uid(), ins: x.id, tipo: "conteo", c, t: ahoraReal().getTime(), nota: `Cuadre físico (Admin): ${motivo}`, quien: operadorActual(), porConfirmar: false, rev: 1 };
     movs[m.id] = m; cola.push("mov:" + m.id);
+    cuadreIns = ""; cuadreAbierto = false;
     LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar();
     pintar();
-    toast(`✓ ${x.n} actualizado en vivo (${esSuma ? "+" : "="} ${cant(val)} ${x.u}).`);
+    toast(`✓ Ajuste físico guardado: ${x.n} = ${cant(c)} ${x.u}.`);
     return;
   }
   if (a === "pick") { abrirBuscadorIng(k); return; }
@@ -4967,54 +5071,6 @@ $("#main").addEventListener("click", e => {
   if (a === "qprep") { const x = inv.preps[+k]; if (x && confirm(`¿Quitar ${x.n || "esta preparación"}?`)) { inv.preps.splice(+k, 1); (inv.quitados = inv.quitados || {})[x.id] = Date.now(); tocarInv(); } }
   if (a === "parte") { const r = recetaSel(); if (!inv.insumos.length) { toast("Primero anota ingredientes."); return; } r.partes.push({ i: "", c: "" }); tocarInv(); }
   if (a === "qparte") { const r = recetaSel(); if (!r) return; r.partes.splice(+k, 1); tocarInv(); }
-  if (a === "mov") {
-    const rawC = String($("#mv-c")?.value || "").trim(), c = num(rawC), tipo = $("#mv-tipo").value;
-    if (!$("#mv-ins")?.value && !mvIns) { toast("Elige un ingrediente."); return; }
-    const insId = $("#mv-ins")?.value || mvIns;
-    if (!insId || !rawC || !/\d/.test(rawC) || (tipo === "conteo" ? c < 0 : !(c > 0))) { toast("Pon una cantidad válida."); return; }
-    const nota = $("#mv-nota").value.trim();
-    const monto = tipo === "entrada" ? num($("#mv-monto")?.value) : 0;
-    const mon = $("#mv-mon")?.value === "Bs" ? "Bs" : "$";
-    const rawPago = $("#mv-pago")?.value;
-    const pago = GASTO_FORMAS_VAL.includes(rawPago) ? rawPago : "Pago móvil";
-    const soloInv = esSoloInventario();
-    const enCierre = !soloInv && tipo === "entrada" && monto > 0 && Boolean($("#mv-cierre")?.checked);
-    const t = tasaHoy(), red2 = n => Math.round(n * 100) / 100;
-    if (monto > 0 && mon === "Bs" && !t) { toast("Pon la tasa del día arriba para guardar el costo en Bs."); return; }
-    const ah = ahoraCaracas();
-    const m = { id: uid() + uid(), ins: insId, tipo, c, t: ahoraReal().getTime(), nota, quien: cfg.equipo || "", porConfirmar: false, rev: 1 };
-    if (monto > 0) {
-      m.mon = mon;
-      m.pago = pago;
-      m.usd = mon === "Bs" ? red2(monto / t) : red2(monto);
-      m.bs = mon === "Bs" ? red2(monto) : (t ? red2(monto * t) : 0);
-      if (t) m.tasa = t;
-    }
-    let avisoCierre = " Actualizado en vivo en Caja y Menú.";
-    if (enCierre) {
-      const d = diaDe(ah.fecha);
-      if (d.estado === "cerrado") {
-        avisoCierre = " Día cerrado: se sumó el stock, sin anotar en Cierre.";
-      } else {
-        const ing = insumoDe(insId);
-        const gid = "inv_" + m.id;
-        d.gastos.push({
-          id: gid,
-          c: `Mercancía: ${(ing && ing.n) || "Insumo"}${nota ? " · " + nota : ""}`,
-          m: String(red2(monto)),
-          mon,
-          pago,
-          cat: "mercancia",
-          tasa: t || undefined,
-        });
-        m.gastoId = gid;
-        m.gastoFecha = ah.fecha;
-        tocarDia(ah.fecha);
-        avisoCierre = " Anotado en Cierre como Compra mercancía.";
-      }
-    }
-    movs[m.id] = m; LS.set("pa.movs", movs); cola.push("mov:" + m.id); LS.set("pa.cola", cola); sincronizar(); toast("Anotado." + avisoCierre);
-  }
   if (a === "fsinfoto") { fac.foto = ""; resetFacOcr(); guardarFac(); }
   if (a === "facOcrReleer") { ejecutarOcrFactura(true); return; }
   if (a === "fverfoto") { mostrarFoto(fac.foto); return; }
@@ -5065,11 +5121,10 @@ $("#main").addEventListener("click", e => {
     pend.forEach(m => { if (confirmarMovimientoInv(m, null, anotarC)) nOk++; });
     if (nOk) { LS.set("pa.movs", movs); LS.set("pa.cola", cola); sincronizar(); toast(`${nOk} movimiento(s) confirmado(s).`); }
   }
-  // Anular pide el motivo, queda escrito, y deja el formulario listo para anotarlo bien
+  // Anular pide el motivo y queda registrado en el historial
   if (a === "anular") {
     const m = movs[k]; if (!m) return;
-    if (false && esSoloInventario() && !m.porConfirmar) { toast("Solo el Encargado puede anular movimientos ya confirmados."); return; }
-    const motivo = (prompt("¿Por qué lo anulas? Ej. puse 2000 y eran 200") || "").trim();
+    const motivo = (prompt("¿Por qué lo anulas? Ej. puse 20 y eran 2") || "").trim();
     if (!motivo) { toast("Para anular escribe el motivo."); return; }
     Object.assign(m, { anulado: true, motivo, anuladoPor: cfg.equipo || "", anuladoT: Date.now(), rev: (m.rev || 1) + 1 });
     if (m.gastoId && m.gastoFecha && dias[m.gastoFecha] && dias[m.gastoFecha].estado !== "cerrado") {
@@ -5085,9 +5140,8 @@ $("#main").addEventListener("click", e => {
       }
     }
     LS.set("pa.movs", movs); cola.push("mov:" + m.id); LS.set("pa.cola", cola); sincronizar();
-    mvIns = m.ins;
     pintar();
-    if ($("#mv-ins")) { $("#mv-ins").value = m.ins; $("#mv-tipo").value = m.tipo; $("#mv-nota").value = "Corrige: " + motivo; $("#mv-c").focus(); $("#mv-c").scrollIntoView({ block: "center" }); toast("Anulado. Ahora anota la cantidad correcta."); }
+    toast("Movimiento anulado.");
     return;
   }
   pintar();
@@ -5096,16 +5150,27 @@ $("#main").addEventListener("input", e => {
   const el = e.target; if (tab !== "inventario" || !tabPermitida("inventario")) return;
   if (el.dataset.relInp) {
     const id = el.dataset.relInp;
-    if (el.value.trim() === "") delete relDraft[id];
-    else relDraft[id] = el.value.trim();
+    const raw = el.value.trim();
+    if (raw === "") delete relDraft[id];
+    else relDraft[id] = raw;
+    const nVal = raw !== "" && Number.isFinite(Number(raw)) ? Math.round(Number(raw)) : 0;
     const row = el.closest(".relRow");
-    if (row) row.classList.toggle("edit", el.value.trim() !== "");
+    if (row) {
+      row.classList.toggle("edit", nVal > 0);
+      const sm = row.querySelector(".relInfo small");
+      if (sm) {
+        const base = Number(row.dataset.relBase) || 0;
+        const stockTxt = row.dataset.relStock || "";
+        const uni = row.dataset.relUni || "";
+        sm.innerHTML = `${esc(stockTxt)}${nVal > 0 ? ` · <b style="white-space:nowrap">+${nVal} → queda ${cant(base + nVal)}${esc(uni)}</b>` : ""}`;
+      }
+    }
     const btn = document.querySelector('[data-iv="relGuardar"]');
     if (btn) {
-      const nEd = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)) && (relModo === "conteo" ? Number(v) >= 0 : Number(v) > 0)).length;
+      const nEd = Object.entries(relDraft).filter(([, v]) => String(v).trim() !== "" && Number.isFinite(Number(v)) && Number(v) > 0).length;
       btn.disabled = !nEd;
       const barSpan = btn.closest(".relSaveBar")?.querySelector("span");
-      if (barSpan) barSpan.innerHTML = nEd ? `<b>${nEd}</b> cambio${nEd === 1 ? "" : "s"} listo${nEd === 1 ? "" : "s"} para guardar` : "Escribe las cantidades que tienes o sumas";
+      if (barSpan) barSpan.innerHTML = nEd ? `<b>${nEd}</b> entrada${nEd === 1 ? "" : "s"} lista${nEd === 1 ? "" : "s"} para sumar` : "Escribe cuánto entregó cocina (+)";
     }
     return;
   }
@@ -5120,22 +5185,6 @@ $("#main").addEventListener("input", e => {
 });
 $("#main").addEventListener("change", e => {
   if (tab === "inventario" && e.target.id === "merma-sabor") { mermaSabor = e.target.value; return; }
-  if (tab === "inventario" && e.target.id === "mv-tipo") {
-    const box = $("#mvPagoBox");
-    if (box) box.style.display = e.target.value === "entrada" ? "grid" : "none";
-    return;
-  }
-  if (tab === "inventario" && e.target.id === "mv-pago") {
-    const av = $("#mvEfUsdAviso");
-    if (av) av.hidden = e.target.value !== "Efectivo $";
-    const monSel = $("#mv-mon");
-    if (monSel) {
-      const nextMon = e.target.value === "Efectivo $" ? "$" : monSel.value;
-      monSel.innerHTML = monedaOptsHTML(nextMon, e.target.value);
-      monSel.value = nextMon;
-    }
-    return;
-  }
   if (tab === "inventario" && e.target.tagName === "SELECT" && (e.target.dataset.ii || e.target.dataset.ip)) pintar();
 });
 $("#main").addEventListener("change", async e => {
@@ -5291,7 +5340,7 @@ async function instalarApp() {
   verGuiaInstalar = !verGuiaInstalar;
   if (tab === "ajustes") pintar();
 }
-const APP_VERSION = "v187";
+const APP_VERSION = "v188";
 const numVersion = v => { const m = String(v || "").match(/^v(\d+)$/i); return m ? parseInt(m[1], 10) : 0; };
 try {
   if (location.search && location.search.includes("_act=")) {
@@ -5587,7 +5636,7 @@ function pAjustes() {
     <div class="acts"><button class="btn ghost" data-a="probarImpresion">Imprimir ticket de prueba</button></div>
   </section>` : "";
   const bloqueUsuarios = admin ? `<section class="card"><h3 class="icoTxt">${icono("personal")}<span>Usuarios y permisos</span></h3>
-    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Cocina</b> (Rellenos 60 g, entregas como quesillo/tortitas, básicos, mermas y Pedidos — actualiza Caja y Menú en vivo), <b>Encargado</b> (+ cierre, reportes y turnos de personal) o <b>Administración</b> (acceso total, menú y Pantallas TV).</p>
+    <p class="hint">Define qué puede abrir cada usuario: <b>Facturar / Caja</b> (ventas, banco y pedidos), <b>Cocina</b> (Stock solo vista, Entradas de cocina/facturas, Merma / Dañado, Historial y Pedidos — actualiza Caja y Menú en vivo), <b>Encargado</b> (+ cierre, reportes y turnos de personal) o <b>Administración</b> (acceso total, menú, ajustes físicos y Pantallas TV).</p>
     ${rolState?.sinSQL ? `<p class="msg w">Falta correr <b>base-de-datos/9-roles.sql</b> en Supabase › SQL Editor › Run una sola vez para activar los roles y la gestión de usuarios.</p>` : ""}
     ${usrError ? `<p class="msg w">${esc(usrError)}</p>` : ""}
     <div class="usrLista">${(usrLista || []).map(u => {
@@ -6667,6 +6716,12 @@ const AYUDA = {
   "rep:mes": "Ventas desde el día 1 de este mes.", "rep:mesp": "Ventas de todo el mes anterior.", "rep:30": "Ventas de los últimos 30 días, hasta hoy.",
   // Inventario
   "iv:vista": "Cambia de sección del inventario.",
+  "iv:irFactura": "Abre la pestaña Entradas en Factura / Compra.",
+  "iv:entModo": "Elige si sumas entregas de cocina o una factura de compra.",
+  "iv:relGuardar": "Suma las entregas de cocina al stock actual.",
+  "iv:mermaGuardar": "Registra una salida por empanada rota o producto dañado.",
+  "iv:cuadreGuardar": "Guarda un ajuste por conteo físico (solo Administración).",
+  "iv:histFiltro": "Filtra el historial de movimientos.",
   "iv:pick": "Abre la lista con buscador para elegir rápido.",
   "iv:frevisar": "Muestra un resumen de la factura antes de sumarla al inventario.",
   "iv:fconfirmar": "Suma todo lo de la factura a lo que hay en el inventario.",
@@ -6675,7 +6730,6 @@ const AYUDA = {
   "iv:fquitar": "Quita esta línea de la factura.",
   "iv:fsinfoto": "Quita la foto de la factura.", "iv:fverfoto": "Abre la foto de la factura en grande.",
   "iv:flisto": "Termina y deja el formulario limpio para otra factura.",
-  "iv:mov": "Guarda el movimiento: compra, conteo real o algo que se dañó.",
   "iv:anular": "Deshace este movimiento. Queda anotado quién lo anuló.",
   "iv:verfoto": "Abre la foto de la factura de esta compra.",
   "iv:sel": "Abre la receta: cuánto lleva de cada ingrediente.",
