@@ -702,7 +702,7 @@ function sinonimoDirectoInsumo(descNorm, catalogo) {
   if (has("mayonesa")) return byId("i-mayonesa");
   if (has("guantes")) return byId("i-guantes-negros");
   if (has("bolsa") && has("empanada")) return byId("i-bolsa-empanada");
-  if (has("vaso") && has("12")) return byId("i-vaso-12");
+  if (has("vaso") && (has("10") || has("12"))) return byId("i-vaso-12");
   if (has("vaso") && (has("14") || has("16"))) return byId("i-vaso-16");
   if (has("vaso") && has("4")) return byId("i-vaso-4");
   if (has("vaso") && (has("6") || has("8"))) return byId("i-vaso-8");

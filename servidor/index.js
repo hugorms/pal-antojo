@@ -2579,6 +2579,7 @@ async function arrancar() {
   migrarQuitarSalchichaPatillaMelonV183();
   migrarQuitarMenuNocheV186();
   migrarMenuEspecialesDeMarYJugosV190();
+  migrarTamanosVasos10y14V192();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3617,4 +3618,73 @@ function migrarMenuEspecialesDeMarYJugosV190(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190 };
+function migrarTamanosVasos10y14V192(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v192_vasos_10_14.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const idsObjetivo = new Set(["jugoA", "jugoB", "jugoC", "frape-fruta", "frape-comb"]);
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cambio = false;
+        cats.forEach(c => {
+          if (!c || !Array.isArray(c.items)) return;
+          c.items.forEach(it => {
+            if (!it || !idsObjetivo.has(it.id) || !Array.isArray(it.sizes)) return;
+            it.sizes = it.sizes.map(sz => {
+              if (!Array.isArray(sz)) return sz;
+              const label = String(sz[0] || "").trim();
+              if (/^12\s*oz$/i.test(label)) { cambio = true; return ["10 oz", ...sz.slice(1)]; }
+              if (/^16\s*oz$/i.test(label)) { cambio = true; return ["14 oz", ...sz.slice(1)]; }
+              return sz;
+            });
+          });
+        });
+        if (cambio) {
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: tamaños de vasos 10 oz / 14 oz v192.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarTamanosVasos10y14V192 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach(p => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            p.laminas.forEach(l => {
+              if (!l) return;
+              const u = String(l.url || "");
+              if (l.id === "base-jug" || u.endsWith("3_Jugo_o_Frape.png")) l.titulo = "Jugos naturales (10 oz / 14 oz)";
+              else if (l.id === "base-jug-comb" || u.endsWith("3b_Jugos_Combinaciones.png")) l.titulo = "Combinaciones de jugos (10 oz / 14 oz)";
+              else if (l.id === "base-frape" || u.endsWith("3c_Frapes.png")) l.titulo = "Frapés con leche condensada (10 oz / 14 oz)";
+            });
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log(`Pantallas TV (pantalla.json) actualizadas: vasos 10 oz / 14 oz, recarga=${cfg.recarga} v192.`);
+      }
+    } catch (e) {
+      console.warn("[migrarTamanosVasos10y14V192 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190, migrarTamanosVasos10y14V192 };

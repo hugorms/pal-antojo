@@ -1,5 +1,5 @@
 // Pantalla TV Pa'l Antojo: mantiene la pantalla funcionando aunque falle el internet del local
-const CACHE = "pantalla-v55";
+const CACHE = "pantalla-v56";
 const BASE = [
   "./", "./index.html", "./manifest.webmanifest", "../menu.js", "../caja/inicio-caja-192.png",
 ];
