@@ -2581,6 +2581,7 @@ async function arrancar() {
   migrarMenuEspecialesDeMarYJugosV190();
   migrarTamanosVasos10y14V192();
   migrarQuitarLechosaYNombresCafeFrioV193();
+  migrarPernil18UsdV194();
 
   // Cola de delivery y recordatorios de turno sin depender de pg_cron/pg_net
   setInterval(async () => {
@@ -3777,4 +3778,68 @@ function migrarQuitarLechosaYNombresCafeFrioV193(dataDir = DATA_DIR) {
   } catch (_) {}
 }
 
-module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190, migrarTamanosVasos10y14V192, migrarQuitarLechosaYNombresCafeFrioV193 };
+function migrarPernil18UsdV194(dataDir = DATA_DIR) {
+  const menuDir = path.join(dataDir, "menu");
+  const marcaFile = path.join(menuDir, ".mig_v194_pernil_180.ok");
+  if (fs.existsSync(marcaFile)) return;
+
+  const menuFile = path.join(menuDir, "menu.json");
+  if (fs.existsSync(menuFile)) {
+    try {
+      const cats = JSON.parse(fs.readFileSync(menuFile, "utf8"));
+      if (Array.isArray(cats)) {
+        let cambio = false;
+        const emp = cats.find(c => c && c.id === "empanadas");
+        if (emp && Array.isArray(emp.items)) {
+          const pernil = emp.items.find(x => x && x.id === "e-pernil");
+          if (pernil) {
+            if (pernil.price !== 1.8) { pernil.price = 1.8; cambio = true; }
+            if (pernil.grupo !== "Especiales") { pernil.grupo = "Especiales"; cambio = true; }
+            if ("priceBs" in pernil) { delete pernil.priceBs; cambio = true; }
+            if ("agotado" in pernil) { delete pernil.agotado; cambio = true; }
+          }
+        }
+        if (cambio) {
+          fs.writeFileSync(menuFile, JSON.stringify(cats));
+          stockCache.ts = 0;
+          console.log("Menú live (menu.json) actualizado: Pernil a $1,80 en Especiales v194.");
+        }
+      }
+    } catch (e) {
+      console.warn("[migrarPernil18UsdV194 menu.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  const panFile = path.join(menuDir, "pantalla.json");
+  if (fs.existsSync(panFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(panFile, "utf8"));
+      if (cfg && typeof cfg === "object") {
+        if (Array.isArray(cfg.pantallas)) {
+          cfg.pantallas.forEach(p => {
+            if (!p || !Array.isArray(p.laminas)) return;
+            p.laminas.forEach(l => {
+              if (!l) return;
+              if (l.id === "base-emp-esp" || String(l.url || "").endsWith("1c_Empanadas_Especiales.png")) {
+                l.titulo = "Empanadas Especiales ($1,80 / $2,00)";
+              }
+            });
+          });
+        }
+        cfg.recarga = (Number(cfg.recarga) || 1) + 1;
+        cfg.actualizado = Date.now();
+        fs.writeFileSync(panFile, JSON.stringify(cfg));
+        console.log(`Pantallas TV (pantalla.json) actualizadas: Especiales ($1,80 / $2,00), recarga=${cfg.recarga} v194.`);
+      }
+    } catch (e) {
+      console.warn("[migrarPernil18UsdV194 pantalla.json]", e && e.message ? e.message : e);
+    }
+  }
+
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+    fs.writeFileSync(marcaFile, "ok\n");
+  } catch (_) {}
+}
+
+module.exports = { server, pool, inicializarBD, headersSeguridad, construirPerfilIos, sanitizarPedidoParaInventario, resolverCoordsUbicacion, moduloBancoAuto, manejarMenuVisitas, manejarMenuEstado, migrarCafeFrioV107, migrarOcultarPastelitosTequenosV108, migrarEmpanadasV110, migrarQuitarLaminaTequenosV112, migrarCafeBombon3UsdV113, migrarFrapesV114, migrarFrapesLaminaV41, migrarSepararFrapesV115, migrarFrapes1500y2000V116, migrarGatorade2UsdV121, migrarGatorade23UsdV121, migrarQuesilloV125, migrarCafe4V129, migrarQuesilloLaminaV134, migrarQuesilloLaminaLimpiaV135, migrarEmpanadasSinDominoV135, migrarBebidasManuelFloresV138, migrarYukeryPorSaborV139, migrarRefrescosBotellaV140, migrarGlupJustyV141, migrarQuitarDominoMenuV144, migrarPreciosQuesilloGatoradeV145, migrarRefrescosBotella1UsdV149, migrarCocaPeq150V150, migrarQuesillo16UsdV151, migrarFotosJugosV157, migrarQuesillo13UsdV172, migrarTortaTresLeches15UsdV176, migrarQuitarSalchichaPatillaMelonV183, migrarQuitarMenuNocheV186, migrarMenuEspecialesDeMarYJugosV190, migrarTamanosVasos10y14V192, migrarQuitarLechosaYNombresCafeFrioV193, migrarPernil18UsdV194 };

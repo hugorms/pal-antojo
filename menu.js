@@ -18,7 +18,7 @@ const MENU_BASE = [
   {"id":"e-pollo-amarillo","name":"Pollo con queso amarillo","desc":"Pollo mechado y queso amarillo","price":1.6,"grupo":"Tradicionales"},
   {"id":"e-peluda","name":"Peluda","desc":"Carne mechada y queso amarillo","price":1.6,"grupo":"Tradicionales"},
   {"id":"e-pizza","name":"Pizza","desc":"Mozzarella, jamón, salsa de tomate y orégano","price":1.6,"grupo":"Tradicionales"},
-  {"id":"e-pernil","name":"Pernil","desc":"Pernil de cerdo desmechado","price":2,"grupo":"Especiales"},
+  {"id":"e-pernil","name":"Pernil","desc":"Pernil de cerdo desmechado","price":1.8,"grupo":"Especiales"},
   {"id":"e-gigante","name":"Pa'l Antojo","desc":"Asado negro de la casa","price":2,"grupo":"Especiales"},
   {"id":"e-cazon","name":"Cazón","desc":"Cazón guisado","price":2.6,"grupo":"De Mar"},
   {"id":"e-camaron","name":"Camarón","desc":"Camarón salteado","price":2.6,"grupo":"De Mar"},

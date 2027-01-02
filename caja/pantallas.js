@@ -4,7 +4,7 @@
 
 const TV_LAMINAS_BASE = [
   { id: "base-emp", titulo: "Empanadas ($1,60 · 13 sabores)", url: "./laminas/1_Empanadas.png", activa: true, mostrarTitulo: false, segundos: 0 },
-  { id: "base-emp-esp", titulo: "Empanadas Especiales ($2,00)", url: "./laminas/1c_Empanadas_Especiales.png", activa: true, mostrarTitulo: false, segundos: 0 },
+  { id: "base-emp-esp", titulo: "Empanadas Especiales ($1,80 / $2,00)", url: "./laminas/1c_Empanadas_Especiales.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-emp-real", titulo: "Empanadas de Mar ($2,60)", url: "./laminas/1b_Empanadas_Real.png", activa: true, mostrarTitulo: false, segundos: 0 },
   { id: "base-pas", titulo: "Pastelitos", url: "./laminas/2b_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
   { id: "base-teq", titulo: "Tequeños y pastelitos", url: "./laminas/2_Tequenos_y_Pastelitos.png", activa: false, mostrarTitulo: false, segundos: 0 },
